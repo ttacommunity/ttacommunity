@@ -20,6 +20,7 @@ import GameChangesPanel from './GameChangesPanel';
 import DataTabs from './DataTabs';
 import TitlesPanel from './TitlesPanel';
 import CardOrderPanel from './CardOrderPanel';
+import FaqPanel from './FaqPanel';
 import BadgesPanel from './BadgesPanel';
 import RulesetsPanel from './RulesetsPanel';
 import NotificationsPanel from './NotificationsPanel';
@@ -106,6 +107,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <CardOrderPanel />;
     case 'rulesets':
       return <RulesetsPanel />;
+    case 'faq':
+      return <FaqPanel />;
     case 'community':
       return <CommunityPanel />;
     case 'blitz':

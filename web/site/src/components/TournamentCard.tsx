@@ -2,7 +2,7 @@
 import type { CardView } from '../lib/tournament-card';
 import Tile from './Tile';
 
-/** TournamentCard links to a tournament's page, with its icon, short description and information box, and its figures. */
+/** TournamentCard links to a tournament's page, with its icon, short description and figures; its information box, markdown that may hold links, stays on its pages. */
 export default function TournamentCard({
   href,
   name,
@@ -24,7 +24,6 @@ export default function TournamentCard({
           {card.tagline !== null && <div className="tag">{card.tagline}</div>}
         </div>
         <div className="series-name">{name}</div>
-        {card.summary !== null && <div className="series-summary">{card.summary}</div>}
         {rows.map(([label, value]) => (
           <div key={label} className="series-meta-row">
             <span>{label}</span>

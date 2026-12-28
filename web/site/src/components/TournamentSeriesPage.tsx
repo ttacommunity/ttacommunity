@@ -1,7 +1,7 @@
 /** Upstream's Hall of Fame series page: the series' text, figures, trophyboard, and best seasons and games. */
 import { tr } from '@ttac/shared/i18n';
 import { useEffect, type ReactNode } from 'react';
-import RegulationsPanel from './RegulationsPanel';
+import { CircuitRulesPanel } from './RegulationsPanel';
 import TrophyboardPanel from './TrophyboardPanel';
 import GameRecordsPanel from './GameRecordsPanel';
 import StoriesPanel, { type StoryView } from './StoriesPanel';
@@ -12,7 +12,7 @@ import TournamentHero from './TournamentHero';
 import { TitleBadge } from './PlayerMarks';
 import PlayerLink from './PlayerLink';
 import { waitingText } from '../lib/waiting';
-import { circuitBox, circuitEra, circuitTitle, leaguePoints, seriesRecord, showsWorldChampion, type Circuit, type Major } from '../lib/tournament-series';
+import { circuitEra, circuitRules, circuitTitle, leaguePoints, seriesRecord, showsWorldChampion, type Circuit, type Major } from '../lib/tournament-series';
 import { count } from '@ttac/shared/numbers';
 import Message from './Message';
 import { useLoad } from './useLoad';
@@ -43,7 +43,7 @@ export default function TournamentSeriesPage({ apiUrl, slug }: { apiUrl: string;
   useEffect(() => {
     if (data !== null) document.title = circuitTitle(data.name);
   }, [data]);
-  const box = data === null ? null : circuitBox(data.members);
+  const rules = data === null ? null : circuitRules(data.members);
 
   return (
     <>
@@ -75,7 +75,7 @@ export default function TournamentSeriesPage({ apiUrl, slug }: { apiUrl: string;
           content={{ slug, name }}
           data={data}
           waiting={waiting}
-          regulations={box === null ? null : <RegulationsPanel box={box} rated />}
+          regulations={rules === null ? null : <CircuitRulesPanel tournaments={rules} />}
           stories={data?.stories ?? []}
         />
       </Panels>

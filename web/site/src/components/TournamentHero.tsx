@@ -1,4 +1,5 @@
 /** The page header of a tournament's page, and of a circuit's: the card's icon beside the title, its tagline at the top right, its short description under the subtitle, then the figures. */
+import Markdown from '@ttac/shared/Markdown';
 import type { ReactNode } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import type { CardView } from '../lib/tournament-card';
@@ -27,7 +28,7 @@ export default function TournamentHero({
       subtitle={
         <>
           <div>{subtitle}</div>
-          {card.summary !== null && <p className="tournament-summary">{card.summary}</p>}
+          {card.summary !== null && <div className="tournament-summary"><Markdown text={card.summary} /></div>}
         </>
       }
     >

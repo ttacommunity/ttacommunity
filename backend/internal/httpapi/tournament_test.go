@@ -114,7 +114,7 @@ func TestTournamentSeriesGivesThePageAsAdminWritesIt(t *testing.T) {
 		Circuit: store.Circuit{Slug: "grand_slams", Name: "Grand Slams & Cups", FirstGame: &first,
 			Card: store.Card{Icon: "🎾", Tagline: "Cups", Summary: "All the cups.", Subtitle: "Open", Cadence: "Yearly"}},
 		Stories: []store.Story{{Player: "ann", Badge: "Champion", Title: "Won", Text: "Won it all."}},
-		Members: []store.SeriesMember{{Slug: "wimbledon", Name: "Wimbledon", Format: "Knockout duels."}},
+		Members: []store.SeriesMember{{Slug: "wimbledon", Name: "Wimbledon"}},
 	}}
 	rec, _ := serve(t, f, "/v1/runs/7/tournaments/grand_slams")
 	body := rec.Body.Bytes()
@@ -122,7 +122,7 @@ func TestTournamentSeriesGivesThePageAsAdminWritesIt(t *testing.T) {
 	wantJSON(t, body, "card", `{"icon":"🎾","tagline":"Cups","summary":"All the cups.","subtitle":"Open","cadence":"Yearly"}`)
 	wantJSON(t, body, "first_game", `"2020-06-30"`)
 	wantJSON(t, body, "stories", `[{"player":"ann","badge":"Champion","title":"Won","text":"Won it all."}]`)
-	wantJSON(t, body, "members", `[{"slug":"wimbledon","name":"Wimbledon","format":"Knockout duels."}]`)
+	wantJSON(t, body, "members", `[{"slug":"wimbledon","name":"Wimbledon"}]`)
 }
 
 func TestTournamentSeriesWithoutPageTextLeavesItEmpty(t *testing.T) {
@@ -131,14 +131,6 @@ func TestTournamentSeriesWithoutPageTextLeavesItEmpty(t *testing.T) {
 	wantJSON(t, body, "first_game", `null`)
 	wantJSON(t, body, "stories", `[]`)
 	wantJSON(t, body, "members", `[]`)
-}
-
-func TestTournamentSeriesLeavesOutAMembersFormatWhenItHasNone(t *testing.T) {
-	f := &fakeTournaments{series: store.TournamentSeries{Members: []store.SeriesMember{{Slug: "sodium_ladder", Name: "Sodium Ladder"}}}}
-	rec, _ := serve(t, f, "/v1/runs/7/tournaments/ladders")
-	if strings.Contains(rec.Body.String(), `"format"`) {
-		t.Errorf("GET series whose member has no format in brief: %s, want no format key", rec.Body.String())
-	}
 }
 
 func TestHallOfFameGivesEachCircuitsCard(t *testing.T) {

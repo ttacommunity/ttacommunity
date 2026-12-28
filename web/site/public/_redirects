@@ -1,0 +1,4 @@
+# /tournaments/ has only its FAQ so far: its index goes to the tournaments, in each language.
+/tournaments/ /ratings/tournaments/ 302
+/fr/tournaments/ /fr/ratings/tournaments/ 302
+/zh-hans/tournaments/ /zh-hans/ratings/tournaments/ 302

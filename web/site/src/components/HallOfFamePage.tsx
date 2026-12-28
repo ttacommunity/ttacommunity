@@ -8,7 +8,7 @@ import { hallFigures } from '../lib/hall-of-fame';
 import PlayerLink from './PlayerLink';
 import { TitleBadge } from './PlayerMarks';
 import { legendMark, majorMedals, majorTitles, seriesHref, titleCell } from '../lib/tournament-series';
-import HallContents, { ContentsLink, hallAnchor } from './HallContents';
+import PageContents, { ContentsLink, hallAnchor } from './PageContents';
 import HallTournamentPanel from './HallTournamentPanel';
 import ScrollTable from './ScrollTable';
 import { waitingText } from '../lib/waiting';
@@ -69,7 +69,8 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
 
       <Panels>
         <Panel label={tr('Contents')}>
-          <HallContents
+          <PageContents
+            of="hall-of-fame"
             groups={[
               { title: 'World Championship', links: [{ id: 'hof-world-championship', name: tr('World Champions & annual podiums') }] },
               { title: tr('Rated tournaments'), links: rated.map((t) => ({ id: hallAnchor(t.slug), name: t.name })) },
@@ -86,7 +87,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
           />
         </Panel>
 
-        <Panel id="hof-world-championship" icon="👑" title={tr('World Championship Hall of Fame & Annual Podiums')} aside={<ContentsLink />}>
+        <Panel id="hof-world-championship" icon="👑" title={tr('World Championship Hall of Fame & Annual Podiums')} aside={<ContentsLink of="hall-of-fame" />}>
           <p className="podium-intro">
             {tr('The official annual World Championship crowns the definitive global Through the Ages champion. Below are the verified podiums (Gold 🥇, Silver 🥈, Bronze 🥉) across each contested edition.')}
           </p>
@@ -130,7 +131,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
           aside={
             <>
               <span className="tag">{tr('Major League Titles Only')}</span>
-              <ContentsLink />
+              <ContentsLink of="hall-of-fame" />
             </>
           }
         >
@@ -205,7 +206,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
                 <a className="btn-quiet btn-compact" href={seriesHref('grand_slams')}>
                   {tr('Full trophyboard')} →
                 </a>
-                <ContentsLink />
+                <ContentsLink of="hall-of-fame" />
               </>
             }
           >
@@ -260,7 +261,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
                 <a className="btn-quiet btn-compact" href={seriesHref('ladders')}>
                   {tr('Full trophyboard')} →
                 </a>
-                <ContentsLink />
+                <ContentsLink of="hall-of-fame" />
               </>
             }
           >
@@ -318,7 +319,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
               aside={
                 <>
                   <span className="tag">{tr('Unrated')}</span>
-                  <ContentsLink />
+                  <ContentsLink of="hall-of-fame" />
                 </>
               }
             />

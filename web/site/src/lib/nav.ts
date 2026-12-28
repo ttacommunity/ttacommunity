@@ -44,6 +44,7 @@ export const sections: readonly NavSection[] = [
       { label: 'Player results', href: '/ratings/results/', description: 'How a player did in every tournament they played in' },
       { label: 'Community leaderboard', href: '/ratings/community/', description: 'Standings under the Best-8 system' },
       { label: 'Blitz', href: '/blitz/', description: 'Weekly pairings, results and standings' },
+      { label: 'FAQ & rules', href: '/tournaments/faq/', description: 'How each tournament runs, and the rules they share' },
     ],
   },
   {

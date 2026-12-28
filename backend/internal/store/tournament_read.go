@@ -57,7 +57,7 @@ type Circuit struct {
 
 // SeriesMember is a tournament in a group, by its catalogue slug and name, with its format in brief ("" for none).
 type SeriesMember struct {
-	Slug, Name, Format string
+	Slug, Name string
 }
 
 // TournamentSeries is what a series' Hall of Fame page shows.
@@ -98,7 +98,7 @@ func (r *RatingsReader) TournamentSeries(ctx context.Context, run int64, series 
 		return fail("stories", err)
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT m.slug, m.name, m.format_summary FROM series m JOIN series g ON g.series_id = m.parent_id
+		SELECT m.slug, m.name FROM series m JOIN series g ON g.series_id = m.parent_id
 		WHERE g.slug = $1 AND (m.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = m.series_id))
 		  AND EXISTS (SELECT 1 FROM catalogue_spans s WHERE s.run_id = $2 AND s.series_id = m.series_id AND s.tournament_id IS NULL)
 		ORDER BY m.series_id`, series, run)

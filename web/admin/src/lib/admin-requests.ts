@@ -54,8 +54,6 @@ export const setMembers = (slug: string, members: string[]) => to(tournament(slu
 export const setCard = (slug: string, card: Schemas['TournamentCard']) => to(tournament(slug), 'PATCH', { card });
 /** setRegulations saves the format and regulations text; an empty one shows CGE's again. */
 export const setRegulations = (slug: string, text: string) => to(tournament(slug), 'PATCH', { regulations: text });
-/** setFormatSummary saves a tournament's format in brief, trimmed; an empty one removes it. */
-export const setFormatSummary = (slug: string, text: string) => to(tournament(slug), 'PATCH', { format_summary: text.trim() });
 /** setStories saves the story cards, in order. */
 export const setStories = (slug: string, stories: Schemas['Story'][]) => to(tournament(slug), 'PATCH', { stories });
 /** addSeason adds a season with no games yet, its label trimmed. */
@@ -311,6 +309,16 @@ export const addNews = (n: Schemas['NewsSetting']) => to('/api/news', 'POST', n)
 export const setNews = (id: number, n: Schemas['NewsSetting']) => to(`/api/news/${id}`, 'PUT', n);
 /** removeNews removes a news item. */
 export const removeNews = (id: number) => to(`/api/news/${id}`, 'DELETE');
+/** faqSections lists the tournaments FAQ's own sections, in their order. */
+export const faqSections = get('/api/tournament-faq');
+/** addFaqSection adds a section at the bottom of the FAQ. */
+export const addFaqSection = (s: Schemas['FaqSection']) => to('/api/tournament-faq', 'POST', s);
+/** setFaqSection changes a section's title and text. */
+export const setFaqSection = (slug: string, s: Schemas['FaqSectionText']) => to(`/api/tournament-faq/${encodeURIComponent(slug)}`, 'PUT', s);
+/** removeFaqSection removes a section. */
+export const removeFaqSection = (slug: string) => to(`/api/tournament-faq/${encodeURIComponent(slug)}`, 'DELETE');
+/** setFaqOrder puts the sections in the order given. */
+export const setFaqOrder = (sections: string[]) => to('/api/tournament-faq-order', 'PUT', { sections });
 /** removeBadge removes a badge. */
 export const removeBadge = (id: number) => to(`/api/badges/${id}`, 'DELETE');
 const holders = (b: Badge, players: string[]) =>

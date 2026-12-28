@@ -19,7 +19,7 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, placeShared, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
+import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, placeShared, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
 import { ratedInLists } from '../lib/leaderboard-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
@@ -45,6 +45,7 @@ import HelpButton from './HelpButton';
 import SeasonTables from './SeasonTables';
 import { hasTables, parseTablesView, pickable, tablesHref } from '../lib/season-tables';
 import { openingTab, TOURNAMENT_TABS, type TournamentTab } from '../lib/tournament-tabs';
+import { inFaq, rulesOnPage } from '../lib/tournament-faq';
 
 /** TournamentsPage shows the group or tournament the address names (?t=), or the list of every tournament. */
 export default function TournamentsPage({ apiUrl }: { apiUrl: string }) {
@@ -239,8 +240,9 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
   if (load.kind !== 'ready') return <Waiting load={load} what="this tournament" />;
   const { run, t } = load.data;
   const games = t.seasons.reduce((n, s) => n + s.games, 0);
-  const box = regulationsBox(t);
-  const regulations = box === null ? null : <RegulationsPanel box={box} rated={t.rated} />;
+  // Whether the FAQ holds it comes with the tree; until then its rules wait, rather than show the full box and change.
+  const rules = tree === null ? null : rulesOnPage(t, inFaq(tree, t.slug));
+  const regulations = rules === null ? null : <RegulationsPanel rules={rules} rated={t.rated} />;
   const path = tree === null ? [] : groupPath(tree, tree.tournaments.find((e) => e.slug === t.slug)?.parent ?? '');
   const card = cardView(ownOrGroupCard(t.card, path));
   return (

@@ -9,7 +9,7 @@ import {
   titleCell,
   CIRCUITS,
   circuitEra,
-  circuitBox,
+  circuitRules,
   circuitTitle,
   MAJORS,
   boardCells,
@@ -88,13 +88,13 @@ describe('the series figures', () => {
 
   it.each([
     [
-      "each tournament's format in brief, after its name",
-      [{ slug: 'cup', name: 'Cup', format: 'Knockout.' }, { slug: 'open', name: 'Open' }, { slug: 'slam', name: 'Slam', format: 'Open.' }],
-      { lines: ['Cup: Knockout.', 'Slam: Open.'], source: null },
+      'each of its tournaments, in order, with its page in the tournaments FAQ',
+      [{ slug: 'cup', name: 'Cup' }, { slug: 'open', name: 'Open' }],
+      [{ name: 'Cup', href: '/tournaments/faq/?t=cup' }, { name: 'Open', href: '/tournaments/faq/?t=open' }],
     ],
-    ['no box when none has a format in brief', [{ slug: 'open', name: 'Open', format: ' ' }], null],
-  ] as const)("builds a circuit's format and regulations from %s", (_name, members, want) => {
-    expect(circuitBox(members)).toEqual(want);
+    ['nothing for a circuit with no tournaments', [], null],
+  ] as const)("points a circuit's rules at %s", (_name, members, want) => {
+    expect(circuitRules(members)).toEqual(want);
   });
 
   it("titles a circuit's page by its name", () => {

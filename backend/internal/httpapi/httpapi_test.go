@@ -303,6 +303,7 @@ type readsOnly struct {
 	BlitzReads
 	ChallengeReads
 	NewsReads
+	FAQReads
 	MyStatsReads
 	NostradamusReads
 	DiscordReads

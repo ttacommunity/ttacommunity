@@ -36,3 +36,13 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+/* A link to a panel (its id is its title's) leaves the site's header above it. */
+.panel-header-title {
+  scroll-margin-top: 5rem;
+}
+@media (min-width: 821px) {
+  .panel-header-title {
+    scroll-margin-top: 9rem;
+  }
+}

@@ -4,6 +4,12 @@
 .tournament-summary {
   margin: 0.75rem 0 0;
 }
+.tournament-summary > :first-child {
+  margin-top: 0;
+}
+.tournament-summary > :last-child {
+  margin-bottom: 0;
+}
 .detail-meta-grid {
   margin-top: 1.5rem;
   padding-top: 1.25rem;

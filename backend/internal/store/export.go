@@ -45,7 +45,7 @@ var ExportTables = slices.Concat([]string{
 	"tournament_group_divisions", "tournament_ladder_wins", "tournament_official_placements",
 	"tournament_season_corrections", "tournament_season_notes",
 	"tournament_podium_overrides", "tournament_regulations", "tournament_team_names", "player_title_overrides",
-	"badges", "player_badges", "tournament_cards", "tournament_stories",
+	"badges", "player_badges", "tournament_cards", "tournament_stories", "tournament_faq_sections",
 	"nostradamus_editions", "nostradamus_rounds", "nostradamus_questions", "nostradamus_choices", "nostradamus_participants",
 	"nostradamus_answers",
 	"blitz_editions", "blitz_entries", "blitz_organisers", "blitz_rounds", "blitz_matches", "blitz_match_games", "blitz_skips",

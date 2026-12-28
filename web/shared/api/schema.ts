@@ -1624,6 +1624,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tournament-faq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tournaments FAQ, its own sections and the tournaments in the site's cards
+         * @description The sections admin writes (the rules every tournament shares), in
+         *     admin's order, then each tournament the site shows in its cards, in
+         *     the cards' order, with its format and regulations.
+         */
+        get: operations["getTournamentFaq"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/movies": {
         parameters: {
             query?: never;
@@ -4046,6 +4068,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/tournament-faq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tournaments FAQ's own sections, in their order (admins only) */
+        get: operations["getAdminTournamentFaq"];
+        put?: never;
+        /**
+         * Add a section at the bottom of the tournaments FAQ (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminTournamentFaq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tournament-faq/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a FAQ section's title and text (admins only)
+         * @description Audited. The Origin must be the admin site. A section's address never changes.
+         */
+        put: operations["putAdminTournamentFaqSection"];
+        post?: never;
+        /**
+         * Remove a FAQ section (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        delete: operations["deleteAdminTournamentFaqSection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tournament-faq-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put the FAQ's sections in the order given (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        put: operations["putAdminTournamentFaqOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/notification-endpoints": {
         parameters: {
             query?: never;
@@ -5603,7 +5690,7 @@ export interface components {
             icon: string;
             /** @description The short description, such as "Annual World Championship" */
             tagline: string;
-            /** @description The information box; plain text */
+            /** @description The information box, its About on the Hall of Fame and the top of its page; markdown */
             summary: string;
         };
         DataSummary: {
@@ -5782,6 +5869,47 @@ export interface components {
              * @description When a whole-site item's banner stops showing; only for site
              */
             banner_until?: string | null;
+        };
+        /** @description One of the tournaments FAQ's own sections */
+        FaqSection: {
+            /** @description Its address on the page (lower-case words joined by -), which never changes */
+            slug: string;
+            title: string;
+            /** @description Markdown */
+            body: string;
+        };
+        /** @description A FAQ section's title and text */
+        FaqSectionText: {
+            title: string;
+            /** @description Markdown */
+            body: string;
+        };
+        /** @description The FAQ's sections in the order to show them */
+        FaqOrder: {
+            /** @description Every section's slug, once */
+            sections: string[];
+        };
+        /** @description A tournament the site shows in its cards */
+        FaqTournament: {
+            slug: string;
+            name: string;
+            /** @description The name of the group it sits in; empty for none */
+            group: string;
+            /** @description Its format and regulations as admin wrote them, in markdown; empty for none */
+            regulations: string;
+            /**
+             * Format: date
+             * @description Its last game in the site's current run; absent for none. The FAQ lists a tournament whose last game is over two years old as archived
+             */
+            last_game?: string;
+            /** @description Its newest edition's description on CGE, shown when admin wrote no regulations; absent for none */
+            cge_rules?: components["schemas"]["EditionRules"];
+        };
+        /** @description The tournaments FAQ */
+        TournamentFaq: {
+            sections: components["schemas"]["FaqSection"][];
+            /** @description In the order of the site's cards */
+            tournaments: components["schemas"]["FaqTournament"][];
         };
         NewsItem: {
             /** Format: int64 */
@@ -6177,10 +6305,8 @@ export interface components {
             rated_player_counts: number[];
             stories: components["schemas"]["Story"][];
             card: components["schemas"]["TournamentCard"];
-            /** @description The format and regulations written in admin, empty for none */
+            /** @description The format and regulations written in admin, in markdown; empty for none */
             regulations: string;
-            /** @description Its format in brief, which its group's Hall of Fame page lists as its format and regulations; empty for none */
-            format_summary: string;
             /** @description The latest edition's description on CGE, shown when admin has written none; empty for none */
             cge_regulations: string;
             slug: string;
@@ -6520,10 +6646,8 @@ export interface components {
         };
         TournamentSettings: {
             card?: components["schemas"]["TournamentCard"];
-            /** @description Plain text; empty shows CGE's description again */
+            /** @description Markdown; empty shows CGE's description again */
             regulations?: string;
-            /** @description Its format in brief, in plain text; empty for none */
-            format_summary?: string;
             stories?: components["schemas"]["Story"][];
             /** @description A group's members, exactly */
             members?: string[];
@@ -9176,7 +9300,7 @@ export interface components {
             bracket: boolean;
             /** @description Each CGE edition's description, usually its organiser's format and rules, newest first; plain text */
             rules: components["schemas"]["EditionRules"][];
-            /** @description The format and regulations written in admin, shown instead of the rules; plain text, absent for none */
+            /** @description The format and regulations written in admin, shown in full on its page and in the tournaments FAQ; markdown, absent for none */
             regulations?: string;
             /** @description Everyone who played a shown game of the tournament, by name, for a search box */
             players: string[];
@@ -9337,8 +9461,6 @@ export interface components {
         SeriesMember: {
             slug: string;
             name: string;
-            /** @description Its format in brief, as admin writes it, which the series' page lists as its format and regulations; plain text, absent for none */
-            format?: string;
         };
         /** @description How a series of several tournaments presents itself on the Hall of Fame overview */
         Circuit: {
@@ -11232,6 +11354,7 @@ export interface components {
         AdminGameChangeId: number;
         AdminRulesetId: number;
         AdminBadgeId: number;
+        FaqSectionSlug: string;
         NewsId: number;
         AdminNotificationEndpointId: number;
         AdminRSSFeedId: number;
@@ -13208,6 +13331,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getTournamentFaq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The FAQ */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentFaq"];
+                };
             };
         };
     };
@@ -16898,6 +17042,131 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminTournamentFaq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sections */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaqSection"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminTournamentFaq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FaqSection"];
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    putAdminTournamentFaqSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                section: components["parameters"]["FaqSectionSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FaqSectionText"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAdminTournamentFaqSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                section: components["parameters"]["FaqSectionSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminTournamentFaqOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FaqOrder"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getAdminNotificationEndpoints: {

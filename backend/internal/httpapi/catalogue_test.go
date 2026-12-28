@@ -437,16 +437,21 @@ func TestCatalogueSendsEachTournamentsGroupAndTheGroups(t *testing.T) {
 	wantJSON(t, body, "groups.0", `{"slug":"grand_slams","name":"Grand Slams","parent":"","card_shown":true,"card":{"icon":"🏆"},"players":12}`)
 }
 
-func TestCatalogueTournamentSendsAdminsRegulationsOnlyWhenWritten(t *testing.T) {
-	for _, tt := range []struct{ regulations, want string }{
-		{"Best of three.", `"regulations":"Best of three."`},
-		{"", `"regulations"`},
+func TestCatalogueTournamentSendsRegulationsOnlyWhenWritten(t *testing.T) {
+	for _, tt := range []struct {
+		name, regulations, want string
+		sent                    bool
+	}{
+		{"regulations written", "Best of three.", `"regulations":"Best of three."`, true},
+		{"no regulations", "", `"regulations"`, false},
 	} {
-		f := &fakeCatalogue{tournament: store.CatalogueTournament{Slug: "wimbledon", Name: "Wimbledon", Regulations: tt.regulations}}
-		rec, _ := serve(t, f, "/v1/runs/7/catalogue/wimbledon")
-		if got := strings.Contains(rec.Body.String(), tt.want); got != (tt.regulations != "") {
-			t.Errorf("regulations %q: body = %s", tt.regulations, rec.Body)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeCatalogue{tournament: store.CatalogueTournament{Slug: "wimbledon", Name: "Wimbledon", Regulations: tt.regulations}}
+			rec, _ := serve(t, f, "/v1/runs/7/catalogue/wimbledon")
+			if got := strings.Contains(rec.Body.String(), tt.want); got != tt.sent {
+				t.Errorf("body = %s, want %s sent: %v", rec.Body, tt.want, tt.sent)
+			}
+		})
 	}
 }
 

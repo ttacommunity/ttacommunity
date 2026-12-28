@@ -27,7 +27,7 @@ export default function AccountNotifications({ apiUrl, linked }: { apiUrl: strin
       </section>
       <section className="account-notice-group">
       <h2>{tr('TTA Pulse and blitz')}</h2>
-      <p className="account-muted">{tr("Pulse's ready checks, and for a blitz game made on CGE, when your opponent is ready and when the game starts.")}</p>
+      <p className="account-muted">{tr("Pulse's ready checks, and for a blitz game this site starts, when your opponent is ready and when the game starts.")}</p>
       {linked ? (
         <PulseAlertOptions apiUrl={apiUrl} />
       ) : (

@@ -54,9 +54,15 @@
     "./NewerOlder": "./src/NewerOlder.tsx",
     "./GameSeatFields": "./src/GameSeatFields.tsx",
     "./GameCodeField": "./src/GameCodeField.tsx",
-    "./BlitzStandingsTable": "./src/BlitzStandingsTable.tsx"
+    "./BlitzStandingsTable": "./src/BlitzStandingsTable.tsx",
+    "./markdown": "./src/markdown.ts",
+    "./Markdown": "./src/Markdown.tsx"
+  },
+  "dependencies": {
+    "mdast-util-from-markdown": "^2.0.3"
   },
   "devDependencies": {
+    "@types/mdast": "^4.0.4",
     "openapi-typescript": "7.13.0",
     "typescript": "~6.0.3",
     "@types/react": "^19.3.4"

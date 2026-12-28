@@ -44,6 +44,12 @@
   color: var(--text-accent-bright);
   line-height: 1.55;
 }
+.hof-about-text > :first-child {
+  margin-top: 0;
+}
+.hof-about-text > :last-child {
+  margin-bottom: 0;
+}
 
 .hof-holders,
 .hof-team {
