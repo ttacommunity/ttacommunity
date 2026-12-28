@@ -17,6 +17,8 @@ describe('admin requests', () => {
     ['a season note, trimmed', req.setNote('worlds', '2024', '', ' Replayed '), '/api/tournaments/worlds/seasons/2024', 'PATCH', { note: 'Replayed' }],
     ['a stage note, trimmed, to a season to escape', req.setNote('worlds', '2023 Play/Off', 'Stage 1', ' Best of three '), '/api/tournaments/worlds/seasons/2023%20Play%2FOff', 'PATCH', { stage_notes: { 'Stage 1': 'Best of three' } }],
     ['a season organiser, trimmed', req.setOrganiser('worlds', '2024', ' Ember_Wolf '), '/api/tournaments/worlds/seasons/2024', 'PATCH', { organiser: 'Ember_Wolf' }],
+    ['a season sort date', req.setSortDate('worlds', '2024', '2024-06-01'), '/api/tournaments/worlds/seasons/2024', 'PATCH', { sort_date: '2024-06-01' }],
+    ['a season sort date removed', req.setSortDate('worlds', '2023 Play Off', ''), '/api/tournaments/worlds/seasons/2023%20Play%20Off', 'PATCH', { clear_sort_date: true }],
     ['a time-out penalty', req.setSeasonPoints('international', '30', 'timeout_penalty', -1), '/api/tournaments/international/seasons/30', 'PATCH', { timeout_penalty: -1 }],
     ['points for a missed round', req.setSeasonPoints('french_open', '2026', 'missed_round_points', 4), '/api/tournaments/french_open/seasons/2026', 'PATCH', { missed_round_points: 4 }],
     ['a podium', req.setPodium('worlds', '2024', { podium: [{ place: 1, name: 'ann' }], note: '' }), '/api/tournaments/worlds/seasons/2024', 'PATCH', { podium: { podium: [{ place: 1, name: 'ann' }], note: '' } }],
