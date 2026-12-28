@@ -35,6 +35,8 @@ def beats(winner, loser, culture=100):
 H2H = "duelPositionsComparison"
 NONE = Tiebreaks((), (), 0.0)
 CGE = Tiebreaks((H2H, "winnerScore"), ("winnerScore",), 0.0)
+WINS = ("wins", "winsAmongLevel", "fewerTimeouts", "cultureAmongLevel")
+BY_WINS = Tiebreaks(WINS, WINS, 0.0)
 
 
 def timed_out(winner, loser):
@@ -82,6 +84,11 @@ SHARED = Ruleset(shared=True)
 MATCHES = Ruleset(by_matches=True, shared=True, cge_ties=False)
 
 
+def duel(winner, loser, culture=100, lost=90, outcome="finished", points=0.0):
+    """A two-player game worth 2 to its winner."""
+    return [Seat(p(winner), 1, culture, "finished", 2.0), Seat(p(loser), 2, lost, outcome, points)]  # fmt: skip
+
+
 def places(got):
     """Podium places as "1 Ann, 2 Bob"."""
     return ", ".join(f"{place} {x.name}" for place, x in got)
@@ -120,6 +127,28 @@ def test_a_ruleset_says_what_players_rank_by_and_whether_level_ones_share(
     name, ruleset, tiebreaks, games, want
 ):
     got = places(group_podium(games, tiebreaks, ruleset))
+
+    assert got == want, f"{name}: got = {got}, want {want}"
+
+
+@pytest.mark.parametrize(
+    ("name", "games", "want"),
+    [
+        ("more wins, a time-out's penalty having made the points level",
+         [duel("Ann", "Dan"), duel("Ann", "Cat"), duel("Eve", "Ann", outcome="timed_out", points=-2.0),
+          duel("Bob", "Cat")], "1 Ann, 2 Eve, 3 Bob"),
+        ("wins against the others level: Ann 2, Bob 1, Cat 0, against their cultures",
+         [duel("Ann", "Bob", 91), duel("Ann", "Cat", 91), duel("Bob", "Cat", 300), duel("Bob", "Dan"),
+          duel("Cat", "Dan"), duel("Cat", "Eve")], "1 Ann, 2 Bob, 3 Cat"),
+        ("fewer time-outs: neither played the other",
+         [duel("Ann", "Cat"), duel("Dan", "Ann", outcome="timed_out"), duel("Bob", "Cat"), duel("Dan", "Bob")],
+         "1 Dan, 2 Bob, 3 Ann"),
+        ("the culture between them: each beat the next, Bob by most",
+         [duel("Ann", "Bob", 100), duel("Bob", "Cat", 200), duel("Cat", "Ann", 120)], "1 Bob, 2 Ann, 3 Cat"),
+    ],
+)  # fmt: skip
+def test_a_ruleset_can_split_level_players_by_their_wins(name, games, want):
+    got = places(group_podium(games, BY_WINS, Ruleset(shared=True, cge_ties=False)))
 
     assert got == want, f"{name}: got = {got}, want {want}"
 
@@ -603,3 +632,45 @@ def test_a_rulesets_tiebreakers_replace_the_stages(conn, add_match):
         "cges 1": "1 Bob, 2 Ann",
         "none 1": "1 Ann, 1 Bob",
     }
+
+
+def test_a_cup_whose_later_season_has_played_past_it_is_finished(conn, add_match):
+    # CGE keeps both cups' tournaments between stages, with the final itself finished.
+    for slug, later in (("slow", date(2024, 3, 1)), ("overlapping", date(2024, 1, 1))):
+        series(conn, slug, "final_stage", cge_state="between_stages")
+        add_match(("Ann", 90), ("Bob", 80), placed=slug, stage="Final", day=date(2024, 2, 1))  # fmt: skip
+        link_stages(conn, slug)
+        conn.execute(
+            "UPDATE stages SET cge_state = 'finished' WHERE cge_tournament = "
+            "(SELECT cge_tournament FROM cge_tournaments WHERE name = %s)",
+            (slug,),
+        )
+        _season(conn, slug, "2", "Round 1")
+        add_match(("Cat", 90), ("Dan", 80), placed=slug, stage="Round 1", day=later)
+        move_last_game(conn, slug, label="2", stage="Round 1")
+    conn.commit()
+    run_id = new_run(conn)
+
+    derive_podiums(conn=conn, run_id=run_id)
+
+    assert podiums(conn, run_id) == {"slow 1": "1 Ann, 2 Bob"}
+
+
+def test_partners_share_their_places_where_the_ruleset_places_teams(conn, add_match):
+    for slug, podium in (("pairs", "teams"), ("alone", "none")):
+        series(conn, slug, podium, cge_state="finished")
+        for stage, day, (a, b, c, d) in (("Semi-finals", 1, ("Ann", "Bob", "Cat", "Dan")),
+                                         ("Semi-finals", 1, ("Eve", "Fay", "Gus", "Hal")),
+                                         ("Final", 2, ("Eve", "Fay", "Ann", "Bob"))):  # fmt: skip
+            add_match((a, 200), (c, 100), (d, 100), (b, 200), placed=slug, stage=stage, day=date(2024, 1, day))  # fmt: skip
+        link_stages(conn, slug)
+    conn.execute(
+        "WITH g AS (INSERT INTO series (slug, name, is_group, teams) VALUES ('duos', 'Duos', true, true) "
+        "RETURNING series_id) UPDATE series SET parent_id = g.series_id FROM g WHERE slug IN ('pairs', 'alone')"
+    )
+    conn.commit()
+    run_id = new_run(conn)
+
+    derive_podiums(conn=conn, run_id=run_id)
+
+    assert podiums(conn, run_id) == {"pairs 1": "1 Eve, 1 Fay, 2 Ann, 2 Bob"}

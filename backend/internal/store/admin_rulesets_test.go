@@ -131,6 +131,7 @@ func TestWhatARulesetMaySay(t *testing.T) {
 	a := NewAdminStore(asAdminLogin(t, pool))
 	taken := n("Taken")
 	newRuleset(t, pool, taken)
+	const byWins = "wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel"
 	tests := []struct {
 		name string
 		r    Ruleset
@@ -139,6 +140,9 @@ func TestWhatARulesetMaySay(t *testing.T) {
 		{"by matches, with no tiebreakers", Ruleset{Podium: "top_group", RankBy: "matches", Tiebreak2p: ptr(""), Tiebreak3pPlus: ptr(""), LevelPlaces: "shared"}, nil},
 		{"by points, with CGE's tiebreakers", Ruleset{Podium: "final_stage", RankBy: "points", LevelPlaces: "open"}, nil},
 		{"its own tiebreakers", Ruleset{Podium: "final_stage", RankBy: "points", Tiebreak2p: ptr("duelPositionsComparison, winnerScore"), Tiebreak3pPlus: ptr("winnerScore"), LevelPlaces: "open"}, nil},
+		{"level players split by their wins", Ruleset{Podium: "top_group", RankBy: "points", Tiebreak2p: ptr(byWins), Tiebreak3pPlus: ptr(byWins), LevelPlaces: "shared"}, nil},
+		{"teams placed", Ruleset{Podium: "teams", RankBy: "points", LevelPlaces: "open"}, nil},
+		{"teams by matches won", Ruleset{Podium: "teams", RankBy: "matches", LevelPlaces: "open"}, ErrBadRuleset},
 		{"a name taken", Ruleset{Name: taken, Podium: "none", RankBy: "points", LevelPlaces: "open"}, ErrRulesetExists},
 		{"no name", Ruleset{Name: " ", Podium: "none", RankBy: "points", LevelPlaces: "open"}, ErrBadRuleset},
 		{"a tiebreaker the engine cannot apply", Ruleset{Podium: "top_group", RankBy: "points", Tiebreak2p: ptr("coinFlip"), Tiebreak3pPlus: ptr(""), LevelPlaces: "open"}, ErrBadRuleset},

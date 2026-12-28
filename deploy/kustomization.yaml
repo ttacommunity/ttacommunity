@@ -15,14 +15,14 @@ resources:
 # Production's images: the sha-<commit> tag the images label built, and its digest.
 images:
   - name: ghcr.io/ttacommunity/ttacommunity/api
-    newTag: sha-279db413
-    digest: sha256:c22d8503b98147213ecb4010448e4951fd458428b5667230299b3836b9977de2
+    newTag: sha-46e29d63
+    digest: sha256:bc66c99637a3bff48e388b67d7e51c1b706c6d9d822a4915841db95bcfea0cbb
   - name: ghcr.io/ttacommunity/ttacommunity/sync
-    newTag: sha-279db413
-    digest: sha256:4ad453738a5b94be7cda90ac80deb16b7c090858c5c9554cf5c611934df94442
+    newTag: sha-46e29d63
+    digest: sha256:e25a468ddc0006478ebf621384e539b7a18354fd4a5a1830f0175e9cec8ff04e
   - name: ghcr.io/ttacommunity/ttacommunity/load
-    newTag: sha-279db413
-    digest: sha256:4a4b3775eb77823e9bb6c3ebe43594986ff176b18393513db75b74db180e30e3
+    newTag: sha-46e29d63
+    digest: sha256:c561c161b4690710e6fb0adde01507149fd85beb990afc84d693bc422c22c8d4
   - name: ghcr.io/ttacommunity/ttacommunity/engine
-    newTag: sha-279db413
-    digest: sha256:b7400678cf7753208902a6d118c8a2b719821ad74fcd01afad78d3a011791eb8
+    newTag: sha-46e29d63
+    digest: sha256:209ffb9224df8a0602ed932d229917128f4bbbc3d505a921d8d2f0f2a571af6a

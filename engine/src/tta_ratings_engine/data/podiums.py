@@ -1,5 +1,5 @@
 """The podiums a run works out once a tournament finishes, by its ruleset: from its final's games, its top group's or
-its points over every stage; a blitz cup's from its knockout's final and third-place match."""
+its points over every stage, or its teams' final; a blitz cup's from its knockout's final and third-place match."""
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
@@ -10,9 +10,16 @@ from tta_ratings_engine.data.champions import match_points
 from tta_ratings_engine.data.db import DictConnection, require_running
 from tta_ratings_engine.data.players import Player
 from tta_ratings_engine.data.seats import SEAT_COLUMNS, Seat, seats_of
+from tta_ratings_engine.data.teams import TeamGame, team_games, team_podium
 
 _HEAD_TO_HEAD = "duelPositionsComparison"
 _WINNER_SCORE = "winnerScore"
+# Our own names, for the tiebreakers a ruleset has and CGE does not: games won, games won against the others level,
+# fewer time-outs, and the culture by which a player beat the others level.
+_WINS = "wins"
+_WINS_AMONG_LEVEL = "winsAmongLevel"
+_FEWER_TIMEOUTS = "fewerTimeouts"
+_CULTURE_AMONG_LEVEL = "cultureAmongLevel"
 
 # The stage_settings columns _tiebreaks_of reads, for a view aliased ss.
 _TIEBREAK_COLUMNS = "ss.tiebreak_2p, ss.tiebreak_3p_plus, ss.winner_score_minimum"
@@ -51,7 +58,7 @@ CGE_RANKING = Ruleset()
 
 class Podium(NamedTuple):
     """One worked-out podium place of a series' season: its player, the day it finished and what it came from
-    (final, knockout, top_group, all_stages or edition)."""
+    (final, knockout, top_group, all_stages, teams or edition)."""
 
     series: str
     season: str
@@ -165,7 +172,7 @@ def _ruleset_of(row: dict) -> Ruleset:
 def _tiebreak(
     rule: str, level: list[Player], games: Sequence[list[Seat]], minimum: float
 ) -> dict[Player, float] | None:
-    """Returns each level player's figure under CGE's tiebreaker, the lower ahead; None where we cannot say how CGE
+    """Returns each level player's figure under a tiebreaker, the lower ahead; None where we cannot say how CGE
     splits them: head-to-head with a time-out in a game they shared, or a tiebreaker no final has used."""
     got = dict.fromkeys(level, 0.0)
     for seats in games:
@@ -182,6 +189,18 @@ def _tiebreak(
             for s in theirs:
                 if s.outcome != "timed_out" and best > 0:
                     got[s.player] -= max(100 * s.culture / best, minimum)
+        elif rule == _WINS:
+            for s in theirs:
+                got[s.player] -= all(s.place < o.place for o in seats if o is not s)
+        elif rule == _WINS_AMONG_LEVEL:
+            for s in theirs:
+                got[s.player] -= sum(s.place < o.place for o in theirs)
+        elif rule == _FEWER_TIMEOUTS:
+            for s in theirs:
+                got[s.player] += s.outcome == "timed_out"
+        elif rule == _CULTURE_AMONG_LEVEL:
+            for s in theirs:
+                got[s.player] -= sum(s.culture - o.culture for o in theirs)
         else:
             return None
     return {q: round(v, 6) for q, v in got.items()}
@@ -203,7 +222,13 @@ _FINISHED = """EXISTS (SELECT FROM stages x WHERE x.tournament_id = t.tournament
                               WHERE x.tournament_id = t.tournament_id AND c.cge_state IS DISTINCT FROM 'finished'
                                 AND (x.cge_state IS DISTINCT FROM 'finished' OR c.cge_state IS NOT NULL AND NOT EXISTS (
                                     SELECT FROM stages y WHERE y.cge_tournament = x.cge_tournament
-                                      AND y.tournament_id <> t.tournament_id AND y.cge_stage_number > x.cge_stage_number)))
+                                      AND y.tournament_id <> t.tournament_id AND y.cge_stage_number > x.cge_stage_number)
+                                  AND NOT EXISTS (
+                                    SELECT FROM tournaments o JOIN stages y USING (tournament_id) JOIN groups USING (stage_id)
+                                      JOIN games later USING (group_id)
+                                    WHERE o.series_id = t.series_id AND o.tournament_id <> t.tournament_id AND later.state = 'played'
+                                      AND later.date > (SELECT max(g.date) FROM stages z JOIN groups USING (stage_id)
+                                        JOIN games g USING (group_id) WHERE z.tournament_id = t.tournament_id AND g.state = 'played'))))
               AND NOT EXISTS (SELECT FROM stages x JOIN groups gr USING (stage_id) JOIN games g USING (group_id)
                               WHERE x.tournament_id = t.tournament_id AND g.state IN ('prepared', 'running'))"""
 
@@ -211,7 +236,8 @@ _FINISHED = """EXISTS (SELECT FROM stages x WHERE x.tournament_id = t.tournament
 def _finished_cups(conn: DictConnection) -> list[dict]:
     """Returns the played games of each finished final_stage cup's final (the stage of its last played game), with
     the group each is in. A cup is finished once CGE has finished its tournament, or has finished its stages and
-    either gone on to a later season's or keeps no state of the tournament (an old one), and it has no game to play. A blitz cup with a knockout is left to its knockout, and a tournament run in editions to
+    either gone on to a later season's or keeps no state of the tournament (an old one), or a later season has a game
+    played after its last, and it has no game to play. A blitz cup with a knockout is left to its knockout, and a tournament run in editions to
     them."""
     return conn.execute(
         f"""
@@ -385,6 +411,22 @@ def worked_out_podiums(
     return got
 
 
+def team_podiums(rows: Sequence[dict]) -> list[Podium]:
+    """Returns the podium places of each finished edition the rows (team_games') hold, where the ruleset of the
+    season its final is in places teams: that season's, both partners at their team's place."""
+    editions: defaultdict[str, list[dict]] = defaultdict(list)
+    for r in rows:
+        if r["finished"]:
+            editions[r["edition"]].append(r)
+    return [
+        Podium(last["series"], last["season"], place, player, last["date"], "teams")
+        for played in editions.values()
+        if (last := played[-1])["podium"] == "teams"
+        for place, team in team_podium([TeamGame(r["stage_id"], r["date"], seats_of(r)) for r in played])
+        for player in team
+    ]  # fmt: skip
+
+
 def _player(name, player_id) -> Player | None:
     """Returns the player, or None for a member without one."""
     return None if player_id is None else Player(name, player_id)
@@ -400,7 +442,7 @@ def derive_podiums(*, conn: DictConnection, run_id: int) -> None:
             _finished_top_groups(conn),
             _knockout_rounds(conn),
             _finished_all_stages(conn),
-        )
+        ) + team_podiums(team_games(conn))
         conn.execute(
             "DELETE FROM tournament_derived_podiums WHERE run_id = %s AND source <> 'edition'", (run_id,)
         )  # fmt: skip

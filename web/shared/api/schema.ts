@@ -5726,7 +5726,7 @@ export interface components {
             description: string;
             podium: components["schemas"]["PodiumSource"];
             rank_by: components["schemas"]["RankBy"];
-            /** @description Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage */
+            /** @description Tiebreakers for two players level, by CGE's names or ours (wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel) in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage */
             tiebreak_2p?: string | null;
             /** @description Tiebreakers for three or more players level, as tiebreak_2p */
             tiebreak_3p_plus?: string | null;
@@ -5740,7 +5740,7 @@ export interface components {
             description: string;
             podium: components["schemas"]["PodiumSource"];
             rank_by: components["schemas"]["RankBy"];
-            /** @description Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage */
+            /** @description Tiebreakers for two players level, by CGE's names or ours (wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel) in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage */
             tiebreak_2p: string | null;
             /** @description Tiebreakers for three or more players level, as tiebreak_2p */
             tiebreak_3p_plus: string | null;
@@ -7842,10 +7842,10 @@ export interface components {
          */
         RanksFixedBy: "rating" | "lot";
         /**
-         * @description Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none
+         * @description Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
          * @enum {string}
          */
-        PodiumSource: "top_divisions" | "final_stage" | "top_group" | "all_stages" | "recorded" | "none";
+        PodiumSource: "top_divisions" | "final_stage" | "top_group" | "all_stages" | "teams" | "recorded" | "none";
         /**
          * @description What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
          * @enum {string}
@@ -19268,7 +19268,7 @@ export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schema
 export const entrantStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EntrantStatus"]> = ["active", "dropped"];
 export const roundKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RoundKind"]> = ["swiss", "knockout"];
 export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RanksFixedBy"]> = ["rating", "lot"];
-export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "top_group", "all_stages", "recorded", "none"];
+export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "top_group", "all_stages", "teams", "recorded", "none"];
 export const rankByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankBy"]> = ["points", "matches"];
 export const levelPlacesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LevelPlaces"]> = ["shared", "open"];
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];

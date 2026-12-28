@@ -133,10 +133,11 @@ def team_podium(games: Sequence[TeamGame]) -> list[tuple[int, Team]]:
     return places + [(3, t) for t in thirds if t is not None]
 
 
-def _editions(conn: DictConnection) -> list[dict]:
+def team_games(conn: DictConnection) -> list[dict]:
     """Returns the played games of every edition played by teams, in the order played: an edition is a tournament
-    or group directly under a series marked teams, with all the games beneath it. Each row says whether its
-    edition is finished: CGE has finished every tournament of it, and it has no game to play."""
+    or group directly under a series marked teams, with all the games beneath it. Each row gives its tournament,
+    season and where their ruleset takes a podium from, and says whether its edition is finished: CGE has
+    finished every tournament of it, and it has no game to play."""
     return conn.execute(
         f"""
         WITH RECURSIVE part AS (
@@ -150,9 +151,11 @@ def _editions(conn: DictConnection) -> list[dict]:
             UNION
             SELECT part.edition FROM part JOIN game_lines m USING (series_id)
             WHERE m.state IN ('prepared', 'running'))
-        SELECT part.edition, m.stage_id, m.date, {SEAT_COLUMNS},
+        SELECT part.edition, se.slug AS series, t.label AS season, r.podium, m.stage_id, m.date, {SEAT_COLUMNS},
                NOT EXISTS (SELECT FROM open WHERE open.edition = part.edition) AS finished
-        FROM part JOIN game_lines m USING (series_id) WHERE m.state = 'played'
+        FROM part JOIN game_lines m USING (series_id) JOIN series se USING (series_id)
+        JOIN tournaments t ON t.tournament_id = m.tournament_id
+        LEFT JOIN rulesets r ON r.ruleset_id = coalesce(t.ruleset_id, se.ruleset_id) WHERE m.state = 'played'
         ORDER BY part.edition, m.date, m.finished_at NULLS LAST, m.game_id
         """
     ).fetchall()
@@ -163,7 +166,7 @@ def derive_teams(*, conn: DictConnection, run_id: int) -> None:
     and its podium place once the edition is finished. Raises RunNotRunning unless the run is running."""
     require_running(conn, run_id)
     editions: dict[str, tuple[bool, list[TeamGame]]] = {}
-    for r in _editions(conn):
+    for r in team_games(conn):
         _, games = editions.setdefault(r["edition"], (r["finished"], []))
         games.append(TeamGame(r["stage_id"], r["date"], seats_of(r)))
     out: list[tuple] = []

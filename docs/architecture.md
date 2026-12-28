@@ -542,7 +542,8 @@ a new or renamed tournament needs no code change:
 - **How its podium is worked out**: its **ruleset** (`rulesets`), or a
   season's own where its rules differed. A ruleset says where a podium
   comes from (a final, the last stage's top group, points over every
-  stage…), whether players rank by points or by matches won, which
+  stage, a team tournament's final, where partners share their team's
+  place…), whether players rank by points or by matches won, which
   tiebreakers split them, and whether players still level share the place
   or leave it open. The engine reads it at each run, so results follow
   from the games. Admin sets a podium by hand only for a ruling the games
