@@ -4,7 +4,7 @@ import { medalMarks, medalsSummary } from './medal-marks';
 
 const won = (over: Partial<PlayerResult>): PlayerResult => ({
   slug: 'cup', tournament: 'Cup', kind: 'cup', shown: true, edition: '2025', season: '2025', season_name: '', stage_name: '', stage: '', stage_number: 1,
-  group: '', division: '', level: null, top_division: true, place: 1, field: 4, medal: 'gold', games: 1, placings: [1, 0, 0, 0], table_size: 4,
+  group: '', division: '', level: null, top_division: true, place: 1, field: 4, medal: 'gold', games: 1, placings: [1, 0, 0, 0], table_size: 4, bracket: false,
   opponents: 3, beaten: 3, rank: 5, finished: '2025-01-15', last_played: '2025-01-15', ...over,
 });
 /** A line from 1600 on day 10 of January to 1700 on day 20, drawn a unit a day. */

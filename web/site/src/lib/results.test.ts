@@ -17,6 +17,7 @@ import {
   RESULT_COLUMNS,
   resultsHref,
   resultsParams,
+  reachedHref,
   resultText,
   resultTotals,
   timesAhead,
@@ -50,6 +51,7 @@ const result = (r: Partial<PlayerResult>): PlayerResult => ({
   finished: '2024-02-05',
   last_played: '2024-02-01',
   rank: null,
+  bracket: false,
   ...r,
 });
 const league = (r: Partial<PlayerResult>) => result({ slug: 'league', tournament: 'League', kind: 'league', season_name: 'Season', edition: '9', division: 'Gold', level: 5, group: 'Gold 3', place: 1, field: 7, ...r });
@@ -68,7 +70,8 @@ describe('editionName', () => {
 describe('reached', () => {
   it.each([
     ['a league’s group', league({ stage: 'Stage 2' }), 'Gold 3'],
-    ['a cup’s last stage and group', result({ stage: 'Round 5', group: 'group 20' }), 'Round 5 · group 20'],
+    ['a cup’s last stage and group', result({ stage: 'Round 5', group: 'group 20' }), 'Round 5 · Group 20'],
+    ['a cup’s only group, which CGE names after the stage', result({ stage: 'Final 5', group: 'Stage 10' }), 'Final 5'],
     ['a stage of one group', result({ stage: 'Final' }), 'Final'],
     ['nothing where the edition is one group', result({}), '—'],
   ])('gives %s', (_, r, want) => {
@@ -278,5 +281,16 @@ describe('RESULT_COLUMNS', () => {
   });
   it('sorts by rank with the unranked last', () => {
     expect(order('rank', false, [result({ edition: 'none' }), result({ edition: '11', rank: 11 }), result({ edition: '2', rank: 2 })])).toEqual(['2', '11', 'none']);
+  });
+});
+
+describe('reachedHref', () => {
+  it.each([
+    ["a league group's table", league({ slug: 'international', season: '35' }), '/ratings/tournaments/?t=international&tables=35&group=Gold+3&player=Ann'],
+    ["the player's road through a bracket", result({ slug: 'wimbledon', season: '2025', bracket: true }), '/ratings/brackets/?t=wimbledon&s=2025&player=Ann'],
+    ['nothing for a cup without a bracket', result({ slug: 'us_open' }), null],
+    ['nothing for a league without tables', league({ slug: 'duel_curve' }), null],
+  ])('leads to %s', (_name, r, want) => {
+    expect(reachedHref(r, 'Ann')).toBe(want);
   });
 });

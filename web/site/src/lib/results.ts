@@ -3,7 +3,9 @@ import { tr } from '@ttac/shared/i18n';
 import type { PlayerResult } from '@ttac/shared/ratings';
 import type { SortColumn, SortColumns } from '@ttac/shared/sort';
 import { recordCategory } from './achievements';
+import { bracketHref, groupName } from './bracket';
 import { placeLabel, seasonName } from './catalogue-view';
+import { hasTables, tablesHref } from './season-tables';
 
 const PLACE = { gold: 1, silver: 2, bronze: 3 } as const;
 
@@ -12,10 +14,21 @@ export function editionName(r: PlayerResult): string {
   return seasonName(r.edition, r.season_name || undefined);
 }
 
-/** reached is how far the player got: their group in a league, else the last stage and group they played in, or a dash. */
+/** reached is how far the player got: their group in a league, else the last stage and group they played in (without a group CGE names after the stage, its only one), or a dash. */
 export function reached(r: PlayerResult): string {
-  const parts = r.division === '' ? [r.stage, r.group] : [r.group];
-  return parts.filter((p) => p !== '').join(' · ') || '—';
+  return (r.division === '' ? whereIn(r.stage, r.group) : r.group) || '—';
+}
+
+/** whereIn names a stage and the group in it, without a group CGE names after the stage, its only one; '' for neither. */
+export function whereIn(stage: string, group: string): string {
+  const named = group === '' || (stage !== '' && /^Stage \d+$/.test(group)) ? '' : groupName(group, 0);
+  return [stage, named].filter((p) => p !== '').join(' · ');
+}
+
+/** reachedHref is where to see how player's result came about: their group's table in a league, their road through a bracket, or null for neither. */
+export function reachedHref(r: PlayerResult, player: string): string | null {
+  if (r.place !== null && hasTables(r.slug)) return tablesHref(r.slug, { season: r.season, group: r.group, player });
+  return r.bracket ? bracketHref(r.slug, r.season, player) : null;
 }
 
 /** resultText writes a result: a medal by its name, else the place in the group's standings, else a dash. */

@@ -274,7 +274,7 @@
 "Blitz","Loading this edition…","","Chargement de cette édition…","","",""
 "Blitz","Could not load this edition: {reason}","","Impossible de charger cette édition : {reason}","","",""
 "Brackets","Route: {route}.","","Parcours : {route}.","","",""
-"Brackets","Gold: through to the next round. <1>→ SF 1</1> is where they play next. Choose a name to follow that player.","SF 1 is the first semi-final","En doré : qualifié pour la ronde suivante. <1>→ SF 1</1> indique où le joueur joue ensuite. Choisissez un nom pour suivre ce joueur.","","",""
+"Brackets","Gold: through to the next round. <1>→</1> shows where they play next. Choose a name to follow that player.","The arrow stands before the next group's name","En doré : qualifié pour la ronde suivante. <1>→</1> indique où le joueur joue ensuite. Choisissez un nom pour suivre ce joueur.","","",""
 "Brackets","Tap a round for its results.","","Touchez une ronde pour voir ses résultats.","","",""
 "Brackets","Tap a round for its results, or two rounds for the bracket between them.","","Touchez une ronde pour voir ses résultats, ou deux rondes pour voir le tableau entre elles.","","",""
 "Brackets","The knockout is not drawn yet. <1>Swiss rounds: see the standings</1>.","","Le tableau final n’est pas encore établi. <1>Rondes suisses : voir le classement</1>.","","",""

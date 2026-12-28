@@ -21,6 +21,8 @@ type PlayerResult struct {
 	Slug, Tournament, Kind string
 	// Shown is whether the site has a page for the tournament. One hidden has no medal and no rank.
 	Shown bool
+	// Bracket is whether its season is shown as a bracket.
+	Bracket bool
 	// Edition is what it is called, and Season the label of the season it is in, which its page goes by.
 	Edition, Season       string
 	SeasonName, StageName string
@@ -265,7 +267,7 @@ func playerResults(name string, groups []playedGroup, standings []playerStanding
 	for _, g := range groups {
 		k := key{slug: g.slug, season: g.seasonID}
 		r := PlayerResult{Slug: g.slug, Tournament: g.name, Kind: g.kind, Shown: g.shown, Edition: g.season, Season: g.season,
-			SeasonName: g.seasonName, StageName: g.stageName}
+			SeasonName: g.seasonName, StageName: g.stageName, Bracket: hasBracket(seasons[g.slug], g.season)}
 		finished, stage, number := &g.seasonLast, g.stage, g.stageNumber
 		if !g.over {
 			finished = nil
@@ -335,6 +337,11 @@ func playerResults(name string, groups []playedGroup, standings []playerStanding
 		return cmp.Or(b.LastPlayed.Compare(a.LastPlayed), cmp.Compare(a.Tournament, b.Tournament))
 	})
 	return got
+}
+
+// hasBracket reports whether a season of t is shown as a bracket; t is nil for a tournament the site does not show.
+func hasBracket(t *CatalogueTournament, season string) bool {
+	return t != nil && slices.ContainsFunc(t.Seasons, func(s CatalogueSeason) bool { return s.Label == season && s.Bracket })
 }
 
 // namedRungs are the rungs of the Mercurial and Sodium ladders that have a name in place of a number, the lowest first;

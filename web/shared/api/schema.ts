@@ -8625,6 +8625,8 @@ export interface components {
             kind: "league" | "cup" | "ladder";
             /** @description Whether the site has a page for the tournament; one without has no medal and no rank */
             shown: boolean;
+            /** @description Whether its season is shown as a bracket (getSeasonBracket) */
+            bracket: boolean;
             /** @description What the edition is called, such as "36", "2025" or a ladder's "Round 143" */
             edition: string;
             /** @description The label of the season it is in, by which the tournament's page finds it */

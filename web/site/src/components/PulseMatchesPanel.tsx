@@ -5,7 +5,6 @@ import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import { statusClass } from '@ttac/shared/status';
-import { browserStorage } from '@ttac/shared/storage';
 import { formatTime, viewerZone } from '@ttac/shared/time';
 import Tip, { ColumnNote } from '@ttac/shared/Tip';
 import {
@@ -32,6 +31,7 @@ import Place from './Place';
 import PlayerLink from './PlayerLink';
 import PulsePactReport from './PulsePactReport';
 import { SpoilerButton } from './Spoilers';
+import { useSpoilers } from './useSpoilers';
 import Waiting from './Waiting';
 
 type ModeFilter = PulseMatchMode | 'all';
@@ -44,7 +44,6 @@ const MODE_OPTIONS: Option<ModeFilter>[] = [
   { value: '2v2', label: '2v2' },
 ];
 
-const SPOILER_KEY = 'ttac.pulse.spoilerFree';
 const FILTER_HELP =
   'Filter by player name. Separate multiple names with commas (Alice, Bob) to show games with any of them. Use "and" or "+" (Alice and Bob, Alice + Bob) to show games where all of them played together.';
 
@@ -184,7 +183,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
-  const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
+  const spoilerFree = !useSpoilers();
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [matches, setMatches] = useState<PulseMatch[]>([]);
 
@@ -232,14 +231,6 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
     void loadMatches();
   }, [loadMatches, refreshKey]);
 
-  const toggleSpoiler = () => {
-    setSpoilerFree((cur) => {
-      const next = !cur;
-      browserStorage()?.setItem(SPOILER_KEY, next ? '1' : '0');
-      return next;
-    });
-  };
-
   const changeMode = (next: ModeFilter) => {
     setMode(next);
     setPage(1);
@@ -275,7 +266,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
       title="Recent Matches"
       subtitle={`Live and completed TTA Pulse games, times in ${zone}. Hide the spoilers to browse replay codes without seeing results.`}
       aside={
-        <SpoilerButton shown={!spoilerFree} what="match scores" onToggle={toggleSpoiler} />
+        <SpoilerButton />
       }
     >
       <div className="pulse-matches-bar">

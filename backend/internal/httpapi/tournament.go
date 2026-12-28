@@ -151,7 +151,7 @@ func (s *server) GetPlayerResults(ctx context.Context, req GetPlayerResultsReque
 	body := PlayerResults{RunId: req.Run, Name: name, Results: make([]PlayerResult, 0, len(results))}
 	for _, r := range results {
 		x := PlayerResult{
-			Slug: r.Slug, Tournament: r.Tournament, Kind: PlayerResultKind(r.Kind), Shown: r.Shown,
+			Slug: r.Slug, Tournament: r.Tournament, Kind: PlayerResultKind(r.Kind), Shown: r.Shown, Bracket: r.Bracket,
 			Edition: r.Edition, Season: r.Season, SeasonName: r.SeasonName, StageName: r.StageName,
 			Stage: r.Stage, StageNumber: r.StageNumber, Group: r.Group,
 			Division: r.Division, Level: r.Level, TopDivision: r.TopDivision, Place: r.Place, Field: r.Field,

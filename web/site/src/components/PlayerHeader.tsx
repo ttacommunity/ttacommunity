@@ -13,7 +13,7 @@ import './PlayerHeader.css';
 interface Props {
   player: Player;
   back: { href: string; label: string };
-  /** The page this header heads; its buttons lead to the other two. */
+  /** The page this header heads; its buttons lead to the others. */
   page: PlayerPage;
   /** Each of the player's pages' address, in the choices the page has. */
   hrefs: Record<PlayerPage, string>;
@@ -26,6 +26,7 @@ interface Props {
 const PAGE_LINKS: Record<PlayerPage, { icon: string; label: string }> = {
   profile: { icon: '👤', label: tr('Player Profile') },
   achievements: { icon: '🏆', label: tr('Tournament Achievements') },
+  road: { icon: '🛣️', label: tr('View Road') },
   years: { icon: '📊', label: tr('Career Years') },
 };
 

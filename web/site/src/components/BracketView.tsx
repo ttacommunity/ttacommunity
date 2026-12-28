@@ -9,18 +9,14 @@ import {
   bracketPlayers,
   roadsKept,
   compactTree,
-  bracketMap,
   bracketRounds,
-  anchoredScroll,
-  fitZoom,
   groupLabel,
   groupsMatching,
-  pinchZoom,
   road,
   seatView,
   seedLabel,
   defaultView,
-  stepZoom,
+  entrantNamed,
   tapRound,
   shownRounds,
   treeReach,
@@ -31,12 +27,14 @@ import {
 } from '../lib/bracket';
 import { editionHref } from '@ttac/shared/blitz';
 import PlayerSearch from './PlayerSearch';
+import RoadSteps from './RoadSteps';
 import Waiting from './Waiting';
 import Message from './Message';
 import { useLoad } from './useLoad';
 import Panel from './Panel';
 import SeasonPick from './SeasonPick';
 import Segmented from '@ttac/shared/Segmented';
+import Zoomable from './Zoomable';
 
 const ROUND_STATE = { finished: tr('Finished'), in_play: tr('Being played'), to_come: tr('To come') };
 
@@ -57,6 +55,8 @@ export default function BracketView({
   seasonWord,
   season,
   onSeason,
+  player,
+  onPlayer,
 }: {
   apiUrl: string;
   run: number;
@@ -65,20 +65,29 @@ export default function BracketView({
   seasonWord: string;
   season: string;
   onSeason: (season: string) => void;
+  /** Whose road is open at first, '' for none. */
+  player: string;
+  /** Called with the name of the player followed, '' when their road is closed. */
+  onPlayer: (name: string) => void;
 }) {
   const played = seasons.filter((s) => s.bracket);
   const load = useLoad(JSON.stringify([run, slug, season]), () => seasonBracket(apiUrl, run, slug, season));
   const [chosen, setChosen] = useState<View | null>(null);
-  const [entrant, setEntrant] = useState<number | null>(null);
+  const [followed, setFollowed] = useState<number | null | undefined>(undefined); // undefined until one is chosen or closed
   const [q, setQ] = useState('');
   const [single, setSingle] = useState<'tree' | 'grid'>('grid');
   useEffect(() => {
     setChosen(null);
-    setEntrant(null);
+    setFollowed(undefined);
   }, [run, slug, season]);
   if (season === '') return null;
 
   const rounds = load.kind === 'ready' ? bracketRounds(load.data) : [];
+  const entrant = followed === undefined ? entrantNamed(rounds, player) : followed;
+  const follow = (next: number | null) => {
+    setFollowed(next);
+    onPlayer(rounds.flatMap((r) => r.groups.flatMap((g) => g.seats)).find((s) => s.entrant === next)?.name ?? '');
+  };
   const view = chosen ?? defaultView(rounds);
   const reach = treeReach(rounds);
   const tree = shownRounds(rounds, view, reach, single);
@@ -105,7 +114,7 @@ export default function BracketView({
         <>
           <p className="records-intro bracket-key">
             <span className="bracket-wide-only">{hint} </span>
-            <Tr text="Gold: through to the next round. <1>→ SF 1</1> is where they play next. Choose a name to follow that player." parts={[(words) => <span className="bracket-to">{words}</span>]} />
+            <Tr text="Gold: through to the next round. <1>→</1> shows where they play next. Choose a name to follow that player." parts={[(words) => <span className="bracket-to">{words}</span>]} />
           </p>
           <div className="bracket-controls">
             <nav aria-label={tr('Rounds')} className="year-pills bracket-rounds bracket-rounds-wide">
@@ -143,26 +152,26 @@ export default function BracketView({
               <Segmented label={tr('Show the round')} options={VIEW_OPTIONS} value={single} onChange={setSingle} />
             </div>
           )}
-          {entrant !== null && <PlayerRoad rounds={rounds} thirdPlace={thirdPlace} entrant={entrant} onClose={() => setEntrant(null)} />}
-          {tree !== null && <BracketTree rounds={rounds} start={tree.start} end={tree.end} joined={tree.joined} kept={kept} third={thirdInDrawn ? thirdPlace : null} q={q} onPlayer={setEntrant} />}
+          {entrant !== null && <PlayerRoad rounds={rounds} thirdPlace={thirdPlace} entrant={entrant} onClose={() => follow(null)} />}
+          {tree !== null && <BracketTree rounds={rounds} start={tree.start} end={tree.end} joined={tree.joined} kept={kept} third={thirdInDrawn ? thirdPlace : null} q={q} onPlayer={follow} />}
           {listed.map(({ x, r }) => (
             <div key={x.name} className="bracket-wide-only">
               {listed.length > 1 && <h3 className="bracket-list-head">{x.name}</h3>}
               <div className="bracket-list">
                 {shown(x.groups, r).map((g) => (
-                  <GroupCard key={g.number} rounds={rounds} r={r} group={g} q={q} onPlayer={setEntrant} />
+                  <GroupCard key={g.number} rounds={rounds} r={r} group={g} q={q} onPlayer={follow} />
                 ))}
               </div>
             </div>
           ))}
           <div className="bracket-list bracket-list-narrow">
             {shown(phone.groups, view.last).map((g) => (
-              <GroupCard key={g.number} rounds={rounds} r={view.last} group={g} q={q} onPlayer={setEntrant} />
+              <GroupCard key={g.number} rounds={rounds} r={view.last} group={g} q={q} onPlayer={follow} />
             ))}
           </div>
           {withFinal && thirdPlace !== null && (
             <div className={thirdInDrawn ? 'bracket-list bracket-list-narrow' : 'bracket-list'}>
-              <GroupCard rounds={rounds} r={view.last} group={thirdPlace} q={q} onPlayer={setEntrant} third />
+              <GroupCard rounds={rounds} r={view.last} group={thirdPlace} q={q} onPlayer={follow} third />
             </div>
           )}
         </>
@@ -193,72 +202,7 @@ function BracketTree({
   q: string;
   onPlayer: (entrant: number) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null);
   const tree = useRef<HTMLDivElement>(null);
-  const [chosen, setChosen] = useState<number | null>(null);
-  const [fit, setFit] = useState(1);
-  const zoom = chosen ?? fit;
-  useEffect(() => {
-    const b = box.current;
-    const t = tree.current;
-    if (b === null || t === null) return;
-    const measure = () => {
-      const was = t.style.zoom;
-      t.style.zoom = '1';
-      const css = getComputedStyle(b);
-      setFit(fitZoom(b.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), t.scrollWidth));
-      t.style.zoom = was;
-    };
-    const watch = new ResizeObserver(measure);
-    watch.observe(b);
-    return () => watch.disconnect();
-  }, [rounds.length, start, end]);
-  // A change of size keeps a point still: between the fingers, or the middle of what is in view.
-  const anchor = useRef<{ dx: number; dy: number; from: number; sx: number; sy: number } | null>(null);
-  const zoomTo = (next: number | null, x?: number, y?: number) => {
-    const b = box.current;
-    const t = tree.current;
-    if (b !== null && t !== null) {
-      const r = t.getBoundingClientRect();
-      const bx = b.getBoundingClientRect();
-      const ax = x ?? bx.left + b.clientWidth / 2;
-      const ay = y ?? (Math.max(r.top, 0) + Math.min(r.bottom, window.innerHeight)) / 2;
-      anchor.current = { dx: ax - r.left, dy: ay - r.top, from: zoom, sx: b.scrollLeft, sy: window.scrollY };
-    }
-    setChosen(next);
-  };
-  useLayoutEffect(() => {
-    if (tree.current !== null) tree.current.style.zoom = String(zoom);
-    const a = anchor.current;
-    anchor.current = null;
-    if (a === null || box.current === null) return;
-    box.current.scrollLeft = anchoredScroll(a.sx, a.dx, a.from, zoom);
-    window.scrollTo(window.scrollX, anchoredScroll(a.sy, a.dy, a.from, zoom));
-  }, [zoom]);
-  // Two fingers on the tree zoom it; touch-action in the CSS leaves one finger to scroll.
-  const touches = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ from: number; apart: number } | null>(null);
-  const apart = () => {
-    const [a, b] = [...touches.current.values()];
-    return a === undefined || b === undefined ? 0 : Math.hypot(a.x - b.x, a.y - b.y);
-  };
-  const touchDown = (e: React.PointerEvent) => {
-    if (e.pointerType !== 'touch') return;
-    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.current.size === 2) pinch.current = { from: zoom, apart: apart() };
-  };
-  const touchMove = (e: React.PointerEvent) => {
-    if (!touches.current.has(e.pointerId)) return;
-    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const [a, b] = [...touches.current.values()];
-    if (pinch.current !== null && a !== undefined && b !== undefined) {
-      zoomTo(pinchZoom(pinch.current.from, pinch.current.apart, apart()), (a.x + b.x) / 2, (a.y + b.y) / 2);
-    }
-  };
-  const touchUp = (e: React.PointerEvent) => {
-    touches.current.delete(e.pointerId);
-    if (touches.current.size < 2) pinch.current = null;
-  };
   const grid = bracketGrid(
     rounds.slice(start, end + 1).map((x) => x.groups),
     joined,
@@ -352,36 +296,19 @@ function BracketTree({
     );
   });
   return (
-    <div
-      className="bracket-tree-box"
-      ref={box}
-      onPointerDown={touchDown}
-      onPointerMove={touchMove}
-      onPointerUp={touchUp}
-      onPointerCancel={touchUp}
-    >
-      <div className="bracket-zoom" role="group" aria-label={tr('Zoom the bracket')}>
-        <button type="button" className="btn-icon" aria-label={tr('Zoom out')} onClick={() => zoomTo(stepZoom(zoom, -1))}>
-          −
-        </button>
-        <button type="button" className="btn-quiet" aria-pressed={chosen === null} onClick={() => zoomTo(null)}>
-          {tr('Fit to screen')}
-        </button>
-        <button type="button" className="btn-icon" aria-label={tr('Zoom in')} onClick={() => zoomTo(stepZoom(zoom, 1))}>
-          +
-        </button>
-        <span className="bracket-zoom-size">{Math.round(zoom * 100)}%</span>
-      </div>
-      <div className="bracket-tree" ref={tree}>
-        {columns}
-        {third !== null && (
-          <div className="bracket-third-lines" aria-hidden="true">
-            <span className="bracket-third-bar" />
-            <span className="bracket-third-stub" />
-            <span className="bracket-third-stub" />
-          </div>
-        )}
-      </div>
+    <div className="bracket-wide-only">
+      <Zoomable label={tr('Zoom the bracket')} least={0.4} content={tree} drawn={`${rounds.length} ${start} ${end}`}>
+        <div className="bracket-tree">
+          {columns}
+          {third !== null && (
+            <div className="bracket-third-lines" aria-hidden="true">
+              <span className="bracket-third-bar" />
+              <span className="bracket-third-stub" />
+              <span className="bracket-third-stub" />
+            </div>
+          )}
+        </div>
+      </Zoomable>
     </div>
   );
 }
@@ -419,10 +346,9 @@ function GroupCard({ rounds, r, group, q, onPlayer, titled = false, third = fals
   );
 }
 
-/** PlayerRoad follows one player through the bracket: each of their groups, then where those sit among every group. */
+/** PlayerRoad opens one player's road above the bracket. */
 function PlayerRoad({ rounds, thirdPlace, entrant, onClose }: { rounds: ViewRound[]; thirdPlace: BracketGroup | null; entrant: number; onClose: () => void }) {
   const steps = road(rounds, entrant, thirdPlace);
-  const map = bracketMap(rounds, entrant);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -437,37 +363,7 @@ function PlayerRoad({ rounds, thirdPlace, entrant, onClose }: { rounds: ViewRoun
           {tr('Close')}
         </button>
       </div>
-      <ol className="bracket-road-steps">
-        {steps.map((st) => (
-          <li key={st.round} className="bracket-road-step">
-            <span className="bracket-road-round">{st.round}</span>
-            <span className="bracket-road-group">{st.label}</span>
-            <ol className="bracket-seats">
-              {st.group.seats.map((s) => (
-                <li key={s.entrant} className={s.entrant === entrant ? 'bracket-seat bracket-seat-me' : 'bracket-seat'}>
-                  <span className="bracket-name">
-                    {s.name} {seedLabel(s)}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <span className="bracket-road-result">{st.result}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="records-intro">{tr('Route: {route}.', { route: steps.map((st) => (st.final ? st.round : `${st.round} ${st.label.toLowerCase()}`)).join(' → ') })}</p>
-      <div className="bracket-map" aria-hidden="true">
-        {map.map((m) => (
-          <div key={m.name} className="bracket-map-row">
-            <span className="bracket-map-name">{m.name}</span>
-            <span className="bracket-map-cells">
-              {m.cells.map((on, i) => (
-                <span key={i} className={on ? 'bracket-map-cell bracket-map-cell-on' : 'bracket-map-cell'} />
-              ))}
-            </span>
-          </div>
-        ))}
-      </div>
+      <RoadSteps rounds={rounds} thirdPlace={thirdPlace} entrant={entrant} />
     </section>
   );
 }

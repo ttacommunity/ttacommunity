@@ -14107,7 +14107,7 @@ components:
     PlayerResult:
       description: How a player did in one edition of a tournament
       type: object
-      required: [slug, tournament, kind, shown, edition, season, season_name, stage_name, stage, stage_number, group, division, level, top_division, place, field, medal, games, placings, table_size, opponents, beaten, finished, last_played, rank]
+      required: [slug, tournament, kind, shown, bracket, edition, season, season_name, stage_name, stage, stage_number, group, division, level, top_division, place, field, medal, games, placings, table_size, opponents, beaten, finished, last_played, rank]
       properties:
         slug:
           type: string
@@ -14118,6 +14118,9 @@ components:
           enum: [league, cup, ladder]
         shown:
           description: Whether the site has a page for the tournament; one without has no medal and no rank
+          type: boolean
+        bracket:
+          description: Whether its season is shown as a bracket (getSeasonBracket)
           type: boolean
         edition:
           description: What the edition is called, such as "36", "2025" or a ladder's "Round 143"

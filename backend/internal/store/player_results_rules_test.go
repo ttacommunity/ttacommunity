@@ -101,6 +101,26 @@ func TestAPlayersMedalAndRankComeWithAFinishedShownTournament(t *testing.T) {
 	}
 }
 
+func TestAPlayersResultHasABracketWhereItsSeasonDoes(t *testing.T) {
+	seasons := map[string]*CatalogueTournament{"cup": {Seasons: []CatalogueSeason{{Label: "2024", Bracket: true}, {Label: "2025"}}}}
+	for _, tt := range []struct {
+		name, season string
+		seasons      map[string]*CatalogueTournament
+		want         bool
+	}{
+		{"a season shown as a bracket", "2024", seasons, true},
+		{"a season without one", "2025", seasons, false},
+		{"a tournament the site does not show", "2024", nil, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := playerResults("Ann", []playedGroup{played(tt.season, "Final", "2024-02-05", nil)}, nil, tt.seasons, nil, nil)
+			if len(got) != 1 || got[0].Bracket != tt.want {
+				t.Errorf("results = %+v, want one with bracket %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAPlayersEditionMedalIsThatEditions(t *testing.T) {
 	editions := map[string][]stageEdition{"cup": {
 		{number: 1, finished: day("2024-01-31"), lastStage: 1}, {number: 2, finished: day("2024-02-28"), lastStage: 2, medal: 1},

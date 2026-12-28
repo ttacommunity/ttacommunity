@@ -107,6 +107,16 @@
 .bracket-seat:first-child {
   border-top: 0;
 }
+/* In a group's card the rows share their columns, so where a player goes next has room for a group's own name. */
+.bracket-card .bracket-seats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px minmax(56px, auto);
+  column-gap: 6px;
+}
+.bracket-card .bracket-seat {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
 .bracket-seat-through {
   background: var(--accent-wash-faint);
   color: var(--text-main);
@@ -157,25 +167,6 @@ button.bracket-name:focus-visible {
 }
 
 /* Rounds side by side as a tree on shared rows, the tree's pairs joined to the group they feed, zoomed to fit or by hand. */
-.bracket-tree-box {
-  overflow-x: auto;
-  padding: 8px 20px 20px;
-  touch-action: pan-x pan-y;
-}
-.bracket-zoom {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 12px;
-  font-family: var(--font-stats);
-  font-size: var(--size-label);
-  color: var(--text-muted);
-}
-.bracket-zoom-size {
-  min-width: 4ch;
-  text-align: right;
-}
 .bracket-tree {
   display: grid;
   grid-auto-flow: column;
@@ -275,7 +266,6 @@ button.bracket-name:focus-visible {
   letter-spacing: 0.04em;
 }
 @media (max-width: 900px) {
-  .bracket-tree-box,
   .bracket-rounds-wide,
   .bracket-wide-only {
     display: none;
@@ -329,6 +319,7 @@ button.bracket-name:focus-visible {
 }
 .bracket-road-top h3 {
   margin: 0;
+  scroll-margin-top: 10rem; /* clears the site's fixed header */
   font-family: var(--font-heading);
   font-size: var(--size-card-title);
   color: var(--text-accent-bright);
@@ -368,36 +359,4 @@ button.bracket-name:focus-visible {
 .bracket-road-result {
   font-family: var(--font-subheading);
   color: var(--text-accent-bright);
-}
-.bracket-map {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow-x: auto;
-}
-.bracket-map-row {
-  display: grid;
-  grid-template-columns: 110px max-content;
-  align-items: center;
-  gap: 12px;
-}
-.bracket-map-name {
-  font-family: var(--font-stats);
-  font-size: var(--size-label);
-  color: var(--text-soft);
-  text-align: right;
-}
-.bracket-map-cells {
-  display: flex;
-  gap: 3px;
-}
-.bracket-map-cell {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: var(--border-subtle);
-}
-.bracket-map-cell-on {
-  background: var(--fill-accent);
-  box-shadow: 0 0 0 2px var(--accent-wash-strong);
 }

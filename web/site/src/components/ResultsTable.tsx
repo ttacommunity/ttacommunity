@@ -6,8 +6,7 @@ import SortHeader, { alignClass, useSort } from '@ttac/shared/SortHeader';
 import { statusClass } from '@ttac/shared/status';
 import { CATEGORY_ICON, recordCategory } from '../lib/achievements';
 import { catalogueHref } from '../lib/catalogue-view';
-import { beatenNote, beatenText, editionName, placingsNote, rankNote, reached, RESULT_COLUMNS, resultText, resultTotals } from '../lib/results';
-import { hasTables, tablesHref } from '../lib/season-tables';
+import { beatenNote, beatenText, editionName, placingsNote, rankNote, reached, reachedHref, RESULT_COLUMNS, resultText, resultTotals } from '../lib/results';
 import MedalResult from './MedalResult';
 import Placings from './Placings';
 import ScrollTable from './ScrollTable';
@@ -15,7 +14,7 @@ import { usePaged } from './usePaged';
 import './AchievementsPage.css';
 
 interface Props {
-  /** Whose results they are, singled out in the season's tables a result links to. */
+  /** Whose results they are, singled out in the season's tables or bracket a result links to. */
   player: string;
   results: readonly PlayerResult[];
   /** What the table lists, for screen readers. */
@@ -54,24 +53,32 @@ export default function ResultsTable({ player, results, caption, ranks = false, 
                 <td colSpan={ranks ? 8 : 7} className="ach-empty">{empty}</td>
               </tr>
             )}
-            {shown.map((r) => (
-              <tr key={`${r.slug} ${r.season} ${r.edition}`}>
-                <td className="ach-date">{r.finished ?? <span className={statusClass('good')}>{tr('Running')}</span>}</td>
-                <td className="ach-tournament">
-                  <span aria-hidden="true">{CATEGORY_ICON[recordCategory(r.tournament)]}</span> {r.shown ? <a href={catalogueHref(r.slug)}>{r.tournament}</a> : r.tournament}
-                </td>
-                <td className="ach-strong">{editionName(r)}</td>
-                <td>{r.place !== null && hasTables(r.slug) ? <a href={tablesHref(r.slug, { season: r.season, group: r.group, player })}>{reached(r)}</a> : reached(r)}</td>
-                <td>
-                  <MedalResult medal={r.medal}>{resultText(r)}</MedalResult>
-                </td>
-                <td>
-                  <Placings totals={resultTotals([r])} />
-                </td>
-                <td className={alignClass('end')}>{beatenText(resultTotals([r]))}</td>
-                {ranks && <td className={alignClass('end')}>{r.rank === null ? '—' : `#${count(r.rank)}`}</td>}
-              </tr>
-            ))}
+            {shown.map((r) => {
+              const how = reachedHref(r, player);
+              return (
+                <tr key={`${r.slug} ${r.season} ${r.edition}`}>
+                  <td className="ach-date">{r.finished ?? <span className={statusClass('good')}>{tr('Running')}</span>}</td>
+                  <td className="ach-tournament">
+                    <span aria-hidden="true">{CATEGORY_ICON[recordCategory(r.tournament)]}</span> {r.shown ? <a href={catalogueHref(r.slug)}>{r.tournament}</a> : r.tournament}
+                    {how !== null && (
+                      <a href={how} className="btn-antique btn-compact ach-how">
+                        {r.bracket ? tr('Round by round') : tr('Season table')} »
+                      </a>
+                    )}
+                  </td>
+                  <td className="ach-strong">{editionName(r)}</td>
+                  <td>{reached(r)}</td>
+                  <td>
+                    <MedalResult medal={r.medal}>{resultText(r)}</MedalResult>
+                  </td>
+                  <td>
+                    <Placings totals={resultTotals([r])} />
+                  </td>
+                  <td className={alignClass('end')}>{beatenText(resultTotals([r]))}</td>
+                  {ranks && <td className={alignClass('end')}>{r.rank === null ? '—' : `#${count(r.rank)}`}</td>}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </ScrollTable>
