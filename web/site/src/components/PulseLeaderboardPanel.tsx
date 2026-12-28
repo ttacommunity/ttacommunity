@@ -28,6 +28,7 @@ import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
 import { Flag } from './PlayerMarks';
 import PlayerLink from './PlayerLink';
+import type { SearchPlayer } from './PlayerSearch';
 import Waiting from './Waiting';
 
 const FFA_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
@@ -56,6 +57,7 @@ interface Props {
   apiUrl: string;
   initialSeasonSlug?: string;
   refreshKey?: number;
+  onPlayersChange?: (players: SearchPlayer[]) => void;
 }
 
 function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
@@ -86,7 +88,7 @@ function CalibrationRangeBand({ lo, hi, score }: { lo: number; hi: number; score
   );
 }
 
-export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refreshKey = 0 }: Props) {
+export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refreshKey = 0, onPlayersChange }: Props) {
   const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
   const [seasonsAsked, setSeasonsAsked] = useState(false);
   const [season, setSeason] = useState(initialSeasonSlug ?? '');
@@ -125,6 +127,9 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       .then((data) => {
         if (!active) return;
         setBoard(data);
+        if (data !== null) {
+          onPlayersChange?.(data.entries.map((e) => ({ name: e.player, country: e.country ?? null })));
+        }
         setLoad({ kind: 'ready' });
       })
       .catch((err) => {
@@ -134,7 +139,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
     return () => {
       active = false;
     };
-  }, [apiUrl, mode, season, seasonKnown, refreshKey]);
+  }, [apiUrl, mode, season, seasonKnown, refreshKey, onPlayersChange]);
 
   const calTarget = board?.calibration_target ?? 5;
   const maxPerOpp = board?.calibration_max_per_opponent ?? (mode === '3p' || mode === '4p' ? 0 : 2);

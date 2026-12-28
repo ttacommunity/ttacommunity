@@ -42,6 +42,8 @@ import {
   slotClock,
   groupMatchesByDay,
   parsePlayerFilter,
+  splitPulseFilterTrailing,
+  resolvePulsePlayerFilter,
 } from './pulse';
 import type { PulseState } from './pulse';
 
@@ -499,6 +501,34 @@ describe('parsePlayerFilter', () => {
     expect(parsePlayerFilter('Alice, Bob, alice')).toEqual({ players: ['Alice', 'Bob'], matchAll: false });
     expect(parsePlayerFilter('Alice and Bob')).toEqual({ players: ['Alice', 'Bob'], matchAll: true });
     expect(parsePlayerFilter('Alice + Bob + Carol')).toEqual({ players: ['Alice', 'Bob', 'Carol'], matchAll: true });
+  });
+});
+
+describe('splitPulseFilterTrailing', () => {
+  it.each([
+    ['single token', 'dan', { prefix: '', query: 'dan' }],
+    ['after comma', 'Alice, da', { prefix: 'Alice, ', query: 'da' }],
+    ['after plus', 'Alice + da', { prefix: 'Alice + ', query: 'da' }],
+    ['after and', 'Alice and da', { prefix: 'Alice and ', query: 'da' }],
+    ['trailing separator', 'Alice, ', { prefix: 'Alice, ', query: '' }],
+    ['name containing and', 'Alexander', { prefix: '', query: 'Alexander' }],
+  ])('%s', (_name, input, want) => {
+    expect(splitPulseFilterTrailing(input)).toEqual(want);
+  });
+});
+
+describe('resolvePulsePlayerFilter', () => {
+  const known = ['Alice', 'AlphaBot', 'DANeo', 'DanTest', 'Pigeonpostman'];
+  it.each([
+    ['empty input', '', { players: [], matchAll: false }],
+    ['exact match stays single', 'daneo', { players: ['DANeo'], matchAll: false }],
+    ['partial expands to matching players for ANY', 'dan', { players: ['DANeo', 'DanTest'], matchAll: false }],
+    ['partial comma list expands', 'Alice, pi', { players: ['Alice', 'Pigeonpostman'], matchAll: false }],
+    ['partial ALL resolves unique match', 'Alice + pi', { players: ['Alice', 'Pigeonpostman'], matchAll: true }],
+    ['partial ALL leaves ambiguous token as typed', 'Alice and dan', { players: ['Alice', 'dan'], matchAll: true }],
+    ['unknown name passes through', 'Nobody', { players: ['Nobody'], matchAll: false }],
+  ])('%s', (_name, input, want) => {
+    expect(resolvePulsePlayerFilter(input, known)).toEqual(want);
   });
 });
 

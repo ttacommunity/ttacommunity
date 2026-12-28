@@ -24,6 +24,10 @@ interface Props {
   id?: string;
   /** Called when the box is focused, for a page that loads the players only once someone uses the box. */
   onFocus?: () => void;
+  /** Disables the input and submit button when another filter overrides this box. */
+  disabled?: boolean;
+  /** Splits a multi-player input into the fixed prefix and the trailing token being typed; defaults to comma splitting. */
+  splitTrailing?: (input: string) => { prefix: string; query: string };
 }
 
 /** flagEmoji turns a country code into its flag emoji, as upstream's suggestions show it. */
@@ -55,17 +59,20 @@ export default function PlayerSearch({
   onChange,
   id,
   onFocus,
+  disabled = false,
+  splitTrailing,
 }: Props) {
-  const fill = onChange !== undefined;
+  const fill = onChange !== undefined && onSearch === undefined;
   const field = name !== undefined;
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const listId = useId();
-  const rawQuery = (text.split(',').pop() ?? '').trim();
+  const trailing = splitTrailing ? splitTrailing(text) : null;
+  const rawQuery = trailing !== null ? trailing.query : (text.split(',').pop() ?? '').trim();
   const highlightQuery = rawQuery.startsWith('-') || rawQuery.startsWith('!') ? rawQuery.slice(1).trim() : rawQuery;
-  const found = open ? suggest(players, text) : [];
+  const found = open && !disabled ? suggest(players, trailing !== null ? trailing.query : text) : [];
 
   useEffect(() => setText(value), [value]);
 
@@ -74,20 +81,27 @@ export default function PlayerSearch({
     if (clearOnSearch) setText('');
   };
 
-  const pick = (name: string) => {
+  const pick = (pickedName: string) => {
     if (fill) {
-      setText(name);
+      setText(pickedName);
       setOpen(false);
-      onChange(name);
+      onChange?.(pickedName);
       return;
     }
-    const parts = text.split(',');
-    const last = parts[parts.length - 1].trim();
-    const prefix = last.startsWith('-') ? '-' : last.startsWith('!') ? '!' : '';
-    const item = `${prefix}${name}`;
-    parts[parts.length - 1] = parts.length > 1 ? ` ${item}` : item;
-    const term = parts.join(',').trim();
+    let term: string;
+    if (trailing !== null) {
+      const prefix = trailing.query.startsWith('-') ? '-' : trailing.query.startsWith('!') ? '!' : '';
+      term = `${trailing.prefix}${prefix}${pickedName}`.trim();
+    } else {
+      const parts = text.split(',');
+      const last = parts[parts.length - 1].trim();
+      const prefix = last.startsWith('-') ? '-' : last.startsWith('!') ? '!' : '';
+      const item = `${prefix}${pickedName}`;
+      parts[parts.length - 1] = parts.length > 1 ? ` ${item}` : item;
+      term = parts.join(',').trim();
+    }
     setText(term);
+    onChange?.(term);
     setOpen(false);
     if (field && input.current !== null) {
       input.current.value = term;
@@ -128,6 +142,7 @@ export default function PlayerSearch({
         aria-controls={listId}
         aria-activedescendant={active >= 0 && found.length > 0 ? `${listId}-${active}` : undefined}
         value={text}
+        disabled={disabled}
         onChange={(e) => {
           setText(e.target.value);
           onChange?.(e.target.value);
@@ -146,7 +161,7 @@ export default function PlayerSearch({
           🔍
         </span>
       ) : (
-        <button type="submit" className="btn-icon search-submit" title={tr('Search')} aria-label={tr('Search')}>
+        <button type="submit" className="btn-icon search-submit" title={tr('Search')} aria-label={tr('Search')} disabled={disabled}>
           🔍
         </button>
       )}
@@ -198,8 +213,17 @@ export default function PlayerSearch({
       }}
     >
       {box}
-      {value !== '' && (
-        <button type="button" className="btn-icon" title={tr('Clear search')} onClick={() => onSearch?.('')}>
+      {value !== '' && !disabled && (
+        <button
+          type="button"
+          className="btn-icon"
+          title={tr('Clear search')}
+          onClick={() => {
+            setText('');
+            onChange?.('');
+            onSearch?.('');
+          }}
+        >
           ✕
         </button>
       )}

@@ -16,9 +16,10 @@ import {
   gameAge,
   groupMatchesByDay,
   mySeatIn,
-  parsePlayerFilter,
+  resolvePulsePlayerFilter,
   seatOutcomeTone,
   seatPlace,
+  splitPulseFilterTrailing,
   type MyPulseQueue,
   type PulseMatch,
   type PulseMatchMode,
@@ -29,6 +30,7 @@ import Pager from './Pager';
 import Panel from './Panel';
 import Place from './Place';
 import PlayerLink from './PlayerLink';
+import PlayerSearch, { type SearchPlayer } from './PlayerSearch';
 import PulsePactReport from './PulsePactReport';
 import { SpoilerButton } from './Spoilers';
 import { useSpoilers } from './useSpoilers';
@@ -55,6 +57,8 @@ interface Props {
   /** The signed-in member's player name for the "My games" toggle; null when signed out or unlinked. */
   myPlayerName?: string | null;
   sharedMatches?: readonly PulseMatch[];
+  /** Known Pulse players used for live filter autocomplete and partial-name resolution. */
+  players?: readonly SearchPlayer[];
 }
 
 /** matchTime writes when a match finished (or was made) on zone's clocks, or nothing for a time it cannot read. */
@@ -174,7 +178,7 @@ export function PulseMatchListView({
   );
 }
 
-export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerName = null, sharedMatches }: Props) {
+export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerName = null, sharedMatches, players = [] }: Props) {
   const zone = viewerZone();
   const [mode, setMode] = useState<ModeFilter>('all');
   const [playerInput, setPlayerInput] = useState('');
@@ -199,12 +203,28 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
     return () => window.clearTimeout(id);
   }, [playerInput]);
 
+  const candidatePlayers = useMemo(() => {
+    const byLower = new Map<string, SearchPlayer>();
+    for (const p of players) {
+      if (p.name) byLower.set(p.name.toLowerCase(), p);
+    }
+    for (const m of matches) {
+      for (const p of m.players) {
+        const key = p.player.toLowerCase();
+        if (key && !byLower.has(key)) byLower.set(key, { name: p.player });
+      }
+    }
+    return Array.from(byLower.values());
+  }, [players, matches]);
+
+  const candidateNames = useMemo(() => candidatePlayers.map((p) => p.name), [candidatePlayers]);
+
   const effectiveFilter = useMemo(() => {
     if (myGamesOnly && myPlayerName) {
       return { players: [myPlayerName], matchAll: false };
     }
-    return parsePlayerFilter(appliedFilter);
-  }, [myGamesOnly, myPlayerName, appliedFilter]);
+    return resolvePulsePlayerFilter(appliedFilter, candidateNames);
+  }, [myGamesOnly, myPlayerName, appliedFilter, candidateNames]);
 
   const refreshKey = sharedMatches?.[0]?.match_id ?? 0;
 
@@ -273,39 +293,21 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
         <Segmented label="Filter matches by mode" look="filter" options={MODE_OPTIONS} value={mode} onChange={changeMode} />
 
         <div className="pulse-matches-filters">
-          <form
-            className="pulse-player-filter"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setAppliedFilter(playerInput);
-              setPage(1);
-            }}
-          >
-            <input
-              type="search"
-              className="input-antique"
-              aria-label="Filter matches by player"
-              placeholder="Alice, Bob  or  Alice + Bob"
-              title={FILTER_HELP}
+          <div className="pulse-player-filter" title={FILTER_HELP}>
+            <PlayerSearch
+              players={candidatePlayers}
               value={myGamesOnly ? (myPlayerName ?? '') : playerInput}
               disabled={myGamesOnly}
-              onChange={(e) => setPlayerInput(e.target.value)}
+              splitTrailing={splitPulseFilterTrailing}
+              onChange={(next) => setPlayerInput(next)}
+              onSearch={(term) => {
+                setPlayerInput(term);
+                setAppliedFilter(term);
+                setPage(1);
+              }}
             />
             <ColumnNote note={FILTER_HELP} />
-            {!myGamesOnly && playerInput !== '' && (
-              <button
-                type="button"
-                className="btn-quiet btn-compact"
-                onClick={() => {
-                  setPlayerInput('');
-                  setAppliedFilter('');
-                  setPage(1);
-                }}
-              >
-                Clear
-              </button>
-            )}
-          </form>
+          </div>
 
           <button
             type="button"
