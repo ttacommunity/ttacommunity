@@ -1,0 +1,13 @@
+---
+/** The tournaments FAQ: the rules every tournament shares and each tournament's own, written in admin. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import TournamentFaqPage from '../../../components/TournamentFaqPage';
+---
+<SiteLayout
+  title="Tournaments FAQ | Through the Ages community"
+  description="How the Through the Ages community's tournaments run: Swiss rounds, byes, tie-breaks, sportsmanship, scheduling, and each tournament's format and regulations."
+  width="narrow"
+>
+  <TournamentFaqPage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

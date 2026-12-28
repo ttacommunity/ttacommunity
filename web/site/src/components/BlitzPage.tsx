@@ -35,6 +35,7 @@ import Panel from './Panel';
 import PanelHeader from './PanelHeader';
 import Panels from './Panels';
 import ScrollTable from './ScrollTable';
+import { faqTournamentHref } from '../lib/tournament-faq';
 
 type BlitzRound = components['schemas']['BlitzRound'];
 type BlitzStanding = components['schemas']['BlitzStanding'];
@@ -50,7 +51,7 @@ function Header() {
     <PageHeader
       icon="⚡"
       title={tr('Blitz')}
-      subtitle={tr("Blitz tournaments run by the community's organisers: Super Blitz games on CGE, a round a week. Who is in, who plays whom, the results and the standings, as the organisers record them.")}
+      subtitle={tr("Blitz tournaments run by the community's organisers: Super Blitz games, a round a week. Who is in, who plays whom, the results and the standings.")}
     />
   );
 }
@@ -245,6 +246,7 @@ function HowPairedDialog({ ed, opener, at, onClose }: { ed: BlitzEdition; opener
           ))}
         </ol>
         <p className="site-dialog-text">{UNPLAYED_NOTE}</p>
+        <p className="site-dialog-text"><Tr text="The tournament's full rules are in the <1>tournaments FAQ</1>." parts={[(words) => <a href={faqTournamentHref(ed.tournament)}>{words}</a>]} /></p>
       </div>
     </Sheet>
   );

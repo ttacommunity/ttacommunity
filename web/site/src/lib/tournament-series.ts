@@ -3,7 +3,7 @@ import { tr } from '@ttac/shared/i18n';
 import { count } from '@ttac/shared/numbers';
 import { isCircuit } from '@ttac/shared/circuits';
 import type { Legend, Series, SeriesMember } from '@ttac/shared/ratings';
-import type { RegulationsBox } from './catalogue-view';
+import { faqTournamentHref } from './tournament-faq';
 
 export { CIRCUITS, type Circuit } from '@ttac/shared/circuits';
 
@@ -67,10 +67,9 @@ export function circuitEra(firstGame: string | null): string {
   return firstGame === null ? tr('No games yet') : tr('{year} – Present', { year: firstGame.slice(0, 4) });
 }
 
-/** circuitBox lists a circuit's tournaments that have a format in brief, each after its name, as its format and regulations; null for none. */
-export function circuitBox(members: readonly SeriesMember[]): RegulationsBox | null {
-  const lines = members.filter((m) => (m.format ?? '').trim() !== '').map((m) => `${m.name}: ${(m.format ?? '').trim()}`);
-  return lines.length === 0 ? null : { lines, source: null };
+/** circuitRules lists a circuit's tournaments, in order, each with its page of rules in the tournaments FAQ; null for none. */
+export function circuitRules(members: readonly SeriesMember[]): { name: string; href: string }[] | null {
+  return members.length === 0 ? null : members.map((m) => ({ name: m.name, href: faqTournamentHref(m.slug) }));
 }
 
 /** circuitTitle is a circuit page's document title, by the circuit's name. */

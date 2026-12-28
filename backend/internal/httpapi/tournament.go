@@ -31,11 +31,7 @@ func (s *server) GetTournamentSeries(ctx context.Context, req GetTournamentSerie
 		SeasonRecords: make([]SeasonRecord, 0, len(t.SeasonRecords)),
 	}
 	for _, m := range t.Members {
-		member := SeriesMember{Slug: m.Slug, Name: m.Name}
-		if m.Format != "" {
-			member.Format = &m.Format
-		}
-		body.Members = append(body.Members, member)
+		body.Members = append(body.Members, SeriesMember{Slug: m.Slug, Name: m.Name})
 	}
 	body.Board = trophyRows(t.Board)
 	for _, r := range t.SeasonRecords {

@@ -28,11 +28,9 @@ type AdminTournament struct {
 	// CardShown is whether it has a card on Every Tournament.
 	CardShown bool
 	// HallPanel is whether the Hall of Fame shows a group's tournaments as one panel.
-	HallPanel      bool
-	Regulations    string
-	CGERegulations string
-	// FormatSummary is its format in brief, which its group's page lists; "" for none.
-	FormatSummary     string
+	HallPanel         bool
+	Regulations       string
+	CGERegulations    string
 	Card              Card
 	Stories           []Story
 	RatedPlayerCounts []int
@@ -153,7 +151,7 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 		       coalesce((SELECT r.timeout_penalty FROM settings r WHERE r.tournament_id = se.tournament_id), 0),
 		       coalesce((SELECT r.missed_round_points FROM settings r WHERE r.tournament_id = se.tournament_id), 0),
 		       coalesce((SELECT p.slug FROM series p WHERE p.series_id = t.parent_id), ''), t.description, t.is_group,
-		       t.format_summary, t.divisions, t.division_tiers, t.super_gm, t.record_min_games
+		       t.divisions, t.division_tiers, t.super_gm, t.record_min_games
 		FROM series t
 		LEFT JOIN settings sp ON sp.series_id = t.series_id
 		LEFT JOIN tournament_cards k ON k.tournament = t.slug
@@ -184,7 +182,7 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 	var p2, p3, p4 []float64
 	var seasonName, stageName string
 	var penalty, missed float64
-	var parent, description, formatSummary string
+	var parent, description string
 	var isGroup, superGM bool
 	var divisionNames []string
 	var divisionTiers []int16
@@ -192,9 +190,9 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 	_, err = pgx.ForEachRow(rows, []any{&rowSlug, &name, &visible, &community, &blitz, &bracket, &cardShown, &hallPanel, &rated, &superBlitzRated, &regulations,
 		&card.Icon, &card.Tagline, &card.Summary, &card.Subtitle, &card.Cadence, &cgeRegulations, &season, &stage, &seasonOriginal, &stageOriginal, &seasonNote, &stageNote, &hasGames,
 		&seasonRated, &inChampions, &inCommunity, &runHere, &organiser, &cgeOrganiserName, &sortDate, &firstGame, &counts, &kind, &ruleset, &seasonRuleset, &top, &original, &p2, &p3, &p4, &seasonName, &stageName, &penalty, &missed, &parent, &description, &isGroup,
-		&formatSummary, &divisionNames, &divisionTiers, &superGM, &recordMinGames}, func() error {
+		&divisionNames, &divisionTiers, &superGM, &recordMinGames}, func() error {
 		head := AdminTournament{Slug: rowSlug, Name: name, Visible: visible, Rated: rated, SuperBlitzRated: superBlitzRated, Community: community, Blitz: blitz, Bracket: bracket, CardShown: cardShown, HallPanel: hallPanel,
-			Regulations: regulations, CGERegulations: cgeRegulations, FormatSummary: formatSummary, Card: card, RatedPlayerCounts: counts,
+			Regulations: regulations, CGERegulations: cgeRegulations, Card: card, RatedPlayerCounts: counts,
 			Kind: kind, Ruleset: ruleset, TopDivisions: top, Points: map[int][]float64{2: p2, 3: p3, 4: p4},
 			SeasonName: seasonName, StageName: stageName, OriginalName: original, Parent: parent, Description: description,
 			IsGroup: isGroup, Divisions: divisions(divisionNames, divisionTiers), SuperGM: superGM,

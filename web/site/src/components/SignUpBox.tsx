@@ -91,7 +91,7 @@ export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdra
       {closes !== null && <p className="sign-up-closes">{closes}</p>}
       {box.kind === 'sign-in' && <SignInNote lead={tr('Want to play?')} text="<1>Sign in</1> to sign up." />}
       {box.kind === 'connect-cge' && (
-        <Note><Tr text="Games are made on CGE for your CGE login: connect your CGE account on <1>your account page</1> to sign up." parts={[(words) => <a href="/account/#sign-in">{words}</a>]} /></Note>
+        <Note><Tr text="Games are started for your CGE account: connect it on <1>your account page</1> to sign up." parts={[(words) => <a href="/account/#sign-in">{words}</a>]} /></Note>
       )}
       {box.kind === 'enter' && (
         <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onEnter)}>

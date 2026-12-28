@@ -1,4 +1,4 @@
-/** A tournament's or group's page: the groups it is in; a group's settings and members (and a circuit's card and stories), or a tournament's settings, format and regulations (and, in a circuit, its format in brief), and seasons; and, for an admin, removing it while empty. */
+/** A tournament's or group's page: the groups it is in; a group's settings and members (and a circuit's card and stories), or a tournament's settings, format and regulations, and seasons; and, for an admin, removing it while empty. */
 import { useEffect, useState } from 'react';
 import { isCircuit } from '@ttac/shared/circuits';
 import type { Load } from '@ttac/shared/load';
@@ -15,7 +15,6 @@ import SettingsCard from './SettingsCard';
 import LeagueRulesCard from './LeagueRulesCard';
 import CardSettings from './CardSettings';
 import RegulationsCard from './RegulationsCard';
-import FormatSummaryCard from './FormatSummaryCard';
 import StoriesSettings from './StoriesSettings';
 import SeasonsCard from './SeasonsCard';
 import RemoveTournamentCard from './RemoveTournamentCard';
@@ -85,9 +84,6 @@ export default function TournamentSettings() {
               )}
               <CardSettings t={t.data} onReload={load} />
               <RegulationsCard t={t.data} onReload={load} />
-              {isCircuit(t.data.parent) && (
-                <FormatSummaryCard t={t.data} group={all.find((r) => r.slug === t.data.parent)?.name ?? t.data.parent} onReload={load} />
-              )}
               <StoriesSettings t={t.data} onReload={load} />
               <SeasonsCard t={t.data} rulesets={rulesets.kind === 'ready' ? rulesets.data : []} all={all} onReload={load} />
             </>

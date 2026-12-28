@@ -32,13 +32,6 @@
   color: var(--text-bright);
   margin-bottom: 0.4rem;
 }
-.series-summary {
-  color: var(--text-muted);
-  font-size: 0.92rem;
-  line-height: 1.5;
-  margin-bottom: 1.25rem;
-  flex-grow: 1;
-}
 .series-meta-row {
   display: flex;
   justify-content: space-between;

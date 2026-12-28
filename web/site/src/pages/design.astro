@@ -17,6 +17,7 @@ import ViewBar, { FormatPick, YearPick } from '../components/ViewBar';
 import DialogSamples from '../components/DialogSamples';
 import OptionsSample from '../components/OptionsSample';
 import Note from '@ttac/shared/Note';
+import Markdown from '@ttac/shared/Markdown';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import Inset from '@ttac/shared/Inset';
 import Tex from '../components/Tex';
@@ -599,6 +600,13 @@ const rows = [
           <p>A warning: something that stops the reader, such as a ban.</p>
         </Note>
         <SignInNote client:only="react" lead="Playing in this tournament?" text="<1>Sign in</1> to play your game." />
+      </DesignSection>
+
+      <DesignSection title="Text written in admin">
+        <div class="panel-text">
+          <Markdown text={'# Byes\nA player with no opponent in a round gets a **bye**, scored as a win.\n\n- Never twice to the same player\n- Not in the last round\n\nSee the [ratings FAQ](/ratings/faq/).'} />
+        </div>
+        <p><code>Markdown</code> draws markdown that admin writes (the tournaments FAQ, a tournament's Format &amp; Regulations) as headings, paragraphs, lists and links, in the reading look of the panel holding it. Raw HTML is left out, and a link goes only to the web or the site.</p>
       </DesignSection>
 
       <DesignSection title="Action outcomes">

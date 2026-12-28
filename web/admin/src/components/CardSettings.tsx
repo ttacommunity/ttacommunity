@@ -6,6 +6,8 @@ import type { AdminTournament } from '../lib/admin-api';
 import SaveBar, { PlacedRefusal, SaveWord } from './SaveBar';
 import { useSave } from './useSave';
 import AdminCard from './AdminCard';
+import FieldGroup from './FieldGroup';
+import Markdown from '@ttac/shared/Markdown';
 
 /** CardSettings edits how a tournament or group presents itself on its card and its page's header. */
 export default function CardSettings({ t, onReload }: { t: AdminTournament; onReload: () => Promise<void> }) {
@@ -26,7 +28,7 @@ export default function CardSettings({ t, onReload }: { t: AdminTournament; onRe
     <AdminCard id="card-heading" title="Card">
       <p className="muted">
         How it shows on the Hall of Fame and Every Tournament (a group: on its card there, or on the card in the group
-        above it), and at the top of its own page. Leave a box empty to leave it out; with no icon it shows 📜.
+        above it), and at the top of its own page. The cards show its short description, not its information box. Leave a box empty to leave it out; with no icon it shows 📜.
       </p>
       <div className="setting">
         <input id="card-shown" type="checkbox" checked={shown} onChange={(e) => void showCard(e.target.checked)} />
@@ -73,7 +75,7 @@ export default function CardSettings({ t, onReload }: { t: AdminTournament; onRe
           />
         </label>
         <label className="card-summary">
-          Information box
+          Information box: its About on the Hall of Fame and the text at the top of its page, in markdown
           <textarea className="input-antique"
             id="card-summary"
             value={card.summary}
@@ -83,6 +85,13 @@ export default function CardSettings({ t, onReload }: { t: AdminTournament; onRe
           />
         </label>
       </div>
+      {card.summary.trim() !== '' && (
+        <FieldGroup title="As the site shows it">
+          <div className="panel-text">
+            <Markdown text={card.summary} />
+          </div>
+        </FieldGroup>
+      )}
       <SaveBar save={saving}>
         <button type="button" className="btn-antique" onClick={() => void save()} disabled={!changed}>
           Save card

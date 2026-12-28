@@ -1,4 +1,5 @@
 /** One tournament's panel on the Hall of Fame: its latest podiums and who has most, or its season champions, with what it is about and the way to its page. */
+import Markdown from '@ttac/shared/Markdown';
 import { tr } from '@ttac/shared/i18n';
 import { formatDay } from '@ttac/shared/time';
 import type { HallPodium, HallTournament } from '@ttac/shared/ratings';
@@ -7,7 +8,7 @@ import { catalogueHref } from '../lib/catalogue-view';
 import { latestPodiums, panelFigures, placeHolders, podiumTitle, teamTitle, winsText } from '../lib/hall-of-fame';
 import type { Place } from '../lib/player-link';
 import { hasTables, tablesHref } from '../lib/season-tables';
-import { ContentsLink, hallAnchor } from './HallContents';
+import { ContentsLink, hallAnchor } from './PageContents';
 import Highlight from './Highlight';
 import Panel from './Panel';
 import PlayerLink from './PlayerLink';
@@ -64,7 +65,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
         <>
           {t.card.tagline !== '' && <span className="tag">{t.card.tagline}</span>}
           {!t.rated && <span className="tag">{tr('Unrated')}</span>}
-          <ContentsLink />
+          <ContentsLink of="hall-of-fame" />
         </>
       }
     >
@@ -205,7 +206,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
           <h3 className="hof-sub">{tr('About')}</h3>
           <Inset>
             <div className="hof-about-body">
-              {t.card.summary !== '' ? <p className="hof-about-text">{t.card.summary}</p> : <p className="podium-intro">{tr('No description yet.')}</p>}
+              {t.card.summary !== '' ? <div className="hof-about-text"><Markdown text={t.card.summary} /></div> : <p className="podium-intro">{tr('No description yet.')}</p>}
               <a className="btn-antique" href={catalogueHref(t.slug)}>
                 {tr('Rules, seasons & games')} →
               </a>

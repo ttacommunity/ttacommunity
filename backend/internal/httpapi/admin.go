@@ -47,6 +47,7 @@ type Admins interface {
 	BotAdmin
 	MovieAdmin
 	NewsAdmin
+	FAQAdmin
 	TwitchAdmin
 	PulseAdmin
 	InboxAdmin

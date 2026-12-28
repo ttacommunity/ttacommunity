@@ -273,8 +273,8 @@ export function hasPodiums(seasons: readonly { podium: readonly unknown[] }[]): 
   return seasons.some((s) => s.podium.length > 0);
 }
 
-/** A tournament's Format & Regulations box: one bullet a line, and the CGE edition the text is from, when it is CGE's. */
-export type RegulationsBox = { lines: string[]; source: { name: string; url: string } | null };
+/** A tournament's Format & Regulations box: admin's markdown, or one bullet a line and the CGE edition the text is from, when it is CGE's. */
+export type RegulationsBox = { markdown: string } | { lines: string[]; source: { name: string; url: string } | null };
 
 /** regulationLines splits a text into its non-empty lines, trimmed: the box's bullets. */
 export function regulationLines(text: string): string[] {
@@ -284,13 +284,13 @@ export function regulationLines(text: string): string[] {
     .filter((l) => l !== '');
 }
 
-/** regulationsBox gives the text admin wrote, else the latest CGE edition's description (naming it), as bullets; null for neither. */
+/** regulationsBox gives the markdown admin wrote, else the latest CGE edition's description (naming it) as bullets; null for neither. */
 export function regulationsBox(t: {
   rules: readonly { name: string; description: string; url: string }[];
   regulations?: string | null;
 }): RegulationsBox | null {
-  const mine = regulationLines(t.regulations ?? '');
-  if (mine.length > 0) return { lines: mine, source: null };
+  const mine = (t.regulations ?? '').trim();
+  if (mine !== '') return { markdown: mine };
   const latest = t.rules[0];
   const lines = regulationLines(latest?.description ?? '');
   return lines.length === 0 ? null : { lines, source: { name: latest.name, url: latest.url } };

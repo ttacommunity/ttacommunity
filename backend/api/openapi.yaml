@@ -2290,6 +2290,25 @@ paths:
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+  /v1/tournament-faq:
+    get:
+      operationId: getTournamentFaq
+      tags: [community]
+      summary: The tournaments FAQ, its own sections and the tournaments in the site's cards
+      description: |
+        The sections admin writes (the rules every tournament shares), in
+        admin's order, then each tournament the site shows in its cards, in
+        the cards' order, with its format and regulations.
+      responses:
+        "200":
+          description: The FAQ
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentFaq"
   /v1/movies:
     get:
       operationId: getMovies
@@ -6086,6 +6105,111 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/admin/tournament-faq:
+    get:
+      operationId: getAdminTournamentFaq
+      tags: [admin]
+      summary: The tournaments FAQ's own sections, in their order (admins only)
+      responses:
+        "200":
+          description: The sections
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FaqSection"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postAdminTournamentFaq
+      tags: [admin]
+      summary: Add a section at the bottom of the tournaments FAQ (admins only)
+      description: Audited. The Origin must be the admin site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FaqSection"
+      responses:
+        "201":
+          description: Added
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/admin/tournament-faq/{section}:
+    put:
+      operationId: putAdminTournamentFaqSection
+      tags: [admin]
+      summary: Change a FAQ section's title and text (admins only)
+      description: Audited. The Origin must be the admin site. A section's address never changes.
+      parameters:
+        - $ref: "#/components/parameters/FaqSectionSlug"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FaqSectionText"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteAdminTournamentFaqSection
+      tags: [admin]
+      summary: Remove a FAQ section (admins only)
+      description: Audited. The Origin must be the admin site.
+      parameters:
+        - $ref: "#/components/parameters/FaqSectionSlug"
+      responses:
+        "204":
+          description: Removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/tournament-faq-order:
+    put:
+      operationId: putAdminTournamentFaqOrder
+      tags: [admin]
+      summary: Put the FAQ's sections in the order given (admins only)
+      description: Audited. The Origin must be the admin site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FaqOrder"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/admin/notification-endpoints:
     get:
       operationId: getAdminNotificationEndpoints
@@ -8481,6 +8605,13 @@ components:
         type: integer
         format: int64
         minimum: 1
+    FaqSectionSlug:
+      name: section
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 40
     NewsId:
       name: news
       in: path
@@ -8958,7 +9089,7 @@ components:
           type: string
           maxLength: 60
         summary:
-          description: The information box; plain text
+          description: The information box, its About on the Hall of Fame and the top of its page; markdown
           type: string
           maxLength: 1000
     DataSummary:
@@ -9264,6 +9395,81 @@ components:
           type: string
           format: date-time
           nullable: true
+    FaqSection:
+      description: One of the tournaments FAQ's own sections
+      type: object
+      required: [slug, title, body]
+      properties:
+        slug:
+          description: Its address on the page (lower-case words joined by -), which never changes
+          type: string
+          maxLength: 40
+        title:
+          type: string
+          maxLength: 100
+        body:
+          description: Markdown
+          type: string
+          maxLength: 20000
+    FaqSectionText:
+      description: A FAQ section's title and text
+      type: object
+      required: [title, body]
+      properties:
+        title:
+          type: string
+          maxLength: 100
+        body:
+          description: Markdown
+          type: string
+          maxLength: 20000
+    FaqOrder:
+      description: The FAQ's sections in the order to show them
+      type: object
+      required: [sections]
+      properties:
+        sections:
+          description: Every section's slug, once
+          type: array
+          maxItems: 200
+          items:
+            type: string
+    FaqTournament:
+      description: A tournament the site shows in its cards
+      type: object
+      required: [slug, name, group, regulations]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        group:
+          description: The name of the group it sits in; empty for none
+          type: string
+        regulations:
+          description: Its format and regulations as admin wrote them, in markdown; empty for none
+          type: string
+        last_game:
+          description: Its last game in the site's current run; absent for none. The FAQ lists a tournament whose last game is over two years old as archived
+          type: string
+          format: date
+        cge_rules:
+          $ref: "#/components/schemas/EditionRules"
+          description: Its newest edition's description on CGE, shown when admin wrote no regulations; absent for none
+    TournamentFaq:
+      description: The tournaments FAQ
+      type: object
+      required: [sections, tournaments]
+      properties:
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/FaqSection"
+        tournaments:
+          description: In the order of the site's cards
+          type: array
+          items:
+            $ref: "#/components/schemas/FaqTournament"
     NewsItem:
       type: object
       required: [id, title, body, link, link_text, audience, published_at, banner_until]
@@ -9881,7 +10087,7 @@ components:
           $ref: "#/components/schemas/Role"
     AdminTournament:
       type: object
-      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card_shown, hall_panel, card, stories, regulations, cge_regulations, format_summary, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
+      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card_shown, hall_panel, card, stories, regulations, cge_regulations, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
       properties:
         original_name:
           description: The name it came in with, kept when it is renamed
@@ -9955,10 +10161,7 @@ components:
         card:
           $ref: "#/components/schemas/TournamentCard"
         regulations:
-          description: The format and regulations written in admin, empty for none
-          type: string
-        format_summary:
-          description: Its format in brief, which its group's Hall of Fame page lists as its format and regulations; empty for none
+          description: The format and regulations written in admin, in markdown; empty for none
           type: string
         cge_regulations:
           description: The latest edition's description on CGE, shown when admin has written none; empty for none
@@ -10520,13 +10723,9 @@ components:
         card:
           $ref: "#/components/schemas/TournamentCard"
         regulations:
-          description: Plain text; empty shows CGE's description again
+          description: Markdown; empty shows CGE's description again
           type: string
           maxLength: 10000
-        format_summary:
-          description: Its format in brief, in plain text; empty for none
-          type: string
-          maxLength: 300
         stories:
           type: array
           maxItems: 12
@@ -15116,7 +15315,7 @@ components:
           items:
             $ref: "#/components/schemas/EditionRules"
         regulations:
-          description: The format and regulations written in admin, shown instead of the rules; plain text, absent for none
+          description: The format and regulations written in admin, shown in full on its page and in the tournaments FAQ; markdown, absent for none
           type: string
         players:
           description: Everyone who played a shown game of the tournament, by name, for a search box
@@ -15403,9 +15602,6 @@ components:
         slug:
           type: string
         name:
-          type: string
-        format:
-          description: Its format in brief, as admin writes it, which the series' page lists as its format and regulations; plain text, absent for none
           type: string
     Circuit:
       description: How a series of several tournaments presents itself on the Hall of Fame overview

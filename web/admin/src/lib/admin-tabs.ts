@@ -1,13 +1,14 @@
 /** The admin page's tabs: which a role sees, and which one the address opens. Rating runs sit in Data. */
 
 export type Role = 'admin' | 'organiser';
-export type TabKey = 'tournaments' | 'cards' | 'rulesets' | 'community' | 'blitz' | 'seeding' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'movies' | 'images' | 'news' | 'titles' | 'admins' | 'notifications' | 'bot' | 'audit';
+export type TabKey = 'tournaments' | 'cards' | 'rulesets' | 'faq' | 'community' | 'blitz' | 'seeding' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'movies' | 'images' | 'news' | 'titles' | 'admins' | 'notifications' | 'bot' | 'audit';
 
 /** TABS are admin's tabs in order; adminOnly ones an organiser does not see. */
 export const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
   { key: 'tournaments', label: 'Tournaments', adminOnly: false },
   { key: 'cards', label: 'Card order', adminOnly: false },
   { key: 'rulesets', label: 'Rulesets', adminOnly: true },
+  { key: 'faq', label: 'Tournaments FAQ', adminOnly: true },
   { key: 'community', label: 'Community', adminOnly: true },
   { key: 'blitz', label: 'Blitz', adminOnly: false },
   { key: 'seeding', label: 'Seeding', adminOnly: false },
@@ -29,7 +30,7 @@ export const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
 
 /** GROUPS are the header's menus, each holding tabs in TABS's order. */
 const GROUPS: { label: string; tabs: TabKey[] }[] = [
-  { label: 'Tournaments', tabs: ['tournaments', 'cards', 'rulesets', 'community', 'blitz', 'seeding', 'pulse'] },
+  { label: 'Tournaments', tabs: ['tournaments', 'cards', 'rulesets', 'faq', 'community', 'blitz', 'seeding', 'pulse'] },
   { label: 'Bread & Circuses', tabs: ['challenges', 'nostradamus'] },
   { label: 'Players', tabs: ['members', 'feedback', 'titles'] },
   { label: 'Site', tabs: ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'audit'] },
@@ -57,7 +58,7 @@ export function tabFrom(hash: string, role: Role): TabKey {
   return tabsFor(role).find((t) => `#${t.key}` === named)?.key ?? 'tournaments';
 }
 
-export type Panel = 'tournaments' | 'cards' | 'rulesets' | 'community' | 'blitz' | 'seeding' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'games' | 'runs' | 'standings' | 'movies' | 'images' | 'news' | 'titles' | 'badges' | 'admins' | 'notifications' | 'bot' | 'audit';
+export type Panel = 'tournaments' | 'cards' | 'rulesets' | 'faq' | 'community' | 'blitz' | 'seeding' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'games' | 'runs' | 'standings' | 'movies' | 'images' | 'news' | 'titles' | 'badges' | 'admins' | 'notifications' | 'bot' | 'audit';
 
 /** panelsFor returns the panels a tab shows role, in order: rating runs only to an admin. Data shows its panels as sub tabs (dataTabs). */
 export function panelsFor(tab: TabKey, role: Role): Panel[] {

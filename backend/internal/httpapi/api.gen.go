@@ -3457,9 +3457,6 @@ type AdminTournament struct {
 	// FirstGame The date of its first game; null for none
 	FirstGame *openapi_types.Date `json:"first_game"`
 
-	// FormatSummary Its format in brief, which its group's Hall of Fame page lists as its format and regulations; empty for none
-	FormatSummary string `json:"format_summary"`
-
 	// Games How many games it holds
 	Games int `json:"games"`
 
@@ -3500,7 +3497,7 @@ type AdminTournament struct {
 	// RecordMinGames The fewest games a player's season needs to count for its season records
 	RecordMinGames int `json:"record_min_games"`
 
-	// Regulations The format and regulations written in admin, empty for none
+	// Regulations The format and regulations written in admin, in markdown; empty for none
 	Regulations string `json:"regulations"`
 
 	// RulesetId The ruleset its podiums are worked out by; null for none
@@ -4572,7 +4569,7 @@ type CatalogueTournament struct {
 	// Rated In a ranking, so its games move ratings
 	Rated bool `json:"rated"`
 
-	// Regulations The format and regulations written in admin, shown instead of the rules; plain text, absent for none
+	// Regulations The format and regulations written in admin, shown in full on its page and in the tournaments FAQ; markdown, absent for none
 	Regulations *string `json:"regulations,omitempty"`
 
 	// Rules Each CGE edition's description, usually its organiser's format and rules, newest first; plain text
@@ -5303,6 +5300,45 @@ type ExtraBadge struct {
 	// Description Shown on hover; may be empty
 	Description string `json:"description"`
 	Label       string `json:"label"`
+}
+
+// FaqOrder The FAQ's sections in the order to show them
+type FaqOrder struct {
+	// Sections Every section's slug, once
+	Sections []string `json:"sections"`
+}
+
+// FaqSection One of the tournaments FAQ's own sections
+type FaqSection struct {
+	// Body Markdown
+	Body string `json:"body"`
+
+	// Slug Its address on the page (lower-case words joined by -), which never changes
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+}
+
+// FaqSectionText A FAQ section's title and text
+type FaqSectionText struct {
+	// Body Markdown
+	Body  string `json:"body"`
+	Title string `json:"title"`
+}
+
+// FaqTournament A tournament the site shows in its cards
+type FaqTournament struct {
+	CgeRules *EditionRules `json:"cge_rules,omitempty"`
+
+	// Group The name of the group it sits in; empty for none
+	Group string `json:"group"`
+
+	// LastGame Its last game in the site's current run; absent for none. The FAQ lists a tournament whose last game is over two years old as archived
+	LastGame *openapi_types.Date `json:"last_game,omitempty"`
+	Name     string              `json:"name"`
+
+	// Regulations Its format and regulations as admin wrote them, in markdown; empty for none
+	Regulations string `json:"regulations"`
+	Slug        string `json:"slug"`
 }
 
 // FeedItemText How much of a feed item's text an endpoint shows
@@ -8452,10 +8488,8 @@ type SeriesCount struct {
 
 // SeriesMember A tournament in a series of several, by its catalogue slug and name
 type SeriesMember struct {
-	// Format Its format in brief, as admin writes it, which the series' page lists as its format and regulations; plain text, absent for none
-	Format *string `json:"format,omitempty"`
-	Name   string  `json:"name"`
-	Slug   string  `json:"slug"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
 }
 
 // SignUpGiven A sign-up; an unlinked player gives their TTA username, a linked one nothing
@@ -8832,11 +8866,19 @@ type TournamentCard struct {
 	// Subtitle The line under the name on the tournament's page, such as "4-Player Competitive Format"
 	Subtitle string `json:"subtitle"`
 
-	// Summary The information box; plain text
+	// Summary The information box, its About on the Hall of Fame and the top of its page; markdown
 	Summary string `json:"summary"`
 
 	// Tagline The short description, such as "Annual World Championship"
 	Tagline string `json:"tagline"`
+}
+
+// TournamentFaq The tournaments FAQ
+type TournamentFaq struct {
+	Sections []FaqSection `json:"sections"`
+
+	// Tournaments In the order of the site's cards
+	Tournaments []FaqTournament `json:"tournaments"`
 }
 
 // TournamentKind A league ranks divisions over a season, a cup plays stages to a final, a ladder has no podium; only a group is also a series (editions of one event) or a group (of groups)
@@ -8918,9 +8960,6 @@ type TournamentSettings struct {
 	// Divisions A league's divisions, highest first, each with its title tier; empty for none (admins only)
 	Divisions *[]LeagueDivision `json:"divisions,omitempty"`
 
-	// FormatSummary Its format in brief, in plain text; empty for none
-	FormatSummary *string `json:"format_summary,omitempty"`
-
 	// HallPanel For a group, one panel in the Hall of Fame for all its tournaments
 	HallPanel *bool `json:"hall_panel,omitempty"`
 
@@ -8952,7 +8991,7 @@ type TournamentSettings struct {
 	// RecordMinGames The fewest games a player's season needs to count for its season records (admins only)
 	RecordMinGames *int `json:"record_min_games,omitempty"`
 
-	// Regulations Plain text; empty shows CGE's description again
+	// Regulations Markdown; empty shows CGE's description again
 	Regulations *string `json:"regulations,omitempty"`
 
 	// RulesetId The ruleset its podiums are worked out by, from the next run; 0 for none
@@ -9360,6 +9399,9 @@ type ChallengeVerified = bool
 
 // DiscordID defines model for DiscordID.
 type DiscordID = string
+
+// FaqSectionSlug defines model for FaqSectionSlug.
+type FaqSectionSlug = string
 
 // ImageBucketName A bucket images are kept in
 type ImageBucketName = ImageBucket
@@ -10101,6 +10143,15 @@ type PostAdminSeedingJSONRequestBody = SeedingRequest
 // PutAdminTitleJSONRequestBody defines body for PutAdminTitle for application/json ContentType.
 type PutAdminTitleJSONRequestBody = TitleSetting
 
+// PostAdminTournamentFaqJSONRequestBody defines body for PostAdminTournamentFaq for application/json ContentType.
+type PostAdminTournamentFaqJSONRequestBody = FaqSection
+
+// PutAdminTournamentFaqOrderJSONRequestBody defines body for PutAdminTournamentFaqOrder for application/json ContentType.
+type PutAdminTournamentFaqOrderJSONRequestBody = FaqOrder
+
+// PutAdminTournamentFaqSectionJSONRequestBody defines body for PutAdminTournamentFaqSection for application/json ContentType.
+type PutAdminTournamentFaqSectionJSONRequestBody = FaqSectionText
+
 // PostAdminGroupJSONRequestBody defines body for PostAdminGroup for application/json ContentType.
 type PostAdminGroupJSONRequestBody = NewGroup
 
@@ -10628,6 +10679,21 @@ type ServerInterface interface {
 	// PutAdminTitle Set a player's title, replacing the derived one from the next rating run (admins only)
 	// (PUT /v1/admin/titles/{player})
 	PutAdminTitle(w http.ResponseWriter, r *http.Request, player AdminPlayer)
+	// GetAdminTournamentFaq The tournaments FAQ's own sections, in their order (admins only)
+	// (GET /v1/admin/tournament-faq)
+	GetAdminTournamentFaq(w http.ResponseWriter, r *http.Request)
+	// PostAdminTournamentFaq Add a section at the bottom of the tournaments FAQ (admins only)
+	// (POST /v1/admin/tournament-faq)
+	PostAdminTournamentFaq(w http.ResponseWriter, r *http.Request)
+	// PutAdminTournamentFaqOrder Put the FAQ's sections in the order given (admins only)
+	// (PUT /v1/admin/tournament-faq-order)
+	PutAdminTournamentFaqOrder(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminTournamentFaqSection Remove a FAQ section (admins only)
+	// (DELETE /v1/admin/tournament-faq/{section})
+	DeleteAdminTournamentFaqSection(w http.ResponseWriter, r *http.Request, section FaqSectionSlug)
+	// PutAdminTournamentFaqSection Change a FAQ section's title and text (admins only)
+	// (PUT /v1/admin/tournament-faq/{section})
+	PutAdminTournamentFaqSection(w http.ResponseWriter, r *http.Request, section FaqSectionSlug)
 	// GetAdminTournaments Every tournament and group in brief, by name
 	// (GET /v1/admin/tournaments)
 	GetAdminTournaments(w http.ResponseWriter, r *http.Request)
@@ -11054,6 +11120,9 @@ type ServerInterface interface {
 	// GetSiteVisits How many visits the site had in the last 28 days
 	// (GET /v1/site/visits)
 	GetSiteVisits(w http.ResponseWriter, r *http.Request)
+	// GetTournamentFaq The tournaments FAQ, its own sections and the tournaments in the site's cards
+	// (GET /v1/tournament-faq)
+	GetTournamentFaq(w http.ResponseWriter, r *http.Request)
 	// ReceiveTwitchEvent Twitch's EventSub pushes a listed streamer going live or offline, checks our callback, or revokes a subscription
 	// (POST /v1/twitch/eventsub)
 	ReceiveTwitchEvent(w http.ResponseWriter, r *http.Request, params ReceiveTwitchEventParams)
@@ -15046,6 +15115,100 @@ func (siw *ServerInterfaceWrapper) PutAdminTitle(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminTitle(w, r, player)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminTournamentFaq operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminTournamentFaq(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminTournamentFaq(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminTournamentFaq operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminTournamentFaq(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminTournamentFaq(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminTournamentFaqOrder operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminTournamentFaqOrder(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminTournamentFaqOrder(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminTournamentFaqSection operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminTournamentFaqSection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "section" -------------
+	var section FaqSectionSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "section", r.PathValue("section"), &section, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "section", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminTournamentFaqSection(w, r, section)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminTournamentFaqSection operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminTournamentFaqSection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "section" -------------
+	var section FaqSectionSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "section", r.PathValue("section"), &section, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "section", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminTournamentFaqSection(w, r, section)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19981,6 +20144,20 @@ func (siw *ServerInterfaceWrapper) GetSiteVisits(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetTournamentFaq operation middleware
+func (siw *ServerInterfaceWrapper) GetTournamentFaq(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTournamentFaq(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReceiveTwitchEvent operation middleware
 func (siw *ServerInterfaceWrapper) ReceiveTwitchEvent(w http.ResponseWriter, r *http.Request) {
 
@@ -20228,6 +20405,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/discord/interactions", wrapper.AnswerDiscordInteraction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/news", wrapper.GetNews)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/news/banner", wrapper.GetNewsBanner)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tournament-faq", wrapper.GetTournamentFaq)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/movies", wrapper.GetMovies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/movies/hub", wrapper.ConfirmMovieHub)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/movies/hub", wrapper.ReceiveMoviePush)
@@ -20368,6 +20546,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/news", wrapper.PostAdminNews)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/news/{news}", wrapper.DeleteAdminNews)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/news/{news}", wrapper.PutAdminNews)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournament-faq", wrapper.GetAdminTournamentFaq)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournament-faq", wrapper.PostAdminTournamentFaq)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournament-faq/{section}", wrapper.DeleteAdminTournamentFaqSection)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/tournament-faq/{section}", wrapper.PutAdminTournamentFaqSection)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/tournament-faq-order", wrapper.PutAdminTournamentFaqOrder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/notification-endpoints", wrapper.GetAdminNotificationEndpoints)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/notification-endpoints", wrapper.PostAdminNotificationEndpoint)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/notification-endpoints/{endpoint}", wrapper.DeleteAdminNotificationEndpoint)
@@ -31674,6 +31857,340 @@ func (response PutAdminTitle404JSONResponse) VisitPutAdminTitleResponse(w http.R
 	return err
 }
 
+type GetAdminTournamentFaqRequestObject struct {
+}
+
+type GetAdminTournamentFaqResponseObject interface {
+	VisitGetAdminTournamentFaqResponse(w http.ResponseWriter) error
+}
+
+type GetAdminTournamentFaq200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminTournamentFaq200JSONResponse struct {
+	Body    []FaqSection
+	Headers GetAdminTournamentFaq200ResponseHeaders
+}
+
+func (response GetAdminTournamentFaq200JSONResponse) VisitGetAdminTournamentFaqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminTournamentFaq401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminTournamentFaq401JSONResponse) VisitGetAdminTournamentFaqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminTournamentFaq403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminTournamentFaq403JSONResponse) VisitGetAdminTournamentFaqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminTournamentFaqRequestObject struct {
+	Body *PostAdminTournamentFaqJSONRequestBody
+}
+
+type PostAdminTournamentFaqResponseObject interface {
+	VisitPostAdminTournamentFaqResponse(w http.ResponseWriter) error
+}
+
+type PostAdminTournamentFaq201Response struct {
+}
+
+func (response PostAdminTournamentFaq201Response) VisitPostAdminTournamentFaqResponse(w http.ResponseWriter) error {
+	w.WriteHeader(201)
+	return nil
+}
+
+type PostAdminTournamentFaq400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminTournamentFaq400JSONResponse) VisitPostAdminTournamentFaqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminTournamentFaq401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminTournamentFaq401JSONResponse) VisitPostAdminTournamentFaqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminTournamentFaq403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminTournamentFaq403JSONResponse) VisitPostAdminTournamentFaqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminTournamentFaq409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostAdminTournamentFaq409JSONResponse) VisitPostAdminTournamentFaqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminTournamentFaqOrderRequestObject struct {
+	Body *PutAdminTournamentFaqOrderJSONRequestBody
+}
+
+type PutAdminTournamentFaqOrderResponseObject interface {
+	VisitPutAdminTournamentFaqOrderResponse(w http.ResponseWriter) error
+}
+
+type PutAdminTournamentFaqOrder204Response struct {
+}
+
+func (response PutAdminTournamentFaqOrder204Response) VisitPutAdminTournamentFaqOrderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminTournamentFaqOrder400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminTournamentFaqOrder400JSONResponse) VisitPutAdminTournamentFaqOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminTournamentFaqOrder401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminTournamentFaqOrder401JSONResponse) VisitPutAdminTournamentFaqOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminTournamentFaqOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminTournamentFaqOrder403JSONResponse) VisitPutAdminTournamentFaqOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournamentFaqSectionRequestObject struct {
+	Section FaqSectionSlug `json:"section"`
+}
+
+type DeleteAdminTournamentFaqSectionResponseObject interface {
+	VisitDeleteAdminTournamentFaqSectionResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminTournamentFaqSection204Response struct {
+}
+
+func (response DeleteAdminTournamentFaqSection204Response) VisitDeleteAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminTournamentFaqSection401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminTournamentFaqSection401JSONResponse) VisitDeleteAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournamentFaqSection403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminTournamentFaqSection403JSONResponse) VisitDeleteAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournamentFaqSection404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminTournamentFaqSection404JSONResponse) VisitDeleteAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminTournamentFaqSectionRequestObject struct {
+	Section FaqSectionSlug `json:"section"`
+	Body    *PutAdminTournamentFaqSectionJSONRequestBody
+}
+
+type PutAdminTournamentFaqSectionResponseObject interface {
+	VisitPutAdminTournamentFaqSectionResponse(w http.ResponseWriter) error
+}
+
+type PutAdminTournamentFaqSection204Response struct {
+}
+
+func (response PutAdminTournamentFaqSection204Response) VisitPutAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminTournamentFaqSection400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminTournamentFaqSection400JSONResponse) VisitPutAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminTournamentFaqSection401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminTournamentFaqSection401JSONResponse) VisitPutAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminTournamentFaqSection403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminTournamentFaqSection403JSONResponse) VisitPutAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminTournamentFaqSection404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutAdminTournamentFaqSection404JSONResponse) VisitPutAdminTournamentFaqSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminTournamentsRequestObject struct {
 }
 
@@ -40506,6 +41023,35 @@ func (response GetSiteVisits503JSONResponse) VisitGetSiteVisitsResponse(w http.R
 	return err
 }
 
+type GetTournamentFaqRequestObject struct {
+}
+
+type GetTournamentFaqResponseObject interface {
+	VisitGetTournamentFaqResponse(w http.ResponseWriter) error
+}
+
+type GetTournamentFaq200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetTournamentFaq200JSONResponse struct {
+	Body    TournamentFaq
+	Headers GetTournamentFaq200ResponseHeaders
+}
+
+func (response GetTournamentFaq200JSONResponse) VisitGetTournamentFaqResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReceiveTwitchEventRequestObject struct {
 	Params ReceiveTwitchEventParams
 	Body   *ReceiveTwitchEventJSONRequestBody
@@ -41027,6 +41573,21 @@ type StrictServerInterface interface {
 	// PutAdminTitle Set a player's title, replacing the derived one from the next rating run (admins only)
 	// (PUT /v1/admin/titles/{player})
 	PutAdminTitle(ctx context.Context, request PutAdminTitleRequestObject) (PutAdminTitleResponseObject, error)
+	// GetAdminTournamentFaq The tournaments FAQ's own sections, in their order (admins only)
+	// (GET /v1/admin/tournament-faq)
+	GetAdminTournamentFaq(ctx context.Context, request GetAdminTournamentFaqRequestObject) (GetAdminTournamentFaqResponseObject, error)
+	// PostAdminTournamentFaq Add a section at the bottom of the tournaments FAQ (admins only)
+	// (POST /v1/admin/tournament-faq)
+	PostAdminTournamentFaq(ctx context.Context, request PostAdminTournamentFaqRequestObject) (PostAdminTournamentFaqResponseObject, error)
+	// PutAdminTournamentFaqOrder Put the FAQ's sections in the order given (admins only)
+	// (PUT /v1/admin/tournament-faq-order)
+	PutAdminTournamentFaqOrder(ctx context.Context, request PutAdminTournamentFaqOrderRequestObject) (PutAdminTournamentFaqOrderResponseObject, error)
+	// DeleteAdminTournamentFaqSection Remove a FAQ section (admins only)
+	// (DELETE /v1/admin/tournament-faq/{section})
+	DeleteAdminTournamentFaqSection(ctx context.Context, request DeleteAdminTournamentFaqSectionRequestObject) (DeleteAdminTournamentFaqSectionResponseObject, error)
+	// PutAdminTournamentFaqSection Change a FAQ section's title and text (admins only)
+	// (PUT /v1/admin/tournament-faq/{section})
+	PutAdminTournamentFaqSection(ctx context.Context, request PutAdminTournamentFaqSectionRequestObject) (PutAdminTournamentFaqSectionResponseObject, error)
 	// GetAdminTournaments Every tournament and group in brief, by name
 	// (GET /v1/admin/tournaments)
 	GetAdminTournaments(ctx context.Context, request GetAdminTournamentsRequestObject) (GetAdminTournamentsResponseObject, error)
@@ -41453,6 +42014,9 @@ type StrictServerInterface interface {
 	// GetSiteVisits How many visits the site had in the last 28 days
 	// (GET /v1/site/visits)
 	GetSiteVisits(ctx context.Context, request GetSiteVisitsRequestObject) (GetSiteVisitsResponseObject, error)
+	// GetTournamentFaq The tournaments FAQ, its own sections and the tournaments in the site's cards
+	// (GET /v1/tournament-faq)
+	GetTournamentFaq(ctx context.Context, request GetTournamentFaqRequestObject) (GetTournamentFaqResponseObject, error)
 	// ReceiveTwitchEvent Twitch's EventSub pushes a listed streamer going live or offline, checks our callback, or revokes a subscription
 	// (POST /v1/twitch/eventsub)
 	ReceiveTwitchEvent(ctx context.Context, request ReceiveTwitchEventRequestObject) (ReceiveTwitchEventResponseObject, error)
@@ -45722,6 +46286,151 @@ func (sh *strictHandler) PutAdminTitle(w http.ResponseWriter, r *http.Request, p
 	}
 }
 
+// GetAdminTournamentFaq operation middleware
+func (sh *strictHandler) GetAdminTournamentFaq(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminTournamentFaqRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminTournamentFaq(ctx, request.(GetAdminTournamentFaqRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminTournamentFaq")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminTournamentFaqResponseObject); ok {
+		if err := validResponse.VisitGetAdminTournamentFaqResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminTournamentFaq operation middleware
+func (sh *strictHandler) PostAdminTournamentFaq(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminTournamentFaqRequestObject
+
+	var body PostAdminTournamentFaqJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminTournamentFaq(ctx, request.(PostAdminTournamentFaqRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminTournamentFaq")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminTournamentFaqResponseObject); ok {
+		if err := validResponse.VisitPostAdminTournamentFaqResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminTournamentFaqOrder operation middleware
+func (sh *strictHandler) PutAdminTournamentFaqOrder(w http.ResponseWriter, r *http.Request) {
+	var request PutAdminTournamentFaqOrderRequestObject
+
+	var body PutAdminTournamentFaqOrderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminTournamentFaqOrder(ctx, request.(PutAdminTournamentFaqOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminTournamentFaqOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminTournamentFaqOrderResponseObject); ok {
+		if err := validResponse.VisitPutAdminTournamentFaqOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminTournamentFaqSection operation middleware
+func (sh *strictHandler) DeleteAdminTournamentFaqSection(w http.ResponseWriter, r *http.Request, section FaqSectionSlug) {
+	var request DeleteAdminTournamentFaqSectionRequestObject
+
+	request.Section = section
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminTournamentFaqSection(ctx, request.(DeleteAdminTournamentFaqSectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminTournamentFaqSection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminTournamentFaqSectionResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminTournamentFaqSectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminTournamentFaqSection operation middleware
+func (sh *strictHandler) PutAdminTournamentFaqSection(w http.ResponseWriter, r *http.Request, section FaqSectionSlug) {
+	var request PutAdminTournamentFaqSectionRequestObject
+
+	request.Section = section
+
+	var body PutAdminTournamentFaqSectionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminTournamentFaqSection(ctx, request.(PutAdminTournamentFaqSectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminTournamentFaqSection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminTournamentFaqSectionResponseObject); ok {
+		if err := validResponse.VisitPutAdminTournamentFaqSectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetAdminTournaments operation middleware
 func (sh *strictHandler) GetAdminTournaments(w http.ResponseWriter, r *http.Request) {
 	var request GetAdminTournamentsRequestObject
@@ -49563,6 +50272,30 @@ func (sh *strictHandler) GetSiteVisits(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSiteVisitsResponseObject); ok {
 		if err := validResponse.VisitGetSiteVisitsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTournamentFaq operation middleware
+func (sh *strictHandler) GetTournamentFaq(w http.ResponseWriter, r *http.Request) {
+	var request GetTournamentFaqRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTournamentFaq(ctx, request.(GetTournamentFaqRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTournamentFaq")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTournamentFaqResponseObject); ok {
+		if err := validResponse.VisitGetTournamentFaqResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

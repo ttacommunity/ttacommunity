@@ -651,11 +651,6 @@
   margin: 0.5rem 0 0;
   font-size: 0.85rem;
 }
-.format-summary {
-  box-sizing: border-box;
-  width: 100%;
-}
-
 /* Admin Movies panel: creator intake well, tabular listings, and compact video thumbnails. */
 .movies-add {
   margin: 1rem 0 1.25rem;

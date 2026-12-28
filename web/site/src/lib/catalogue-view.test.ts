@@ -275,10 +275,9 @@ describe('regulationsBox', () => {
     { cge_tournament: 4991, name: 'Wimbledon 2024', description: 'Best of three.\n\n  Finals live.  ', url: 'https://cge/4991' },
     { cge_tournament: 4369, name: 'Wimbledon 2023', description: 'CGE 2023.', url: 'https://cge/4369' },
   ];
-  it("shows admin's text as bullets, one a line, with no CGE link, as DANeo's box", () => {
-    expect(regulationsBox({ rules: editions, regulations: 'Groups of four.\nThe best 16 go on.\n' })).toEqual({
-      lines: ['Groups of four.', 'The best 16 go on.'],
-      source: null,
+  it("shows admin's text as its markdown, with no CGE link", () => {
+    expect(regulationsBox({ rules: editions, regulations: '- Groups of four.\n- The best 16 go on.\n' })).toEqual({
+      markdown: '- Groups of four.\n- The best 16 go on.',
     });
   });
   it("shows the latest edition's CGE text as bullets when admin has written none, naming where it is from", () => {
