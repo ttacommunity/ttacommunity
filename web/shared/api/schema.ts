@@ -2257,6 +2257,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/pulse/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List members currently barred from TTA Pulse after CGE launch refusals */
+        get: operations["getAdminPulseBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/pulse/blocks/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member's TTA Pulse CGE refusal block */
+        delete: operations["deleteAdminPulseBlock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/pulse/teams": {
         parameters: {
             query?: never;
@@ -10805,6 +10839,8 @@ export interface components {
              * @description When the member was last left unmatched in a launched slot, if sitout_priority > 0.
              */
             last_sitout_at?: string | null;
+            /** @description CGE refusal code barring the member from the active Pulse season, or null when allowed. */
+            cge_block_reason?: string | null;
             /** @description The member's newest Pulse match, whatever its state; absent when they have played none. */
             latest_match?: components["schemas"]["PulseMatch"];
             /** @description The member's seats in their hundred newest matches, newest first. */
@@ -10854,6 +10890,20 @@ export interface components {
         PulseTeamRespondNameRequest: {
             partner: string;
             accept: boolean;
+        };
+        AdminPulseBlock: {
+            /** Format: int64 */
+            member_id: number;
+            player: string;
+            reason: string;
+            card_set: string;
+            /** Format: int64 */
+            match_id?: number | null;
+            /** Format: date-time */
+            blocked_at: string;
+        };
+        AdminPulseBlockList: {
+            blocks: components["schemas"]["AdminPulseBlock"][];
         };
         AdminPulseTeam: {
             player_a: string;
@@ -10938,6 +10988,8 @@ export interface components {
             game_name: string;
             /** @enum {string} */
             state: "prepared" | "running" | "finished" | "cancelled" | "failed";
+            /** @description Why CGE could not launch the match (e.g. expansion_missing, player_not_linked, timeout); null when not failed or unknown. */
+            failure_code?: string | null;
             /**
              * @description The Age CGE last reported the game in; empty before its first report.
              * @enum {string|null}
@@ -14172,6 +14224,52 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getAdminPulseBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blocked members list */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPulseBlockList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminPulseBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Block removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getAdminPulseTeams: {

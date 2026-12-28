@@ -700,6 +700,37 @@ export function myFailedMatch(mine: Pick<MyPulseQueue, 'latest_match'> | null): 
   return m?.state === 'failed' ? m : null;
 }
 
+/** pulseFailureNotice returns the player-facing explanation for a failed Pulse match launch. */
+export function pulseFailureNotice(match: Pick<PulseMatch, 'mode' | 'failure_code'>): string {
+  if (match.failure_code === 'expansion_missing') {
+    return tr('CGE could not start your {mode} game because a player is missing the New Leaders & Wonders expansion required for this season. It does not count for anyone.', { mode: match.mode });
+  }
+  if (match.failure_code === 'player_not_linked') {
+    return tr('CGE could not start your {mode} game because a player account is not approved for managed games. It does not count for anyone.', { mode: match.mode });
+  }
+  if (match.failure_code === 'timeout') {
+    return tr('CGE did not start your {mode} game within 5 minutes, so it was cancelled and does not count for anyone. You can join the next slot.', { mode: match.mode });
+  }
+  return tr('CGE could not start your {mode} game, so it does not count for anyone. You can join the next slot.', { mode: match.mode });
+}
+
+/** seasonExpansionNotice returns true when a season requires the New Leaders & Wonders expansion. */
+export function seasonExpansionNotice(season: Pick<PulseSeasonInfo, 'card_set'> | null | undefined): boolean {
+  return season?.card_set === 'mix' || season?.card_set === 'expansion';
+}
+
+/** pulseCGEBlockMessage explains why a member's queue is paused for the active Pulse season, or null when allowed. */
+export function pulseCGEBlockMessage(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  if (reason === 'expansion_missing') {
+    return tr("Your queue is paused for this season because CGE reported your account doesn't own the New Leaders & Wonders expansion yet. Once you have it on CGE, reach out to an admin to re-enable Pulse.");
+  }
+  if (reason === 'player_not_linked') {
+    return tr('Your queue is paused because CGE did not allow seating your account. Reconnect your CGE account in Account Settings, then reach out to an admin to re-enable Pulse.');
+  }
+  return tr('Your queue is paused because CGE could not launch a game for your account ({reason}). Please reach out to an admin and we will help get you back in.', { reason });
+}
+
 /** formatSeatScore formats a finished seat's culture score or maps CGE negative sentinel scores / outcomes to readable labels. */
 export function formatSeatScore(player: Pick<PulseMatchPlayer, 'result' | 'score'>): string {
   if (player.result === 'resigned') return ' (resigned)';
@@ -715,7 +746,12 @@ export function formatMatchResult(match: PulseMatch, spoilerFree: boolean): stri
   if (match.state === 'prepared') return tr('Prepared');
   if (match.state === 'running') return tr('In progress');
   if (match.state === 'cancelled') return tr('Cancelled');
-  if (match.state === 'failed') return tr('Launch failed');
+  if (match.state === 'failed') {
+    if (match.failure_code === 'expansion_missing') return tr('Launch failed — missing expansion');
+    if (match.failure_code === 'player_not_linked') return tr('Launch failed — CGE account not linked');
+    if (match.failure_code === 'timeout') return tr('Launch failed — timed out');
+    return tr('Launch failed');
+  }
   if (spoilerFree) return tr('Finished (results hidden)');
   if (match.ruling_forfeit_team != null) {
     return tr('Pact ruling: Team {team} forfeited', { team: match.ruling_forfeit_team });
@@ -886,6 +922,44 @@ export function pulseQueueStatus(input: {
 
 export const SITOUT_NOTICE_MUTED_KEY = 'pulse.sitoutNotice.muted';
 export const SITOUT_NOTICE_SEEN_KEY = 'pulse.sitoutNotice.seenAt';
+export const LAUNCH_FAILURE_SEEN_KEY = 'pulse.launchFailure.seen';
+
+export interface PulseLaunchModal {
+  kind: 'blocked' | 'failed';
+  key: string;
+  reason: string | null;
+  mode?: PulseMatchMode;
+}
+
+/** pulseLaunchModal returns the unseen modal notice for a paused account or failed latest match, or null. */
+export function pulseLaunchModal(
+  mine: Pick<MyPulseQueue, 'cge_block_reason' | 'latest_match'> | null,
+  storage: NoticeStorage | null,
+): PulseLaunchModal | null {
+  if (mine === null) return null;
+  if (mine.cge_block_reason) {
+    const key = `blocked:${mine.cge_block_reason}:${mine.latest_match?.match_id ?? 0}`;
+    if (storage?.getItem(LAUNCH_FAILURE_SEEN_KEY) === key) return null;
+    return { kind: 'blocked', key, reason: mine.cge_block_reason };
+  }
+  if (mine.latest_match?.state === 'failed') {
+    const key = `failed:${mine.latest_match.match_id}`;
+    if (storage?.getItem(LAUNCH_FAILURE_SEEN_KEY) === key) return null;
+    return {
+      kind: 'failed',
+      key,
+      reason: mine.latest_match.failure_code ?? null,
+      mode: mine.latest_match.mode,
+    };
+  }
+  return null;
+}
+
+/** dismissLaunchFailureModal records that the player has closed the given launch-failure modal. */
+export function dismissLaunchFailureModal(key: string, storage: NoticeStorage | null): void {
+  if (storage === null) return;
+  storage.setItem(LAUNCH_FAILURE_SEEN_KEY, key);
+}
 
 /** Minimal key-value storage subset used for persisting sit-out modal dismissal. */
 export interface NoticeStorage {

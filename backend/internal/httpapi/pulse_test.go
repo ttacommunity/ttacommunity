@@ -242,6 +242,17 @@ func (f *fakeAdmins) ResetAdminPulseTeamName(_ context.Context, a, b string, loc
 	return store.AdminPulseTeam{PlayerA: a, PlayerB: b, TeamName: "Golden Bronze Knights", RenameLocked: lock, UpdatedAt: now}, nil
 }
 
+func (f *fakeAdmins) ListAdminPulseBlocks(_ context.Context) ([]store.AdminPulseBlock, error) {
+	return f.pulseBlocks, nil
+}
+
+func (f *fakeAdmins) DeleteAdminPulseBlock(_ context.Context, _ int64) (string, error) {
+	if f.pulseDeleteBlockErr != nil {
+		return "", f.pulseDeleteBlockErr
+	}
+	return "PulseAlpha", nil
+}
+
 func (f *fakeSignIns) MyPulseQueue(_ context.Context, _ []byte, _ time.Time) (store.PulseMyQueue, error) {
 	if f.pulseErr != nil {
 		return store.PulseMyQueue{}, f.pulseErr
@@ -693,6 +704,7 @@ func TestJoiningTheQueueIsRefusedWherePulseMakesNoGames(t *testing.T) {
 func TestMyPulseQueueCarriesMySeatsAndNewestMatch(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
 	age := "II"
+	blockReason := "expansion_missing"
 	tests := []struct {
 		name      string
 		seats     []store.PulseSeat
@@ -706,7 +718,7 @@ func TestMyPulseQueueCarriesMySeatsAndNewestMatch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			signIns := newFakeSignIns()
 			signIns.sessions[string(hashToken("live-session"))] = store.Account{ID: 1, Provider: "cge", Username: "pulse_player", Member: &store.LinkedMember{Name: "PulseAlpha"}}
-			signIns.pulseQueue = store.PulseMyQueue{CGELogin: "PulseAlpha", SlotStartsAt: now.Add(2 * time.Minute)}
+			signIns.pulseQueue = store.PulseMyQueue{CGELogin: "PulseAlpha", SlotStartsAt: now.Add(2 * time.Minute), CGEBlockReason: &blockReason}
 			signIns.pulseSeats = tt.seats
 			ratings := &fakeRatings{pulseMatches: []store.PulseMatchRow{{MatchID: 41, Mode: "2v2", State: "running", Age: &age, CreatedAt: now}}}
 			mux := NewMux(ratings, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
@@ -717,6 +729,7 @@ func TestMyPulseQueueCarriesMySeatsAndNewestMatch(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
 			}
+			wantJSON(t, rec.Body.Bytes(), "cge_block_reason", `"expansion_missing"`)
 			if tt.wantMatch == "" {
 				if strings.Contains(rec.Body.String(), "latest_match") || strings.Contains(rec.Body.String(), "my_seats") {
 					t.Errorf("body = %s, want no latest_match or my_seats", rec.Body)
@@ -728,6 +741,45 @@ func TestMyPulseQueueCarriesMySeatsAndNewestMatch(t *testing.T) {
 			wantJSON(t, rec.Body.Bytes(), "my_seats", tt.wantSeat)
 		})
 	}
+}
+
+func TestPulseLaunchFailureSerializationAndQueueBlock(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
+	code := "expansion_missing"
+	t.Run("GET /v1/pulse/matches includes failure_code", func(t *testing.T) {
+		ratings := &fakeRatings{pulseMatches: []store.PulseMatchRow{{MatchID: 7, SeasonSlug: "s1", Mode: "1v1", State: "failed", FailureCode: &code, CreatedAt: now}}}
+		mux := NewMux(ratings, nil, newFakeSignIns(), nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+		}
+		wantJSON(t, rec.Body.Bytes(), "matches.0.failure_code", `"expansion_missing"`)
+	})
+	t.Run("PUT /v1/me/pulse/queue returns 403 when CGE blocked", func(t *testing.T) {
+		signIns := newFakeSignIns()
+		signIns.sessions[string(hashToken("live-session"))] = store.Account{ID: 1, Provider: "cge", Username: "pulse_player", Member: &store.LinkedMember{Name: "PulseAlpha"}}
+		signIns.pulseErr = store.PulseCGEBlockedError{Reason: "expansion_missing"}
+		mux := NewMux(&fakeRatings{}, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+		req := httptest.NewRequest(http.MethodPut, "/v1/me/pulse/queue", strings.NewReader(`{"modes":["1v1"]}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", signIns.SiteOrigin())
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body)
+		}
+		var got struct {
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode body %s: %v", rec.Body, err)
+		}
+		if !strings.Contains(got.Error, "New Leaders & Wonders") {
+			t.Errorf("error = %q, want expansion reason", got.Error)
+		}
+	})
 }
 
 func TestPostMyPushTest(t *testing.T) {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultSeasonDraft,
+  formatPulseBlockReason,
+  formatPulseBlockScope,
   formatSealLeadDays,
   parseSealLeadDays,
   sealLeadOptionsFor,
@@ -71,5 +73,22 @@ describe('pulse admin helpers', () => {
     ['abc', null],
   ])('parseSealLeadDays(%j) = %j', (raw, want) => {
     expect(parseSealLeadDays(raw)).toBe(want);
+  });
+
+  it.each([
+    ['expansion_missing', 'Missing New Leaders & Wonders expansion'],
+    ['player_not_linked', 'CGE account not linked / approved'],
+    ['custom_code', 'custom_code'],
+  ])('formatPulseBlockReason(%s) = %s', (reason, want) => {
+    expect(formatPulseBlockReason(reason)).toBe(want);
+  });
+
+  it.each([
+    ['', 'All seasons'],
+    ['mix', 'Expansion / Mix seasons'],
+    ['expansion', 'Expansion / Mix seasons'],
+    ['original', 'original seasons'],
+  ])('formatPulseBlockScope(%j) = %s', (cardSet, want) => {
+    expect(formatPulseBlockScope(cardSet)).toBe(want);
   });
 });

@@ -4,6 +4,7 @@ import type { components } from '@ttac/shared/api';
 export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
 export type AdminPulseReport = components['schemas']['AdminPulseReport'];
 export type AdminPulseTeam = components['schemas']['AdminPulseTeam'];
+export type AdminPulseBlock = components['schemas']['AdminPulseBlock'];
 export type AdminPulseSeasonCreate = components['schemas']['AdminPulseSeasonCreate'];
 
 export type SeasonStatus = 'active' | 'scheduled' | 'ended';
@@ -60,6 +61,20 @@ export function parseSealLeadDays(raw: string): number | null {
   const parsed = Number.parseInt(trimmed, 10);
   if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > MAX_SEAL_LEAD_DAYS) return null;
   return parsed;
+}
+
+/** formatPulseBlockReason turns a stored CGE refusal code into a readable admin label. */
+export function formatPulseBlockReason(reason: string): string {
+  if (reason === 'expansion_missing') return 'Missing New Leaders & Wonders expansion';
+  if (reason === 'player_not_linked') return 'CGE account not linked / approved';
+  return reason;
+}
+
+/** formatPulseBlockScope describes which Pulse seasons a block applies to. */
+export function formatPulseBlockScope(cardSet: string): string {
+  if (!cardSet) return 'All seasons';
+  if (cardSet === 'mix' || cardSet === 'expansion') return 'Expansion / Mix seasons';
+  return `${cardSet} seasons`;
 }
 
 /** seasonStatus returns whether a season is currently active, scheduled in the future, or ended. */
