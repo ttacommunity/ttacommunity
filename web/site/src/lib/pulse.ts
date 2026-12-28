@@ -3,6 +3,7 @@ import { tr } from '@ttac/shared/i18n';
 import { suggest } from './leaderboard-view';
 import { clockOrUtc } from '@ttac/shared/time';
 import type { components } from '@ttac/shared/api';
+import type { LoadState } from './waiting';
 
 export type PulsePreferenceMode = components['schemas']['PulsePreferenceMode'];
 export type PulseMatchMode = components['schemas']['PulseMatchMode'];
@@ -564,33 +565,56 @@ export interface PulseMatchQuery {
   limit?: number;
 }
 
-/** fetchPulseMatchesPage returns a filtered, paginated page of Pulse matches. */
-export async function fetchPulseMatchesPage(
-  apiUrl: string,
-  query: PulseMatchQuery = {},
-): Promise<PulseMatchPageResult> {
+/** nextLoadOnError keeps already-rendered data visible when a background refresh fails for the same view. */
+export function nextLoadOnError(current: LoadState, message: string, hasCurrentData = current.kind === 'ready'): LoadState {
+  if (hasCurrentData && current.kind === 'ready') return current;
+  return { kind: 'error', message };
+}
+
+/** pulseMatchesQueryParams serializes a match query into a stable URL query string. */
+export function pulseMatchesQueryParams(query: PulseMatchQuery = {}): string {
   const params = new URLSearchParams();
   if (query.season) params.set('season', query.season);
   if (query.mode && query.mode !== 'all') params.set('mode', query.mode);
   if (query.players && query.players.length > 0) {
+    let hasPlayer = false;
     for (const p of query.players) {
       const name = p.trim();
-      if (name) params.append('player', name);
+      if (name) {
+        params.append('player', name);
+        hasPlayer = true;
+      }
     }
-    if (query.matchAll) params.set('match_all', 'true');
+    if (hasPlayer && query.matchAll) params.set('match_all', 'true');
   }
   if (query.page != null && query.page > 1) params.set('page', String(query.page));
   if (query.limit != null && query.limit > 0) params.set('limit', String(query.limit));
-  const qs = params.toString();
+  return params.toString();
+}
+
+/** fetchPulseMatchesQuery fetches a page of Pulse matches using an already-serialized query string. */
+export async function fetchPulseMatchesQuery(
+  apiUrl: string,
+  qs: string,
+  fallbackPage = 1,
+): Promise<PulseMatchPageResult> {
   const res = await fetch(`${apiUrl}/v1/pulse/matches${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(await readError(res));
   const data = (await res.json()) as Partial<PulseMatchPageResult> & { matches: PulseMatch[] };
   return {
     matches: data.matches,
     total: data.total ?? data.matches.length,
-    page: data.page ?? (query.page ?? 1),
+    page: data.page ?? fallbackPage,
     pages: data.pages ?? 1,
   };
+}
+
+/** fetchPulseMatchesPage returns a filtered, paginated page of Pulse matches. */
+export async function fetchPulseMatchesPage(
+  apiUrl: string,
+  query: PulseMatchQuery = {},
+): Promise<PulseMatchPageResult> {
+  return fetchPulseMatchesQuery(apiUrl, pulseMatchesQueryParams(query), query.page ?? 1);
 }
 
 export async function fetchPulseMatches(

@@ -12,6 +12,7 @@ import {
   defaultStandingsScope,
   fetchPulseLeaderboard,
   fetchPulseSeasons,
+  nextLoadOnError,
   type PulseLeaderboard,
   type PulseLeaderboardMode,
   type PulseSeasonInfo,
@@ -134,7 +135,8 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       })
       .catch((err) => {
         if (!active) return;
-        setLoad({ kind: 'error', message: err instanceof Error ? err.message : tr('Unknown error') });
+        const msg = err instanceof Error ? err.message : tr('Unknown error');
+        setLoad((cur) => nextLoadOnError(cur, msg));
       });
     return () => {
       active = false;

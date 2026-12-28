@@ -19,6 +19,7 @@ import {
   formatCountdown,
   leaveMyPulseQueue,
   matchesAreStale,
+  nextLoadOnError,
   shouldPopUpReadyCheck,
   shouldRefreshLobby,
   shouldShowSitoutNotice,
@@ -186,7 +187,8 @@ export default function PulsePage({ apiUrl }: Props) {
       }
       setLoad({ kind: 'ready' });
     } catch (err) {
-      setLoad({ kind: 'error', message: err instanceof Error ? err.message : tr('Unknown error') });
+      const msg = err instanceof Error ? err.message : tr('Unknown error');
+      setLoad((cur) => nextLoadOnError(cur, msg));
     } finally {
       refreshing.current = false;
     }
@@ -575,6 +577,7 @@ export default function PulsePage({ apiUrl }: Props) {
           myPlayerName={me?.member ? me.member.player || me.member.name : null}
           sharedMatches={recentMatches}
           players={knownPlayers}
+          waitForSeason={state === null && load.kind === 'loading'}
         />
       </Panels>
     </>

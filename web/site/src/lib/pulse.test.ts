@@ -45,6 +45,8 @@ import {
   parsePlayerFilter,
   splitPulseFilterTrailing,
   resolvePulsePlayerFilter,
+  pulseMatchesQueryParams,
+  nextLoadOnError,
 } from './pulse';
 import type { PulseState } from './pulse';
 
@@ -551,6 +553,38 @@ describe('resolvePulsePlayerFilter', () => {
     ['unknown name passes through', 'Nobody', { players: ['Nobody'], matchAll: false }],
   ])('%s', (_name, input, want) => {
     expect(resolvePulsePlayerFilter(input, known)).toEqual(want);
+  });
+});
+
+describe('pulseMatchesQueryParams', () => {
+  it.each([
+    ['empty query', {}, ''],
+    ['omits mode all and page 1', { season: 's1', mode: 'all' as const, page: 1, limit: 20 }, 'season=s1&limit=20'],
+    [
+      'includes mode, trimmed players, match_all, page, and limit',
+      { season: 's1', mode: '2v2' as const, players: [' Alice ', '', 'Bob'], matchAll: true, page: 2, limit: 20 },
+      'season=s1&mode=2v2&player=Alice&player=Bob&match_all=true&page=2&limit=20',
+    ],
+    ['omits match_all without players', { matchAll: true, players: [] }, ''],
+  ])('%s', (_name, query, want) => {
+    expect(pulseMatchesQueryParams(query)).toBe(want);
+  });
+
+  it('produces identical keys across separate object instances', () => {
+    const a = pulseMatchesQueryParams({ season: 's1', mode: '1v1', players: ['Alice'], matchAll: false, page: 1, limit: 20 });
+    const b = pulseMatchesQueryParams({ season: 's1', mode: '1v1', players: ['Alice'], matchAll: false, page: 1, limit: 20 });
+    expect(a).toBe(b);
+  });
+});
+
+describe('nextLoadOnError', () => {
+  it.each([
+    ['initial loading fails', { kind: 'loading' }, 'boom', undefined, { kind: 'error', message: 'boom' }],
+    ['error state fails again', { kind: 'error', message: 'old' }, 'boom', undefined, { kind: 'error', message: 'boom' }],
+    ['ready state with current data stays ready', { kind: 'ready' }, 'boom', true, { kind: 'ready' }],
+    ['ready state for a different query shows error', { kind: 'ready' }, 'boom', false, { kind: 'error', message: 'boom' }],
+  ])('%s', (_name, current, message, hasCurrentData, want) => {
+    expect(nextLoadOnError(current, message, hasCurrentData)).toEqual(want);
   });
 });
 

@@ -1,6 +1,6 @@
 /** Recent TTA Pulse matches stream with mode filter, multi-player filter, day separators, paging and spoiler-free toggle. */
 import { tr } from '@ttac/shared/i18n';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
@@ -9,13 +9,15 @@ import { formatTime, viewerZone } from '@ttac/shared/time';
 import Tip, { ColumnNote } from '@ttac/shared/Tip';
 import {
   PULSE_MATCHES_PER_PAGE,
-  fetchPulseMatchesPage,
+  fetchPulseMatchesQuery,
   formatMatchResult,
   formatRatingDelta,
   formatSeatScore,
   gameAge,
   groupMatchesByDay,
   mySeatIn,
+  nextLoadOnError,
+  pulseMatchesQueryParams,
   resolvePulsePlayerFilter,
   seatOutcomeTone,
   seatPlace,
@@ -49,6 +51,8 @@ const MODE_OPTIONS: Option<ModeFilter>[] = [
 const FILTER_HELP =
   'Filter by player name. Separate multiple names with commas (Alice, Bob) to show games with any of them. Use "and" or "+" (Alice and Bob, Alice + Bob) to show games where all of them played together.';
 
+const EMPTY_PLAYERS: readonly SearchPlayer[] = [];
+
 interface Props {
   apiUrl: string;
   seasonSlug?: string;
@@ -59,6 +63,8 @@ interface Props {
   sharedMatches?: readonly PulseMatch[];
   /** Known Pulse players used for live filter autocomplete and partial-name resolution. */
   players?: readonly SearchPlayer[];
+  /** Defers the initial fetch while the parent is still discovering the active season. */
+  waitForSeason?: boolean;
 }
 
 /** matchTime writes when a match finished (or was made) on zone's clocks, or nothing for a time it cannot read. */
@@ -178,7 +184,7 @@ export function PulseMatchListView({
   );
 }
 
-export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerName = null, sharedMatches, players = [] }: Props) {
+export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerName = null, sharedMatches, players = EMPTY_PLAYERS, waitForSeason = false }: Props) {
   const zone = viewerZone();
   const [mode, setMode] = useState<ModeFilter>('all');
   const [playerInput, setPlayerInput] = useState('');
@@ -190,18 +196,17 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
   const spoilerFree = !useSpoilers();
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [matches, setMatches] = useState<PulseMatch[]>([]);
+  const lastLoadedQuery = useRef<string | null>(null);
 
   // Debounce typed player filter so typing doesn't spam the API.
   useEffect(() => {
+    if (appliedFilter === playerInput) return;
     const id = window.setTimeout(() => {
-      setAppliedFilter((cur) => {
-        if (cur === playerInput) return cur;
-        setPage(1);
-        return playerInput;
-      });
+      setAppliedFilter(playerInput);
+      setPage(1);
     }, 300);
     return () => window.clearTimeout(id);
-  }, [playerInput]);
+  }, [playerInput, appliedFilter]);
 
   const candidatePlayers = useMemo(() => {
     const byLower = new Map<string, SearchPlayer>();
@@ -217,39 +222,47 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
     return Array.from(byLower.values());
   }, [players, matches]);
 
-  const candidateNames = useMemo(() => candidatePlayers.map((p) => p.name), [candidatePlayers]);
+  const knownNames = useMemo(() => players.map((p) => p.name).filter(Boolean), [players]);
 
   const effectiveFilter = useMemo(() => {
     if (myGamesOnly && myPlayerName) {
       return { players: [myPlayerName], matchAll: false };
     }
-    return resolvePulsePlayerFilter(appliedFilter, candidateNames);
-  }, [myGamesOnly, myPlayerName, appliedFilter, candidateNames]);
+    return resolvePulsePlayerFilter(appliedFilter, knownNames);
+  }, [myGamesOnly, myPlayerName, appliedFilter, knownNames]);
+
+  const queryParams = pulseMatchesQueryParams({
+    season: seasonSlug,
+    mode,
+    players: effectiveFilter.players,
+    matchAll: effectiveFilter.matchAll,
+    page,
+    limit: PULSE_MATCHES_PER_PAGE,
+  });
 
   const refreshKey = sharedMatches?.[0]?.match_id ?? 0;
 
-  const loadMatches = useCallback(async () => {
-    try {
-      const res = await fetchPulseMatchesPage(apiUrl, {
-        season: seasonSlug,
-        mode,
-        players: effectiveFilter.players,
-        matchAll: effectiveFilter.matchAll,
-        page,
-        limit: PULSE_MATCHES_PER_PAGE,
-      });
-      setMatches(res.matches);
-      setTotal(res.total);
-      setPages(res.pages);
-      setLoad({ kind: 'ready' });
-    } catch (err) {
-      setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
-    }
-  }, [apiUrl, seasonSlug, mode, effectiveFilter, page]);
-
   useEffect(() => {
-    void loadMatches();
-  }, [loadMatches, refreshKey]);
+    if (waitForSeason) return undefined;
+    let active = true;
+    fetchPulseMatchesQuery(apiUrl, queryParams, page)
+      .then((res) => {
+        if (!active) return;
+        lastLoadedQuery.current = queryParams;
+        setMatches(res.matches);
+        setTotal(res.total);
+        setPages(res.pages);
+        setLoad({ kind: 'ready' });
+      })
+      .catch((err) => {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : tr('Unknown error');
+        setLoad((cur) => nextLoadOnError(cur, msg, lastLoadedQuery.current === queryParams));
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiUrl, queryParams, page, refreshKey, waitForSeason]);
 
   const changeMode = (next: ModeFilter) => {
     setMode(next);
