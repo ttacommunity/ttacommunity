@@ -455,7 +455,7 @@
 .pulse-seat-draw {
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
-  border-left: 3px solid var(--draw);
+  border-left: 3px solid var(--tie);
 }
 
 .pulse-seat-win.pulse-seat-provisional {

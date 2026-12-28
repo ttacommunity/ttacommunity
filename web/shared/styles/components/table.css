@@ -225,6 +225,31 @@
   color: var(--text-muted);
 }
 
+/* How a player finished a match (PlayerLink's outcome): win in green, loss in red, tie in purple. */
+.player-outcome-win {
+  color: var(--win);
+}
+
+.player-outcome-loss {
+  color: var(--loss);
+}
+
+.player-outcome-draw {
+  color: var(--tie);
+}
+
+.player-outcome-win:hover {
+  color: var(--win-light);
+}
+
+.player-outcome-loss:hover {
+  color: var(--loss-light);
+}
+
+.player-outcome-draw:hover {
+  color: var(--tie-light);
+}
+
 .c-rating-val {
   color: var(--text-accent);
   font-weight: 700;

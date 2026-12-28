@@ -348,6 +348,70 @@ describe('pulse match results and spoiler-free mode', () => {
   });
 
   it.each([
+    {
+      name: '1v1 win and loss',
+      mode: '1v1' as const,
+      state: 'finished' as const,
+      spoilerFree: false,
+      places: [1, 2],
+      want: ['win', 'loss'],
+    },
+    {
+      name: '1v1 tie',
+      mode: '1v1' as const,
+      state: 'finished' as const,
+      spoilerFree: false,
+      places: [1, 1],
+      want: ['draw', 'draw'],
+    },
+    {
+      name: '3p sole winner and losers',
+      mode: '3p' as const,
+      state: 'finished' as const,
+      spoilerFree: false,
+      places: [1, 2, 3],
+      want: ['win', 'loss', 'loss'],
+    },
+    {
+      name: '3p tie for first',
+      mode: '3p' as const,
+      state: 'finished' as const,
+      spoilerFree: false,
+      places: [1, 1, 3],
+      want: ['draw', 'draw', 'loss'],
+    },
+    {
+      name: 'spoiler-free hides finished outcome',
+      mode: '1v1' as const,
+      state: 'finished' as const,
+      spoilerFree: true,
+      places: [1, 2],
+      want: ['neutral', 'neutral'],
+    },
+    {
+      name: 'running match stays neutral',
+      mode: '1v1' as const,
+      state: 'running' as const,
+      spoilerFree: false,
+      places: [1, 2],
+      want: ['neutral', 'neutral'],
+    },
+  ])('seatOutcomeTone handles $name', ({ mode, state, spoilerFree, places, want }) => {
+    const players: PulseMatchPlayer[] = places.map((place, i) => ({
+      seat: i + 1,
+      player: `Player${i + 1}`,
+      team: null,
+      is_fixed_pair: false,
+      result: state === 'finished' ? 'finished' : 'pending',
+      standing: place,
+      score: state === 'finished' ? 200 - place * 10 : null,
+      place,
+    }));
+    const match: PulseMatch = { ...base2v2, mode, state, team_outcome: undefined, players };
+    expect(players.map((p) => seatOutcomeTone(match, p, spoilerFree))).toEqual(want);
+  });
+
+  it.each([
     [
       'signed out -> sign-in step',
       { signedIn: false, cgeReady: true, hasCGELogin: false, memberLinked: false, hasSavedPrefs: false, queued: false },

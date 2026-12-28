@@ -137,7 +137,7 @@
   --row-win: color-mix(in srgb, var(--green-deep) 12%, transparent);
   --row-win-strong: color-mix(in srgb, var(--green-deep) 25%, transparent);
   --row-accent: rgba(229, 169, 60, 0.1);
-  /* Results: a win, a gain or good in the game's green; a loss, a fall or bad in its red; a draw. */
+  /* Results: a win, a gain or good in the game's green; a loss, a fall or bad in its red; a draw; a tied match seat in purple. */
   --win: var(--green);
   --win-light: var(--green-light);
   --win-edge: var(--green-deep);
@@ -145,6 +145,8 @@
   --loss-light: var(--red-light);
   --loss-edge: var(--red-deep);
   --draw: var(--orange);
+  --tie: var(--violet);
+  --tie-light: var(--violet-pale);
   /* Calibration band (dark-blue family) and provisional match deltas (win/loss mixed with calibration blue). */
   --calibration: var(--blue-steel);
   --calibration-edge: color-mix(in srgb, var(--blue-steel) 55%, var(--blue-deep));

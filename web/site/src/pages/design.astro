@@ -86,6 +86,7 @@ const colours = [
   'loss-light',
   'loss-edge',
   'draw',
+  'tie',
   'medal-gold',
   'medal-silver',
   'medal-bronze',
@@ -642,6 +643,9 @@ const rows = [
           <PlayerLink name="Second Place" place={2} />
           <PlayerLink name="Third Place" place={3} />
           <PlayerLink name="Last Place" place="last" />
+          <PlayerLink name="Match Winner" outcome="win" />
+          <PlayerLink name="Match Loser" outcome="loss" />
+          <PlayerLink name="Tied Player" outcome="draw" />
           <PlayerLink name="Not The Subject" quiet />
         </p>
       </DesignSection>
@@ -854,6 +858,7 @@ const rows = [
   .swatch-loss-light { background: var(--loss-light); }
   .swatch-loss-edge { background: var(--loss-edge); }
   .swatch-draw { background: var(--draw); }
+  .swatch-tie { background: var(--tie); }
   .swatch-medal-gold { background: var(--medal-gold); }
   .swatch-medal-silver { background: var(--medal-silver); }
   .swatch-medal-bronze { background: var(--medal-bronze); }

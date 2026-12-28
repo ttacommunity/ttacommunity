@@ -87,8 +87,8 @@ const pairs: [string, string[], number][] = [
   ...['--text-main', '--text-soft', '--text-muted', '--text-bright', '--text-accent', '--text-accent-bright', '--player-name', '--player-name-hover'].flatMap(
     (t): [string, string[], number][] => [[t, PAGE, BODY], [t, WELL, BODY], [t, CARD, BODY], [t, ['--surface-header'], BODY], [t, ['--surface-footer'], BODY]],
   ),
-  ...['--win', '--win-light', '--loss', '--loss-light', '--draw', '--calibration', '--win-provisional', '--loss-provisional', '--medal-gold', '--medal-silver', '--medal-bronze-text', '--tag-special', '--formula-text'].flatMap(
-    (t): [string, string[], number][] => [[t, PAGE, BODY], [t, WELL, BODY]],
+  ...['--win', '--win-light', '--loss', '--loss-light', '--draw', '--tie', '--tie-light', '--calibration', '--win-provisional', '--loss-provisional', '--medal-gold', '--medal-silver', '--medal-bronze-text', '--tag-special', '--formula-text'].flatMap(
+    (t): [string, string[], number][] => [[t, PAGE, BODY], [t, WELL, BODY], ...(t === '--win' || t === '--win-light' || t === '--loss' || t === '--loss-light' || t === '--tie' || t === '--tie-light' ? [[t, CARD, BODY] as [string, string[], number]] : [])],
   ),
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, string[], number] => [`--division-${n}`, ['--tag-surface', ...PAGE], BODY]),
   ['--tier-sgm', PAGE, BODY],
