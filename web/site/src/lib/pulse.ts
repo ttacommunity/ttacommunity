@@ -1,5 +1,6 @@
 /** Client helpers and pure logic for the TTA Pulse half-hour matchmaking lobby. */
 import { tr } from '@ttac/shared/i18n';
+import { suggest } from './leaderboard-view';
 import { clockOrUtc } from '@ttac/shared/time';
 import type { components } from '@ttac/shared/api';
 
@@ -485,6 +486,66 @@ export function parsePlayerFilter(input: string): ParsedPlayerFilter {
     if (players.length >= 6) break;
   }
   return { players, matchAll };
+}
+
+/** splitPulseFilterTrailing splits input into the prefix (ending at the last separator) and the active trailing player query. */
+export function splitPulseFilterTrailing(input: string): { prefix: string; query: string } {
+  const re = /(,|\+|\s+and\s+)/gi;
+  let lastEnd = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(input)) !== null) {
+    lastEnd = match.index + match[0].length;
+  }
+  const prefix = input.slice(0, lastEnd);
+  const rawQuery = input.slice(lastEnd);
+  const leadingSpace = rawQuery.match(/^\s*/)?.[0] ?? '';
+  return { prefix: prefix + leadingSpace, query: rawQuery.trim() };
+}
+
+/**
+ * resolvePulsePlayerFilter parses the filter input and expands partial tokens against knownNames
+ * so partial typing immediately shows matching players' games (ANY expands up to 6 matches; ALL resolves exact or unique match).
+ */
+export function resolvePulsePlayerFilter(
+  input: string,
+  knownNames: readonly string[],
+): ParsedPlayerFilter {
+  const parsed = parsePlayerFilter(input);
+  if (parsed.players.length === 0 || knownNames.length === 0) return parsed;
+  const byLower = new Map<string, string>();
+  for (const name of knownNames) {
+    const key = name.toLowerCase();
+    if (!byLower.has(key)) byLower.set(key, name);
+  }
+  const seen = new Set<string>();
+  const resolved: string[] = [];
+  const add = (name: string) => {
+    const key = name.toLowerCase();
+    if (seen.has(key) || resolved.length >= 6) return;
+    seen.add(key);
+    resolved.push(name);
+  };
+  for (const token of parsed.players) {
+    const exact = byLower.get(token.toLowerCase());
+    if (exact !== undefined) {
+      add(exact);
+      continue;
+    }
+    const matches = suggest(
+      knownNames.map((name) => ({ name })),
+      token,
+    );
+    if (matches.length === 0) {
+      add(token);
+      continue;
+    }
+    if (parsed.matchAll) {
+      add(matches.length === 1 ? matches[0].name : token);
+    } else {
+      for (const m of matches) add(m.name);
+    }
+  }
+  return { players: resolved, matchAll: parsed.matchAll };
 }
 
 export interface PulseMatchPageResult {

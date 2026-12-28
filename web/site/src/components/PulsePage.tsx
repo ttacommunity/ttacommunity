@@ -60,6 +60,7 @@ import Panels from './Panels';
 import PulseCurrentMatchCard from './PulseCurrentMatchCard';
 import PulseLeaderboardPanel from './PulseLeaderboardPanel';
 import PulseMatchesPanel from './PulseMatchesPanel';
+import type { SearchPlayer } from './PlayerSearch';
 import PulseSoundButton from './PulseSoundButton';
 import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
@@ -79,6 +80,28 @@ export default function PulsePage({ apiUrl }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [myPulse, setMyPulse] = useState<MyPulseResult | null>(null);
   const [recentMatches, setRecentMatches] = useState<PulseMatch[]>([]);
+  const [knownPlayers, setKnownPlayers] = useState<SearchPlayer[]>([]);
+  const mergeKnownPlayers = useCallback((incoming: readonly SearchPlayer[]) => {
+    if (incoming.length === 0) return;
+    setKnownPlayers((cur) => {
+      const byLower = new Map<string, SearchPlayer>();
+      for (const p of cur) byLower.set(p.name.toLowerCase(), p);
+      let changed = false;
+      for (const p of incoming) {
+        const key = p.name.toLowerCase();
+        if (!key) continue;
+        const prev = byLower.get(key);
+        if (!prev) {
+          byLower.set(key, p);
+          changed = true;
+        } else if (!prev.country && p.country) {
+          byLower.set(key, { ...prev, country: p.country });
+          changed = true;
+        }
+      }
+      return changed ? Array.from(byLower.values()) : cur;
+    });
+  }, []);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -129,7 +152,10 @@ export default function PulsePage({ apiUrl }: Props) {
       if (matchesAreStale(lastState.current, pub, sinceMatches.current)) {
         sinceMatches.current = 0;
         const matchList = await fetchPulseMatches(apiUrl, pub.season?.slug).catch(() => null);
-        if (matchList !== null) setRecentMatches(matchList);
+        if (matchList !== null) {
+          setRecentMatches(matchList);
+          mergeKnownPlayers(matchList.flatMap((m) => m.players.map((p) => ({ name: p.player }))));
+        }
       }
       sinceMatches.current += 1;
       lastState.current = pub;
@@ -167,7 +193,7 @@ export default function PulsePage({ apiUrl }: Props) {
       refreshAgain.current = false;
       await refreshRef.current();
     }
-  }, [apiUrl, myPreferences]);
+  }, [apiUrl, myPreferences, mergeKnownPlayers]);
   refreshRef.current = refresh;
 
   useEffect(() => {
@@ -530,6 +556,7 @@ export default function PulsePage({ apiUrl }: Props) {
           apiUrl={apiUrl}
           initialSeasonSlug={state?.season?.slug}
           refreshKey={finishedCount}
+          onPlayersChange={mergeKnownPlayers}
         />
 
         <PulseMatchesPanel
@@ -538,6 +565,7 @@ export default function PulsePage({ apiUrl }: Props) {
           mine={mine}
           myPlayerName={me?.member ? me.member.player || me.member.name : null}
           sharedMatches={recentMatches}
+          players={knownPlayers}
         />
       </Panels>
     </>
