@@ -131,5 +131,10 @@
     "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
     "derived": "ca8ca5a36220e3cf175465fe9e08d962f0a2c2cc98f6439dce445e3f0f962b0a",
     "note": "a tiebreak game named as CGE names it takes the division its group's name mentions, so a lower division's tiebreak no longer holds back the season's podium; the invented season has no such game, so no result of it moved"
+  },
+  "1.36.0": {
+    "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
+    "derived": "ca8ca5a36220e3cf175465fe9e08d962f0a2c2cc98f6439dce445e3f0f962b0a",
+    "note": "a run works out a podium by the ruleset of its season, or else its tournament: by points or matches won, with the ruleset's tiebreakers or the stage's, and players still level share a place where it says so; every tournament starts with the ruleset that ranks as before, so no result moved"
   }
 }

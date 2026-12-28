@@ -21,36 +21,43 @@ class Champion(NamedTuple):
     shared: bool
 
 
-def top_group_champions(games: Sequence[list[Seat]]) -> list[Champion]:
-    """Returns the champions of a top group from its games' seats, in name order: the players with most match
-    points. A match is every game two players played against each other there: the one placed above the other
-    more often wins it, a point; level, they take half each. Players level on match points share the title.
-    A game's places already hold its points and CGE's tiebreaks, so a shared place is a draw. No games, none."""
+def match_points(games: Sequence[list[Seat]]) -> dict[Player, float]:
+    """Returns each player's match points in a group, from its games' seats. A match is every game two players
+    played against each other there: the one placed above the other more often wins it, a point; level, they take
+    half each. A game's places already hold its points and CGE's tiebreaks, so a shared place is a draw."""
     above: defaultdict[tuple[Player, Player], int] = defaultdict(int)
     met: set[tuple[Player, Player]] = set()
-    points: defaultdict[Player, float] = defaultdict(float)
+    got = {s.player: 0.0 for seats in games for s in seats}
     for seats in games:
-        for s in seats:
-            points[s.player] += s.culture
         for a, b in combinations(seats, 2):
             met.add((min(a.player, b.player), max(a.player, b.player)))
             if a.place < b.place:
                 above[(a.player, b.player)] += 1
             elif b.place < a.place:
                 above[(b.player, a.player)] += 1
-    match_points = dict.fromkeys(points, 0.0)
     for x, y in met:
         if above[(x, y)] > above[(y, x)]:
-            match_points[x] += 1
+            got[x] += 1
         elif above[(y, x)] > above[(x, y)]:
-            match_points[y] += 1
+            got[y] += 1
         else:
-            match_points[x] += 0.5
-            match_points[y] += 0.5
-    if not match_points:
+            got[x] += 0.5
+            got[y] += 0.5
+    return got
+
+
+def top_group_champions(games: Sequence[list[Seat]]) -> list[Champion]:
+    """Returns the champions of a top group from its games' seats, in name order: the players with most match
+    points, level ones sharing the title. No games, none."""
+    points: defaultdict[Player, float] = defaultdict(float)
+    for seats in games:
+        for s in seats:
+            points[s.player] += s.culture
+    matches = match_points(games)
+    if not matches:
         return []
-    best = max(match_points.values())
-    top = sorted(p for p, m in match_points.items() if m == best)
+    best = max(matches.values())
+    top = sorted(p for p, m in matches.items() if m == best)
     return [Champion(p, best, points[p], len(top) > 1) for p in top]
 
 

@@ -361,7 +361,7 @@ def player(name):
 def settings(**changes):
     """Returns the four series' settings as series_rules reads them, each series' changes laid over its row; a
     series given None has no row."""
-    league = {"top_divisions": ["Grandmaster", "Diamond"], "podium_source": "top_divisions", "divisions": LEAGUE,
+    league = {"top_divisions": ["Grandmaster", "Diamond"], "podium": "top_divisions", "divisions": LEAGUE,
               "division_tiers": [1, 1, 2, 3, 4, 5, 6, 7], "super_gm": True, "record_min_games": 6,
               "points_2p": [], "points_3p": [5, 2, 0], "points_4p": []}  # fmt: skip
     rows = {
@@ -370,7 +370,7 @@ def settings(**changes):
         "royal_league": {**league, "top_divisions": ["Emperor"], "divisions": ROYAL,
                          "division_tiers": [1, 2, 3, 4, 5, 6, 7, 7, 7], "record_min_games": 5,
                          "points_2p": [2, 0], "points_3p": []},
-        "worlds": {**league, "top_divisions": ["Final"], "podium_source": "recorded", "divisions": [],
+        "worlds": {**league, "top_divisions": ["Final"], "podium": "recorded", "divisions": [],
                    "division_tiers": [], "super_gm": False, "points_2p": [4, 0], "points_4p": [6, 3, 1, 0]},
     }  # fmt: skip
     return [
@@ -549,9 +549,9 @@ def test_a_playoff_that_splits_no_tie_is_logged_without_naming_its_players():
         pytest.param({"worlds": {"points_2p": [], "points_3p": [], "points_4p": []}}, "no points",
                      id="the final without points"),
         pytest.param({"international": None}, "no series holds the international rules", id="a rule set no series holds"),
-        pytest.param({"international": {"podium_source": None}}, "podium source", id="no podium source"),
-        pytest.param({"intermezzo": {"podium_source": "final_stage"}}, "podium source", id="a league podium from a final"),
-        pytest.param({"worlds": {"podium_source": "top_divisions"}}, "podium source", id="a worlds podium from divisions"),
+        pytest.param({"international": {"podium": None}}, "takes its podium from", id="no ruleset"),
+        pytest.param({"intermezzo": {"podium": "final_stage"}}, "takes its podium from", id="a league podium from a final"),
+        pytest.param({"worlds": {"podium": "top_divisions"}}, "takes its podium from", id="a worlds podium from divisions"),
     ],
 )  # fmt: skip
 def test_a_series_without_its_rules_is_refused(change, match):
@@ -1046,7 +1046,7 @@ def test_a_leagues_podium_source_decides_its_podium(source, recorded, want):
     r = results(
         game(gm(1), *TRIO),
         official=placements("international", 30, "Grandmaster", "dan", "eve", "fay") if recorded else (),
-        international={"podium_source": source},
+        international={"podium": source},
     )  # fmt: skip
 
     assert set(board(r, "international")) == want
@@ -1078,7 +1078,7 @@ def set_for_worlds(season, *placed):
 def test_a_world_championships_final_gives_its_standings_and_title():
     games, finals = a_final()
 
-    r = results(*games, finals=finals, worlds={"podium_source": "final_stage"})
+    r = results(*games, finals=finals, worlds={"podium": "final_stage"})
 
     final = [(x[5].name, x[6], x[7]) for x in r.standings if x[1] == "worlds" and x[3] == "Final"]  # fmt: skip
     assert final == [
@@ -1105,7 +1105,7 @@ def test_a_world_championships_podium_is_dated_by_its_final(recorded, want):
     games, finals = a_final()
 
     r = results(*games, finals=finals, final_days={2025: "2025-11-12"}, dates=recorded,
-                worlds={"podium_source": "final_stage"})  # fmt: skip
+                worlds={"podium": "final_stage"})  # fmt: skip
 
     assert {
         x["finish_date"] for x in r.records if x["division"] == "Championship Final"
@@ -1133,7 +1133,7 @@ def test_the_world_championships_podium_source_decides_its_podium(
         official=placements("worlds", 2025, "Final", "dan", "ann", "cat")
         if recorded
         else (),
-        worlds={"podium_source": source},
+        worlds={"podium": source},
     )
 
     assert world_titles(r) == want
@@ -1162,7 +1162,7 @@ def test_each_world_championship_place_comes_from_admin_then_recorded_then_the_f
         finals=finals,
         official=placements("worlds", 2025, "Final", *recorded),
         worlds_podiums=set_for_worlds(2025, *admin),
-        worlds={"podium_source": source},
+        worlds={"podium": source},
     )
 
     medal = {(1, 0, 0): "WC", (0, 1, 0): "WCS", (0, 0, 1): "WCB"}

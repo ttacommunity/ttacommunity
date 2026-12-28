@@ -34,14 +34,26 @@ def group_in(conn, slug, group="", stage=""):
     ).fetchone()["group_id"]
 
 
+def add_ruleset(conn, name, podium, *, level_places="open", **columns):
+    """Adds the ruleset name, which takes a podium from podium, with any other columns given, and returns its id."""
+    columns = {"name": name, "podium": podium, "level_places": level_places, **columns}
+    return conn.execute(
+        f"INSERT INTO rulesets ({', '.join(columns)}) VALUES ({', '.join(['%s'] * len(columns))}) RETURNING ruleset_id",
+        list(columns.values()),
+    ).fetchone()["ruleset_id"]
+
+
 def results_series(conn):
     """Adds the four series a run derives results for, with the divisions, points and rules it scores them by."""
+    league = add_ruleset(conn, "league", "top_divisions")
+    recorded = add_ruleset(conn, "recorded", "recorded")
     conn.execute(
-        "INSERT INTO series (slug, name, top_divisions, results_rules, podium_source) VALUES "
-        "('international', 'International', '{Grandmaster,Diamond}', 'international', 'top_divisions'), "
-        "('intermezzo', 'Intermezzo', '{Grandmaster,Diamond}', 'intermezzo', 'top_divisions'), "
-        "('royal_league', 'Royal League', '{Emperor}', 'royal_league', 'top_divisions'), "
-        "('worlds', 'World Championship', '{Final}', 'worlds', 'recorded')"
+        "INSERT INTO series (slug, name, top_divisions, results_rules, ruleset_id) VALUES "
+        "('international', 'International', '{Grandmaster,Diamond}', 'international', %(league)s), "
+        "('intermezzo', 'Intermezzo', '{Grandmaster,Diamond}', 'intermezzo', %(league)s), "
+        "('royal_league', 'Royal League', '{Emperor}', 'royal_league', %(league)s), "
+        "('worlds', 'World Championship', '{Final}', 'worlds', %(recorded)s)",
+        {"league": league, "recorded": recorded},
     )
     conn.execute(
         "UPDATE series SET divisions = '{Grandmaster,Diamond,Master,Platinum,Gold,Silver,Bronze,Wood}', "
@@ -296,7 +308,8 @@ def golden_facts(conn, add_match):
     conn.execute("UPDATE series SET season_champions = true WHERE slug = 'ladder'")
 
     conn.execute(
-        "INSERT INTO series (slug, name, podium_source) VALUES ('open_cup', 'Open Cup', 'final_stage')"
+        "INSERT INTO series (slug, name, ruleset_id) VALUES ('open_cup', 'Open Cup', %s)",
+        (add_ruleset(conn, "final", "final_stage"),),
     )
     conn.execute(
         "INSERT INTO settings (series_id, points_3p) SELECT series_id, '{2,1,0}' FROM series WHERE slug = 'open_cup'"

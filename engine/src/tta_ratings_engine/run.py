@@ -107,7 +107,7 @@ INPUT_TABLES = [
     "rating_runs", "tournament_group_divisions", "tournament_official_placements",
     "tournament_season_corrections", "tournament_finish_dates", "tournament_career_honours",
     "settings", "seats", "tournament_cup_podiums", "tournament_podium_overrides",
-    "player_title_overrides", "tournaments", "hidden_players",
+    "player_title_overrides", "tournaments", "rulesets", "hidden_players",
 ]  # fmt: skip
 
 
@@ -191,6 +191,8 @@ def input_fingerprint(conn: DictConnection, ranking_id: int) -> str | None:
                     JOIN series t USING (series_id) WHERE rt.ranking_id = %s
                 UNION ALL SELECT 'n' || tournament_id FROM tournaments WHERE NOT rated
                 UNION ALL SELECT 'g' || t::text FROM series t
+                UNION ALL SELECT 'l' || (t.ruleset_id, t.podium, t.rank_by, t.tiebreak_2p, t.tiebreak_3p_plus,
+                                         t.level_places)::text FROM rulesets t
                 UNION ALL SELECT 'e' || t::text FROM tournaments t
                 UNION ALL SELECT 'a' || t::text FROM stages t
                 UNION ALL SELECT 'G' || (t.group_id, t.stage_id, t.cge_group, t.cge_state)::text FROM groups t

@@ -5,6 +5,7 @@ import { adminDownload } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
 import { saveFile } from '../lib/save-file';
 import type { AdminTournament, AdminTournamentRow } from '../lib/admin-api';
+import { pickable, podiumOf, type Ruleset } from '../lib/rulesets';
 import { seasonSummary, stageRows } from '../lib/season-counts';
 import { toggled } from '@ttac/shared/toggle';
 import { fieldId, renamedFrom, seasonBox, seasonPointsShown, seasonResultsFileName } from '../lib/tournament-page';
@@ -26,10 +27,12 @@ import AdminCard from './AdminCard';
  * demand, and adds or removes a season without games. */
 export default function SeasonsCard({
   t,
+  rulesets,
   all = [],
   onReload,
 }: {
   t: AdminTournament;
+  rulesets: readonly Ruleset[];
   all?: readonly AdminTournamentRow[];
   onReload: () => Promise<void>;
 }) {
@@ -49,6 +52,10 @@ export default function SeasonsCard({
   };
   const setFlag = async (label: string, flag: req.SeasonFlag, on: boolean) => {
     const r = await saving.run(() => req.send(req.setSeasonFlag(t.slug, label, flag, on)), { done: 'Saved', at: `season ${label} ${flag}` });
+    if (r?.ok) await onReload();
+  };
+  const setRuleset = async (label: string, ruleset: number) => {
+    const r = await saving.run(() => req.send(req.setSeasonRuleset(t.slug, label, ruleset)), { done: 'Saved', at: `season ${label} ruleset` });
     if (r?.ok) await onReload();
   };
   const takeResults = async (label: string) => {
@@ -190,7 +197,26 @@ export default function SeasonsCard({
             <PlacedRefusal save={saving} at={`season ${se.label} here`} />
             <SaveWord save={saving} at={`season ${se.label}`} />
             <PlacedRefusal save={saving} at={`season ${se.label}`} />
-            {seasonPointsShown(t, se.label).map((setting) => (
+            <div className="setting">
+              <label htmlFor={fieldId('season-ruleset', se.label)}>
+                Ruleset <span className="muted">(only where this season&apos;s rules differ; its podium follows from the next engine run)</span>
+              </label>{' '}
+              <select
+                className="input-antique"
+                id={fieldId('season-ruleset', se.label)}
+                value={String(se.ruleset_id ?? 0)}
+                onChange={(e) => void setRuleset(se.label, Number(e.target.value))}
+              >
+                {pickable(rulesets, "The tournament's").map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <SaveWord save={saving} at={`season ${se.label} ruleset`} />
+            </div>
+            <PlacedRefusal save={saving} at={`season ${se.label} ruleset`} />
+            {seasonPointsShown(t.kind, podiumOf(rulesets, t, se), se.label).map((setting) => (
               <SeasonPointsBox key={setting} slug={t.slug} season={se.label} setting={setting} initial={se[setting]} />
             ))}
             <SortDateBox slug={t.slug} season={se.label} initial={se.sort_date ?? ''} firstGame={se.first_game} />

@@ -1,3 +1,4 @@
+import type { PodiumFrom } from './rulesets';
 import { describe, expect, it } from 'vitest';
 import {
   divisionList,
@@ -87,13 +88,13 @@ describe('scoringPatch', () => {
 });
 
 describe('seasonPointsShown', () => {
-  it.each([
-    ['a numbered league season', { kind: 'league', podium_source: null }, '6', ['timeout_penalty']],
-    ['a named league season', { kind: 'league', podium_source: null }, '2023 Play Off', []],
-    ['a cup season', { kind: 'cup', podium_source: 'final_stage' }, '2024', []],
-    ['a season whose podium adds up every stage', { kind: 'cup', podium_source: 'all_stages' }, '2026', ['missed_round_points']],
-  ])('offers a time-out penalty for a numbered league season, and points for a missed round where every stage counts: %s', (_name, t, season, want) => {
-    expect(seasonPointsShown(t, season)).toEqual(want);
+  it.each<[string, string, PodiumFrom | undefined, string, string[]]>([
+    ['a numbered league season', 'league', 'top_divisions', '6', ['timeout_penalty']],
+    ['a named league season', 'league', undefined, '2023 Play Off', []],
+    ['a cup season', 'cup', 'final_stage', '2024', []],
+    ['a season whose podium adds up every stage', 'cup', 'all_stages', '2026', ['missed_round_points']],
+  ])('offers a time-out penalty for a numbered league season, and points for a missed round where every stage counts: %s', (_name, kind, podium, season, want) => {
+    expect(seasonPointsShown(kind, podium, season)).toEqual(want);
   });
 });
 

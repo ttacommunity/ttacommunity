@@ -91,6 +91,8 @@ export const setOrganiser = (slug: string, label: string, name: string) => to(se
 /** setSortDate places a season among its tournament's seasons by day (YYYY-MM-DD); an empty day places it by its first game again. */
 export const setSortDate = (slug: string, label: string, day: string) =>
   to(season(slug, label), 'PATCH', day === '' ? { clear_sort_date: true } : { sort_date: day });
+/** setSeasonRuleset gives a season its own ruleset, 0 for the tournament's. */
+export const setSeasonRuleset = (slug: string, label: string, ruleset: number) => to(season(slug, label), 'PATCH', { ruleset_id: ruleset });
 /** setSeasonPoints sets a season's time-out penalty or its points for each round a late entrant missed. */
 export const setSeasonPoints = (slug: string, label: string, setting: 'timeout_penalty' | 'missed_round_points', points: number) =>
   to(season(slug, label), 'PATCH', { [setting]: points });
@@ -286,6 +288,15 @@ export const removeAdmin = (id: string) => to(`/api/admins/${id}`, 'DELETE');
 export const unlinkAccount = (account: number) => to(`/api/accounts/${account}/member`, 'DELETE');
 /** removeAccount removes a player's account with every way in, signing the player out everywhere. */
 export const removeAccount = (account: number) => to(`/api/accounts/${account}`, 'DELETE');
+/** rulesets lists every ruleset, with what uses it. */
+export const rulesets = get('/api/rulesets');
+const trimmedRuleset = (r: Schemas['RulesetSetting']) => ({ ...r, name: r.name.trim(), description: r.description.trim() });
+/** addRuleset makes a ruleset, trimmed. */
+export const addRuleset = (r: Schemas['RulesetSetting']) => to('/api/rulesets', 'POST', trimmedRuleset(r));
+/** setRuleset changes a ruleset, trimmed, for everything that uses it. */
+export const setRuleset = (id: number, r: Schemas['RulesetSetting']) => to(`/api/rulesets/${id}`, 'PUT', trimmedRuleset(r));
+/** removeRuleset removes a ruleset nothing uses. */
+export const removeRuleset = (id: number) => to(`/api/rulesets/${id}`, 'DELETE');
 /** addBadge makes a badge, trimmed. */
 export const addBadge = (label: string, description: string) =>
   to('/api/badges', 'POST', { label: label.trim(), description: description.trim() });

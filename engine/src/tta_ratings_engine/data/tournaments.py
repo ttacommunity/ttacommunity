@@ -192,11 +192,12 @@ def series_rules(conn) -> tuple[dict[str, Series], Series]:
     """
     return rules_from(
         conn.execute(
-            "SELECT se.slug, se.results_rules, se.top_divisions, se.podium_source, se.divisions, se.division_tiers, "
+            "SELECT se.slug, se.results_rules, se.top_divisions, r.podium, se.divisions, se.division_tiers, "
             "se.super_gm, se.record_min_games, "
             "coalesce(s.points_2p, '{}') AS points_2p, coalesce(s.points_3p, '{}') AS points_3p, "
             "coalesce(s.points_4p, '{}') AS points_4p "
-            "FROM series se LEFT JOIN settings s ON s.series_id = se.series_id WHERE se.results_rules IS NOT NULL"
+            "FROM series se LEFT JOIN settings s ON s.series_id = se.series_id "
+            "LEFT JOIN rulesets r USING (ruleset_id) WHERE se.results_rules IS NOT NULL"
         ).fetchall()
     )
 
@@ -216,10 +217,10 @@ def rules_from(settings: list[dict]) -> tuple[dict[str, Series], Series]:
         top = frozenset(r["top_divisions"])
         if not points:
             raise SeriesRulesMissing(f"{slug} has no points per place")
-        podium = r["podium_source"]
+        podium = r["podium"]
         if podium not in base.podium_sources:
             raise SeriesRulesMissing(
-                f"{slug}'s podium source is {podium!r}, not one of {sorted(base.podium_sources)}"
+                f"{slug}'s ruleset takes its podium from {podium!r}, not one of {sorted(base.podium_sources)}"
             )
         if name == "worlds":
             rules[slug], final = (

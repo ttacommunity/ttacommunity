@@ -1,7 +1,8 @@
 /** A tournament's settings, each saved at once. */
 import { Fragment, useState } from 'react';
 import * as req from '../lib/admin-requests';
-import type { AdminTournament } from '../lib/admin-api';
+import type { AdminTournament, TournamentSettings } from '../lib/admin-api';
+import { pickable, podiumOf, type Ruleset } from '../lib/rulesets';
 import { PlacedRefusal, SaveWord } from './SaveBar';
 import { useSave } from './useSave';
 import {
@@ -20,8 +21,9 @@ import {
 import AdminCard from './AdminCard';
 
 /** SettingsCard switches a tournament's settings, saving each at once; a refusal shows under the setting refused. */
-export default function SettingsCard({ t, onChange }: { t: AdminTournament; onChange: (t: AdminTournament) => void }) {
+export default function SettingsCard({ t, rulesets, onChange }: { t: AdminTournament; rulesets: readonly Ruleset[]; onChange: (t: AdminTournament) => void }) {
   const saving = useSave();
+  const podium = podiumOf(rulesets, t);
   const [name, setName] = useState(t.name);
   const [divisions, setDivisions] = useState(divisionText(t.top_divisions));
   const [points, setPoints] = useState({ 2: pointsText(t.points_2p), 3: pointsText(t.points_3p), 4: pointsText(t.points_4p) });
@@ -29,7 +31,7 @@ export default function SettingsCard({ t, onChange }: { t: AdminTournament; onCh
   const scoring = scoringPatch(points, t);
   const levelChange = levelNamesPatch(levels, t);
   // Shows the change at once, and puts the tournament back if the API refuses it.
-  const patch = async (change: Partial<AdminTournament>, at: string) => {
+  const patch = async (change: Partial<AdminTournament> & TournamentSettings, at: string) => {
     onChange({ ...t, ...change });
     const r = await saving.run(() => req.send(req.setTournament(t.slug, change)), { done: 'Saved', at });
     if (!r?.ok) onChange(t);
@@ -119,28 +121,26 @@ export default function SettingsCard({ t, onChange }: { t: AdminTournament; onCh
         </div>
         <PlacedRefusal save={saving} at={'kind'} />
         <div className="setting">
-          <label htmlFor="setting-podium-source">
-            <strong>Podium source</strong>
-            <span className="muted"> · How podium places are determined</span>
+          <label htmlFor="setting-ruleset">
+            <strong>Ruleset</strong>
+            <span className="muted"> · How its podiums are worked out, from the next engine run; an admin adds and edits them under Rulesets</span>
           </label>{' '}
           <select
             className="input-antique"
-            id="setting-podium-source"
-            value={t.podium_source ?? ''}
-            onChange={(e) => void patch({ podium_source: (e.target.value || null) as AdminTournament['podium_source'] }, 'podium source')}
+            id="setting-ruleset"
+            value={String(t.ruleset_id ?? 0)}
+            onChange={(e) => void patch({ ruleset_id: Number(e.target.value) }, 'ruleset')}
           >
-            <option value="">Default (by kind)</option>
-            <option value="top_divisions">Top divisions</option>
-            <option value="final_stage">Final stage games</option>
-            <option value="top_group">Top group's points</option>
-            <option value="all_stages">Points over every stage</option>
-            <option value="recorded">Organisers' recorded placements</option>
-            <option value="none">None</option>
+            {pickable(rulesets, 'None').map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
           </select>
-          <SaveWord save={saving} at={'podium source'} />
+          <SaveWord save={saving} at={'ruleset'} />
         </div>
-        <PlacedRefusal save={saving} at={'podium source'} />
-        {(t.podium_source === 'top_divisions' || (t.podium_source == null && t.kind === 'league')) && (
+        <PlacedRefusal save={saving} at={'ruleset'} />
+        {(podium === 'top_divisions' || (podium === undefined && t.kind === 'league')) && (
           <div className="setting">
             <label htmlFor="setting-top">
               <strong>Top divisions</strong>

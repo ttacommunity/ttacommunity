@@ -735,22 +735,22 @@ func (e DeltaWindow) Valid() bool {
 
 // Defines values for DiscordReplyVisibility.
 const (
-	AlwaysPrivate DiscordReplyVisibility = "always_private"
-	AlwaysShared  DiscordReplyVisibility = "always_shared"
-	Private       DiscordReplyVisibility = "private"
-	Shared        DiscordReplyVisibility = "shared"
+	DiscordReplyVisibilityAlwaysPrivate DiscordReplyVisibility = "always_private"
+	DiscordReplyVisibilityAlwaysShared  DiscordReplyVisibility = "always_shared"
+	DiscordReplyVisibilityPrivate       DiscordReplyVisibility = "private"
+	DiscordReplyVisibilityShared        DiscordReplyVisibility = "shared"
 )
 
 // Valid indicates whether the value is a known member of the DiscordReplyVisibility enum.
 func (e DiscordReplyVisibility) Valid() bool {
 	switch e {
-	case AlwaysPrivate:
+	case DiscordReplyVisibilityAlwaysPrivate:
 		return true
-	case AlwaysShared:
+	case DiscordReplyVisibilityAlwaysShared:
 		return true
-	case Private:
+	case DiscordReplyVisibilityPrivate:
 		return true
-	case Shared:
+	case DiscordReplyVisibilityShared:
 		return true
 	default:
 		return false
@@ -964,6 +964,24 @@ const (
 func (e ImageBucket) Valid() bool {
 	switch e {
 	case Assets:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LevelPlaces.
+const (
+	LevelPlacesOpen   LevelPlaces = "open"
+	LevelPlacesShared LevelPlaces = "shared"
+)
+
+// Valid indicates whether the value is a known member of the LevelPlaces enum.
+func (e LevelPlaces) Valid() bool {
+	switch e {
+	case LevelPlacesOpen:
+		return true
+	case LevelPlacesShared:
 		return true
 	default:
 		return false
@@ -1744,6 +1762,24 @@ func (e PulseStandingRowModePrimary) Valid() bool {
 	case PulseStandingRowModePrimaryN3p:
 		return true
 	case PulseStandingRowModePrimaryN4p:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RankBy.
+const (
+	Matches RankBy = "matches"
+	Points  RankBy = "points"
+)
+
+// Valid indicates whether the value is a known member of the RankBy enum.
+func (e RankBy) Valid() bool {
+	switch e {
+	case Matches:
+		return true
+	case Points:
 		return true
 	default:
 		return false
@@ -3226,6 +3262,31 @@ type AdminRole struct {
 	Role Role `json:"role"`
 }
 
+// AdminRuleset How the engine works out a podium, with the tournaments and seasons that use it
+type AdminRuleset struct {
+	Description string `json:"description"`
+	Id          int64  `json:"id"`
+
+	// LevelPlaces Whether players still level after the tiebreakers share the place, or leave it open for a ruling
+	LevelPlaces LevelPlaces `json:"level_places"`
+	Name        string      `json:"name"`
+
+	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none
+	Podium PodiumSource `json:"podium"`
+
+	// RankBy What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
+	RankBy RankBy `json:"rank_by"`
+
+	// Tiebreak2p Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
+	Tiebreak2p *string `json:"tiebreak_2p"`
+
+	// Tiebreak3pPlus Tiebreakers for three or more players level, as tiebreak_2p
+	Tiebreak3pPlus *string `json:"tiebreak_3p_plus"`
+
+	// UsedBy The tournaments that use it, by name, and the seasons that use it instead of their tournament's, such as "Autumn Cup 2023"
+	UsedBy []string `json:"used_by"`
+}
+
 // AdminRun defines model for AdminRun.
 type AdminRun struct {
 	// Bytes The bytes of the rows the run wrote to the run tables, as a dump of it would weigh, recorded as it ended and unmoved by later deletes. 0 while it is going
@@ -3305,6 +3366,9 @@ type AdminSeason struct {
 
 	// Rated Its games count towards ratings, from the next run
 	Rated bool `json:"rated"`
+
+	// RulesetId Its own ruleset, where its rules differ from the tournament's; null for the tournament's
+	RulesetId *int64 `json:"ruleset_id"`
 
 	// RunHere It is run on this site, CGE only advertising it; its CGE tournament gives its page, never its stages, games or settings
 	RunHere bool `json:"run_here"`
@@ -3412,9 +3476,6 @@ type AdminTournament struct {
 	// Parent The slug of the group it is in; empty for none
 	Parent string `json:"parent"`
 
-	// PodiumSource How its podium is chosen: top_divisions, final_stage, top_group, all_stages, recorded, or none
-	PodiumSource *PodiumSource `json:"podium_source,omitempty"`
-
 	// Points2p Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place
 	Points2p PlacePoints `json:"points_2p"`
 
@@ -3435,6 +3496,9 @@ type AdminTournament struct {
 
 	// Regulations The format and regulations written in admin, empty for none
 	Regulations string `json:"regulations"`
+
+	// RulesetId The ruleset its podiums are worked out by; null for none
+	RulesetId *int64 `json:"ruleset_id,omitempty"`
 
 	// SeasonName What it calls a season, as admin set it; empty for the default, Season
 	SeasonName string        `json:"season_name"`
@@ -5721,6 +5785,9 @@ type Legend struct {
 	WorldTitles         int    `json:"world_titles"`
 }
 
+// LevelPlaces Whether players still level after the tiebreakers share the place, or leave it open for a ruling
+type LevelPlaces string
+
 // LinkedHow How an account was linked to its member; by a sign-in's Discord name or email matching, by approval, or by its CGE login
 type LinkedHow string
 
@@ -7423,7 +7490,7 @@ type PodiumSetting struct {
 	Podium []PodiumEntry `json:"podium"`
 }
 
-// PodiumSource How a tournament's podium is chosen
+// PodiumSource Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none
 type PodiumSource string
 
 // PreviousRating The player's rating on the previous year's last period, if they had one
@@ -7793,6 +7860,9 @@ type RSSFeedSetting struct {
 	Paused bool `json:"paused"`
 }
 
+// RankBy What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
+type RankBy string
+
 // RankingTrack defines model for RankingTrack.
 type RankingTrack string
 
@@ -7927,6 +7997,27 @@ type Role string
 
 // RoundKind A Swiss round, or a knockout round
 type RoundKind string
+
+// RulesetSetting A ruleset as admin writes it. Only one whose podium is final_stage or top_group ranks by matches or names tiebreakers
+type RulesetSetting struct {
+	Description string `json:"description"`
+
+	// LevelPlaces Whether players still level after the tiebreakers share the place, or leave it open for a ruling
+	LevelPlaces LevelPlaces `json:"level_places"`
+	Name        string      `json:"name"`
+
+	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none
+	Podium PodiumSource `json:"podium"`
+
+	// RankBy What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
+	RankBy RankBy `json:"rank_by"`
+
+	// Tiebreak2p Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
+	Tiebreak2p *string `json:"tiebreak_2p,omitempty"`
+
+	// Tiebreak3pPlus Tiebreakers for three or more players level, as tiebreak_2p
+	Tiebreak3pPlus *string `json:"tiebreak_3p_plus,omitempty"`
+}
 
 // Run defines model for Run.
 type Run struct {
@@ -8066,6 +8157,9 @@ type SeasonChange struct {
 
 	// Rated Its games count towards ratings, from the next run
 	Rated *bool `json:"rated,omitempty"`
+
+	// RulesetId Its own ruleset, from the next run; 0 for the tournament's
+	RulesetId *int64 `json:"ruleset_id,omitempty"`
 
 	// RunHere It is run on this site, so CGE's loads take its CGE tournament's page and never its stages, games or settings
 	RunHere *bool `json:"run_here,omitempty"`
@@ -8809,9 +8903,6 @@ type TournamentSettings struct {
 	// Parent The slug of the group to put it in; empty takes it out of any
 	Parent *string `json:"parent,omitempty"`
 
-	// PodiumSource How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), all_stages (its points over every stage), recorded (organisers' placements), or none
-	PodiumSource *PodiumSource `json:"podium_source,omitempty"`
-
 	// Points2p Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place
 	Points2p *PlacePoints `json:"points_2p,omitempty"`
 
@@ -8830,6 +8921,9 @@ type TournamentSettings struct {
 
 	// Regulations Plain text; empty shows CGE's description again
 	Regulations *string `json:"regulations,omitempty"`
+
+	// RulesetId The ruleset its podiums are worked out by, from the next run; 0 for none
+	RulesetId *int64 `json:"ruleset_id,omitempty"`
 
 	// SeasonName What it calls a season on its pages ("Edition", "Round"…); empty for the default, Season
 	SeasonName *string `json:"season_name,omitempty"`
@@ -9194,6 +9288,9 @@ type AdminPlayer = string
 
 // AdminRSSFeedId defines model for AdminRSSFeedId.
 type AdminRSSFeedId = int64
+
+// AdminRulesetId defines model for AdminRulesetId.
+type AdminRulesetId = int64
 
 // AdminRunId defines model for AdminRunId.
 type AdminRunId = int64
@@ -9953,6 +10050,12 @@ type PostAdminRssFeedJSONRequestBody = NewRSSFeed
 // PutAdminRssFeedJSONRequestBody defines body for PutAdminRssFeed for application/json ContentType.
 type PutAdminRssFeedJSONRequestBody = RSSFeedSetting
 
+// PostAdminRulesetJSONRequestBody defines body for PostAdminRuleset for application/json ContentType.
+type PostAdminRulesetJSONRequestBody = RulesetSetting
+
+// PutAdminRulesetJSONRequestBody defines body for PutAdminRuleset for application/json ContentType.
+type PutAdminRulesetJSONRequestBody = RulesetSetting
+
 // PostAdminRunJSONRequestBody defines body for PostAdminRun for application/json ContentType.
 type PostAdminRunJSONRequestBody = StartRunRequest
 
@@ -10438,6 +10541,18 @@ type ServerInterface interface {
 	// PutAdminRssFeed Pause or resume an RSS feed (admins only)
 	// (PUT /v1/admin/rss-feeds/{feed})
 	PutAdminRssFeed(w http.ResponseWriter, r *http.Request, feed AdminRSSFeedId)
+	// GetAdminRulesets Every ruleset, by name, with what uses it
+	// (GET /v1/admin/rulesets)
+	GetAdminRulesets(w http.ResponseWriter, r *http.Request)
+	// PostAdminRuleset Make a ruleset (admins only)
+	// (POST /v1/admin/rulesets)
+	PostAdminRuleset(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminRuleset Remove a ruleset nothing uses (admins only)
+	// (DELETE /v1/admin/rulesets/{ruleset})
+	DeleteAdminRuleset(w http.ResponseWriter, r *http.Request, ruleset AdminRulesetId)
+	// PutAdminRuleset Change a ruleset, for every tournament that uses it, from the next run (admins only)
+	// (PUT /v1/admin/rulesets/{ruleset})
+	PutAdminRuleset(w http.ResponseWriter, r *http.Request, ruleset AdminRulesetId)
 	// GetAdminRuns Rating runs, newest first, with a running one's progress (admins only)
 	// (GET /v1/admin/runs)
 	GetAdminRuns(w http.ResponseWriter, r *http.Request)
@@ -14522,6 +14637,86 @@ func (siw *ServerInterfaceWrapper) PutAdminRssFeed(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminRssFeed(w, r, feed)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminRulesets operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminRulesets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminRulesets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminRuleset operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminRuleset(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminRuleset(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminRuleset operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ruleset" -------------
+	var ruleset AdminRulesetId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset", r.PathValue("ruleset"), &ruleset, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminRuleset(w, r, ruleset)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminRuleset operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ruleset" -------------
+	var ruleset AdminRulesetId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ruleset", r.PathValue("ruleset"), &ruleset, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ruleset", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminRuleset(w, r, ruleset)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20128,6 +20323,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/movies/videos/{videoId}/tagging", wrapper.PutAdminMovieVideoTagging)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/movies/recheck", wrapper.PostAdminMoviesRecheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/movies/game-candidates", wrapper.GetAdminMovieGameCandidates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/rulesets", wrapper.GetAdminRulesets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/rulesets", wrapper.PostAdminRuleset)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/rulesets/{ruleset}", wrapper.DeleteAdminRuleset)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/rulesets/{ruleset}", wrapper.PutAdminRuleset)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/badges", wrapper.GetAdminBadges)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/badges", wrapper.PostAdminBadge)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/badges/{badge}", wrapper.DeleteAdminBadge)
@@ -30105,6 +30304,308 @@ func (response PutAdminRssFeed404JSONResponse) VisitPutAdminRssFeedResponse(w ht
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminRulesetsRequestObject struct {
+}
+
+type GetAdminRulesetsResponseObject interface {
+	VisitGetAdminRulesetsResponse(w http.ResponseWriter) error
+}
+
+type GetAdminRulesets200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminRulesets200JSONResponse struct {
+	Body    []AdminRuleset
+	Headers GetAdminRulesets200ResponseHeaders
+}
+
+func (response GetAdminRulesets200JSONResponse) VisitGetAdminRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminRulesets401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminRulesets401JSONResponse) VisitGetAdminRulesetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminRulesetRequestObject struct {
+	Body *PostAdminRulesetJSONRequestBody
+}
+
+type PostAdminRulesetResponseObject interface {
+	VisitPostAdminRulesetResponse(w http.ResponseWriter) error
+}
+
+type PostAdminRuleset201ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostAdminRuleset201JSONResponse struct {
+	Body    AdminRuleset
+	Headers PostAdminRuleset201ResponseHeaders
+}
+
+func (response PostAdminRuleset201JSONResponse) VisitPostAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminRuleset400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminRuleset400JSONResponse) VisitPostAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminRuleset401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminRuleset401JSONResponse) VisitPostAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminRuleset403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminRuleset403JSONResponse) VisitPostAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminRuleset409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostAdminRuleset409JSONResponse) VisitPostAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminRulesetRequestObject struct {
+	Ruleset AdminRulesetId `json:"ruleset"`
+}
+
+type DeleteAdminRulesetResponseObject interface {
+	VisitDeleteAdminRulesetResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminRuleset204Response struct {
+}
+
+func (response DeleteAdminRuleset204Response) VisitDeleteAdminRulesetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminRuleset401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminRuleset401JSONResponse) VisitDeleteAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminRuleset403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminRuleset403JSONResponse) VisitDeleteAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminRuleset404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminRuleset404JSONResponse) VisitDeleteAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminRuleset409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DeleteAdminRuleset409JSONResponse) VisitDeleteAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminRulesetRequestObject struct {
+	Ruleset AdminRulesetId `json:"ruleset"`
+	Body    *PutAdminRulesetJSONRequestBody
+}
+
+type PutAdminRulesetResponseObject interface {
+	VisitPutAdminRulesetResponse(w http.ResponseWriter) error
+}
+
+type PutAdminRuleset204Response struct {
+}
+
+func (response PutAdminRuleset204Response) VisitPutAdminRulesetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminRuleset400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminRuleset400JSONResponse) VisitPutAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminRuleset401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminRuleset401JSONResponse) VisitPutAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminRuleset403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminRuleset403JSONResponse) VisitPutAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminRuleset404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutAdminRuleset404JSONResponse) VisitPutAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminRuleset409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PutAdminRuleset409JSONResponse) VisitPutAdminRulesetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -40439,6 +40940,18 @@ type StrictServerInterface interface {
 	// PutAdminRssFeed Pause or resume an RSS feed (admins only)
 	// (PUT /v1/admin/rss-feeds/{feed})
 	PutAdminRssFeed(ctx context.Context, request PutAdminRssFeedRequestObject) (PutAdminRssFeedResponseObject, error)
+	// GetAdminRulesets Every ruleset, by name, with what uses it
+	// (GET /v1/admin/rulesets)
+	GetAdminRulesets(ctx context.Context, request GetAdminRulesetsRequestObject) (GetAdminRulesetsResponseObject, error)
+	// PostAdminRuleset Make a ruleset (admins only)
+	// (POST /v1/admin/rulesets)
+	PostAdminRuleset(ctx context.Context, request PostAdminRulesetRequestObject) (PostAdminRulesetResponseObject, error)
+	// DeleteAdminRuleset Remove a ruleset nothing uses (admins only)
+	// (DELETE /v1/admin/rulesets/{ruleset})
+	DeleteAdminRuleset(ctx context.Context, request DeleteAdminRulesetRequestObject) (DeleteAdminRulesetResponseObject, error)
+	// PutAdminRuleset Change a ruleset, for every tournament that uses it, from the next run (admins only)
+	// (PUT /v1/admin/rulesets/{ruleset})
+	PutAdminRuleset(ctx context.Context, request PutAdminRulesetRequestObject) (PutAdminRulesetResponseObject, error)
 	// GetAdminRuns Rating runs, newest first, with a running one's progress (admins only)
 	// (GET /v1/admin/runs)
 	GetAdminRuns(ctx context.Context, request GetAdminRunsRequestObject) (GetAdminRunsResponseObject, error)
@@ -44673,6 +45186,120 @@ func (sh *strictHandler) PutAdminRssFeed(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminRssFeedResponseObject); ok {
 		if err := validResponse.VisitPutAdminRssFeedResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminRulesets operation middleware
+func (sh *strictHandler) GetAdminRulesets(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminRulesetsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminRulesets(ctx, request.(GetAdminRulesetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminRulesets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminRulesetsResponseObject); ok {
+		if err := validResponse.VisitGetAdminRulesetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminRuleset operation middleware
+func (sh *strictHandler) PostAdminRuleset(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminRulesetRequestObject
+
+	var body PostAdminRulesetJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminRuleset(ctx, request.(PostAdminRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminRulesetResponseObject); ok {
+		if err := validResponse.VisitPostAdminRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminRuleset operation middleware
+func (sh *strictHandler) DeleteAdminRuleset(w http.ResponseWriter, r *http.Request, ruleset AdminRulesetId) {
+	var request DeleteAdminRulesetRequestObject
+
+	request.Ruleset = ruleset
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminRuleset(ctx, request.(DeleteAdminRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminRulesetResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminRulesetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminRuleset operation middleware
+func (sh *strictHandler) PutAdminRuleset(w http.ResponseWriter, r *http.Request, ruleset AdminRulesetId) {
+	var request PutAdminRulesetRequestObject
+
+	request.Ruleset = ruleset
+
+	var body PutAdminRulesetJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminRuleset(ctx, request.(PutAdminRulesetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminRuleset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminRulesetResponseObject); ok {
+		if err := validResponse.VisitPutAdminRulesetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

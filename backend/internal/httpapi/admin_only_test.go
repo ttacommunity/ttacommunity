@@ -12,6 +12,9 @@ func TestAnAdminOnlyRouteReachedWithoutTheGateIsAnErrorNotARefusal(t *testing.T)
 		call func() (any, error)
 	}{
 		{"GetAdminBadges", func() (any, error) { return s.GetAdminBadges(ctx, GetAdminBadgesRequestObject{}) }},
+		{"PostAdminRuleset", func() (any, error) { return s.PostAdminRuleset(ctx, PostAdminRulesetRequestObject{}) }},
+		{"PutAdminRuleset", func() (any, error) { return s.PutAdminRuleset(ctx, PutAdminRulesetRequestObject{}) }},
+		{"DeleteAdminRuleset", func() (any, error) { return s.DeleteAdminRuleset(ctx, DeleteAdminRulesetRequestObject{}) }},
 		{"PostAdminBadge", func() (any, error) { return s.PostAdminBadge(ctx, PostAdminBadgeRequestObject{}) }},
 		{"PutAdminBadge", func() (any, error) { return s.PutAdminBadge(ctx, PutAdminBadgeRequestObject{}) }},
 		{"DeleteAdminBadge", func() (any, error) { return s.DeleteAdminBadge(ctx, DeleteAdminBadgeRequestObject{}) }},

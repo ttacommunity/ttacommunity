@@ -19,7 +19,7 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
+import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, placeShared, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
 import { ratedInLists } from '../lib/leaderboard-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
@@ -388,6 +388,7 @@ function Champions({
   const a = /^[aeiou]/.test(lower) ? 'an' : 'a';
   const place = (s: CatalogueSeason, n: number) => {
     const got = placeNames(s.podium, n);
+    if (placeShared(s.podium, n)) return null;
     if (got.length === 0) return <span className="cell-muted">—</span>;
     if (s.label === latest && !covers.isShown(n)) return <RevealButton shown={false} what="player" onToggle={() => covers.toggle(n)} />;
     return got.map((p, i) => (
@@ -483,7 +484,10 @@ function Champions({
       </ScrollTable>
       <ShowAll total={seasons.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
       {podium && (
-        <p className="records-intro champions-note">{tr("A league's podium is its top division; a cup's is its final. A dash means we have not recorded it yet.")}</p>
+        <p className="records-intro champions-note">
+          {tr("A league's podium is its top division; a cup's is its final. A dash means we have not recorded it yet.")}
+          {seasons.some((s) => [2, 3].some((n) => placeShared(s.podium, n))) && ` ${tr('A blank place was taken up by a tie above it.')}`}
+        </p>
       )}
     </Panel>
   );

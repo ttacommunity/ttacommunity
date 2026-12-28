@@ -37,8 +37,9 @@ type AdminTournament struct {
 	Stories           []Story
 	RatedPlayerCounts []int
 	Kind              string
-	PodiumSource      string
-	TopDivisions      []string
+	// Ruleset is the id of the ruleset its podiums are worked out by, nil for none.
+	Ruleset      *int64
+	TopDivisions []string
 	// Divisions are a league's divisions, highest first, with their title tiers; SuperGM is whether a top-division
 	// win makes a Super GM, and RecordMinGames the fewest games a season record needs.
 	Divisions      []Division
@@ -82,9 +83,11 @@ type AdminSeason struct {
 	// SortDate places it among the tournament's seasons, as admin set it; FirstGame, its first game's date, places
 	// it while SortDate is nil. Each is nil for none.
 	SortDate, FirstGame *time.Time
-	Stages              []AdminStage
-	Podium              []PodiumEntry
-	PodiumNote          string
+	// Ruleset is the id of its own ruleset, nil for the tournament's.
+	Ruleset    *int64
+	Stages     []AdminStage
+	Podium     []PodiumEntry
+	PodiumNote string
 	// Suggested is the podium to start from when admin has set none: the organisers' recorded one (SuggestedFrom
 	// "recorded"), else the final stage's games when it is one group ("final_stage"), else none ("").
 	Suggested     []PodiumEntry
@@ -145,7 +148,7 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 		       coalesce((SELECT note FROM tournament_season_notes n WHERE n.tournament = t.slug AND n.season = se.label AND n.stage = st.label AND st.label <> ''), ''),
 		       d.last IS NOT NULL, coalesce(se.rated, true), coalesce(se.in_champions, true), coalesce(se.in_community, true),
 		       coalesce(se.run_here, false), coalesce(se.organiser, ''), `+seasonCGEOrganiser(cgeOrganiser)+`, se.sort_date, d.first,
-		       t.rated_player_counts, t.kind, coalesce(t.podium_source, ''), t.top_divisions, t.original_name,
+		       t.rated_player_counts, t.kind, t.ruleset_id, se.ruleset_id, t.top_divisions, t.original_name,
 		       coalesce(sp.points_2p, '{}'), coalesce(sp.points_3p, '{}'), coalesce(sp.points_4p, '{}'), t.tournament_noun, t.stage_noun,
 		       coalesce((SELECT r.timeout_penalty FROM settings r WHERE r.tournament_id = se.tournament_id), 0),
 		       coalesce((SELECT r.missed_round_points FROM settings r WHERE r.tournament_id = se.tournament_id), 0),
@@ -175,7 +178,8 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 	var organiser, cgeOrganiserName string
 	var sortDate, firstGame *time.Time
 	var counts []int
-	var kind, podiumSource, original string
+	var kind, original string
+	var ruleset, seasonRuleset *int64
 	var top []string
 	var p2, p3, p4 []float64
 	var seasonName, stageName string
@@ -187,18 +191,18 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 	var recordMinGames int16
 	_, err = pgx.ForEachRow(rows, []any{&rowSlug, &name, &visible, &community, &blitz, &bracket, &cardShown, &hallPanel, &rated, &superBlitzRated, &regulations,
 		&card.Icon, &card.Tagline, &card.Summary, &card.Subtitle, &card.Cadence, &cgeRegulations, &season, &stage, &seasonOriginal, &stageOriginal, &seasonNote, &stageNote, &hasGames,
-		&seasonRated, &inChampions, &inCommunity, &runHere, &organiser, &cgeOrganiserName, &sortDate, &firstGame, &counts, &kind, &podiumSource, &top, &original, &p2, &p3, &p4, &seasonName, &stageName, &penalty, &missed, &parent, &description, &isGroup,
+		&seasonRated, &inChampions, &inCommunity, &runHere, &organiser, &cgeOrganiserName, &sortDate, &firstGame, &counts, &kind, &ruleset, &seasonRuleset, &top, &original, &p2, &p3, &p4, &seasonName, &stageName, &penalty, &missed, &parent, &description, &isGroup,
 		&formatSummary, &divisionNames, &divisionTiers, &superGM, &recordMinGames}, func() error {
 		head := AdminTournament{Slug: rowSlug, Name: name, Visible: visible, Rated: rated, SuperBlitzRated: superBlitzRated, Community: community, Blitz: blitz, Bracket: bracket, CardShown: cardShown, HallPanel: hallPanel,
 			Regulations: regulations, CGERegulations: cgeRegulations, FormatSummary: formatSummary, Card: card, RatedPlayerCounts: counts,
-			Kind: kind, PodiumSource: podiumSource, TopDivisions: top, Points: map[int][]float64{2: p2, 3: p3, 4: p4},
+			Kind: kind, Ruleset: ruleset, TopDivisions: top, Points: map[int][]float64{2: p2, 3: p3, 4: p4},
 			SeasonName: seasonName, StageName: stageName, OriginalName: original, Parent: parent, Description: description,
 			IsGroup: isGroup, Divisions: divisions(divisionNames, divisionTiers), SuperGM: superGM,
 			RecordMinGames: int(recordMinGames), Seasons: []AdminSeason{}}
 		var se *AdminSeason
 		var st *AdminStage
 		if season != nil {
-			se = &AdminSeason{Label: *season, OriginalName: seasonOriginal, Note: *seasonNote, HasGames: hasGames, Rated: seasonRated, InChampions: inChampions, InCommunity: inCommunity, RunHere: runHere, Organiser: organiser, CGEOrganiser: cgeOrganiserName, SortDate: sortDate, FirstGame: firstGame, TimeoutPenalty: penalty, MissedRoundPoints: missed, Stages: []AdminStage{}}
+			se = &AdminSeason{Label: *season, OriginalName: seasonOriginal, Note: *seasonNote, HasGames: hasGames, Rated: seasonRated, InChampions: inChampions, InCommunity: inCommunity, RunHere: runHere, Organiser: organiser, CGEOrganiser: cgeOrganiserName, SortDate: sortDate, FirstGame: firstGame, Ruleset: seasonRuleset, TimeoutPenalty: penalty, MissedRoundPoints: missed, Stages: []AdminStage{}}
 			if *stage != "" {
 				st = &AdminStage{Label: *stage, OriginalName: stageOriginal, Note: *stageNote}
 			}

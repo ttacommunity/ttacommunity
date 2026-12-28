@@ -202,6 +202,12 @@ export function placeNames(podium: { place: number; name: string; final: string 
   return podium.filter((p) => p.place === place).map((p) => ({ name: p.name, final: several ? p.final : '' }));
 }
 
+/** placeShared says whether nobody holds place because players above share theirs in the same final: with two second, nobody is third. */
+export function placeShared(podium: readonly { place: number; final: string }[], place: number): boolean {
+  const level = (p: { place: number; final: string }) => podium.filter((q) => q.place === p.place && q.final === p.final).length;
+  return podium.every((p) => p.place !== place) && podium.some((p) => p.place < place && p.place + level(p) > place);
+}
+
 /** A recent podium as the home page shows it: its tournament, season and the first name at each place. */
 export interface PodiumCard {
   slug: string;
