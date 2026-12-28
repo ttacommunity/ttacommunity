@@ -97,6 +97,7 @@ export default function GamesTable({
                     </span>
                   ))}
                 </div>
+                {r.ruling !== undefined && <div className="game-ruling">{tr("Organisers' ruling: {reason}", { reason: r.ruling })}</div>}
               </td>
               <td>
                 <CopyCode code={r.code} />

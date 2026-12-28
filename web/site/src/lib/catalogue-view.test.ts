@@ -311,7 +311,13 @@ describe('catalogueGameRow', () => {
       { name: 'Cy', score: 0, outcome: 'resigned' },
     ],
     videos: 0,
+    ruling: null,
   };
+  it("shows a ruling's reason, and its points beside how each player ended", () => {
+    const row = catalogueGameRow({ ...game, ruling: { reason: 'The last move did not count', points: [2, 5] } }, 'Season');
+    expect(row.ruling).toBe('The last move did not count');
+    expect(row.seats.map((s) => s.note)).toEqual(['2 pts', 'resigned, 5 pts']);
+  });
   it('turns a played game into a row: its season, where it was, each seat linked with its score and how it ended, the code', () => {
     expect(catalogueGameRow(game, 'Season')).toEqual({
       key: '7',

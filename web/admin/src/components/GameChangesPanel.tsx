@@ -1,4 +1,4 @@
-/** Games added, removed or replaced in admin: each change with its reason and who made it, to edit or delete, and the sheet that makes a new one. */
+/** Games added, removed, replaced or ruled on in admin: each change with its reason and who made it, to edit or delete, and the sheet that makes a new one. */
 import { useEffect, useState } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import { formatInstant, viewerZone } from '@ttac/shared/time';
@@ -32,7 +32,7 @@ export default function GameChangesPanel() {
     const sure = await dialog.confirm({ heading: 'Delete this change?', text: c.undo, action: 'Delete', final: true }, opener);
     if (!sure) return;
     const r = await req.send(req.undoGameChange(c.id));
-    setOutcome(outcomeOf(r, 'Deleted the change. The next run rates the games as they are now.', at));
+    setOutcome(outcomeOf(r, 'Deleted the change. The next run counts the games as they are now.', at));
     await load();
   };
   const edit = async (c: GameChange, opener: HTMLElement) => {
@@ -59,7 +59,8 @@ export default function GameChangesPanel() {
       {dialog.element}
       <p className="muted">
         Add a game CGE does not have, remove one that should not count, or replace one with the game that should. A removed or replaced game is kept,
-        never rated, and every CGE extract keeps the change. Ratings move at the next run.
+        never rated, and every CGE extract keeps the change. A ruling changes only the tournament points a game gives; players see its reason beside
+        the game. Changes count from the next run.
       </p>
       <Notice outcome={shownAt(outcome, at)} onClose={() => setOutcome(null)} />
       {changes !== null && rows.length === 0 && <p className="muted">No games changed yet.</p>}
@@ -70,7 +71,7 @@ export default function GameChangesPanel() {
               <th scope="col">When</th>
               <th scope="col">Change</th>
               <th scope="col">Game</th>
-              <th scope="col">New game</th>
+              <th scope="col">New game or points</th>
               <th scope="col">Reason</th>
               <th scope="col">By</th>
               <th scope="col">Actions</th>

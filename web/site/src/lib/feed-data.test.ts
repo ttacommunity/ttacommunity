@@ -25,6 +25,7 @@ describe('feed-data', () => {
       replay_code: 'abc1234',
       rated: true,
       videos: 0,
+      ruling: null,
       seats: [
         { name: 'Alice', score: 210, outcome: 'finished' },
         { name: 'Bob', score: 195, outcome: 'finished' },

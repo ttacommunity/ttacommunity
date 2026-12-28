@@ -23,6 +23,8 @@ type ChangeableGame struct {
 	Group  int64
 	Number *int
 	Seats  []GameSeatEntry
+	// Points are the tournament points each seat gets now, a ruling's included; nil where its stage has none.
+	Points []*float64
 }
 
 // SeasonStage is a stage of a season ("" for a season's only stage) and its groups.
@@ -62,6 +64,13 @@ func (a *AdminStore) GameByCode(ctx context.Context, code string) (ChangeableGam
 		return ChangeableGame{}, fmt.Errorf("finding the game coded %s: %w", code, err)
 	}
 	g.Seats = seatEntries(players, places, outcomes, cultures)
+	if err := a.pool.QueryRow(ctx, `
+		SELECT array_agg(u.points ORDER BY s.place, s.seat) FROM game_lines l
+		CROSS JOIN LATERAL unnest(l.player_ids, l.game_points) AS u (player_id, points)
+		JOIN seats s ON s.game_id = l.game_id AND s.player_id = u.player_id
+		WHERE l.game_id = $1`, g.ID).Scan(&g.Points); err != nil {
+		return ChangeableGame{}, fmt.Errorf("reading the points of the game coded %s: %w", code, err)
+	}
 	names, err := cgeNames(ctx, a.pool, []int64{g.ID})
 	if err != nil {
 		return ChangeableGame{}, err

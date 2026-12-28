@@ -1,4 +1,4 @@
-// Games changed in admin: a game added to a group, a game removed, or a game replaced by a new one, each kept in
+// Games changed in admin: a game added to a group, removed, replaced by a new one or ruled on, each kept in
 // game_changes with its reason and undone from there.
 package store
 
@@ -18,8 +18,11 @@ import (
 // ErrNoGame means we hold no such game.
 var ErrNoGame = errors.New("no such game")
 
-// ErrGameChanged means the game is already removed or replaced.
-var ErrGameChanged = errors.New("that game is already removed or replaced")
+// ErrGameChanged means a change already names the game: removed, replaced or ruled on.
+var ErrGameChanged = errors.New("that game is already changed: edit or delete that change instead")
+
+// ErrBadRuling means a ruling does not give each player of a played game their points once, from -100 to 100.
+var ErrBadRuling = errors.New("a ruling gives every player of a played game their points, from -100 to 100")
 
 // ErrNoGroup means the group does not exist.
 var ErrNoGroup = errors.New("no such group")
@@ -64,13 +67,21 @@ type GameSeatEntry struct {
 	Score   float64
 }
 
-// GameChange is one change made in admin: add, remove or replace, the game removed or replaced (nil for add), the
-// game added (nil for remove), its reason, when it was made and by whom (as admin names them, "" when unknown).
+// RulingPoints is the tournament points a ruling gives a player, by name, for the game.
+type RulingPoints struct {
+	Player string
+	Points float64
+}
+
+// GameChange is one change made in admin: add, remove, replace or ruling, the game it names (nil for add), the game
+// added (nil for remove and ruling), a ruling's points (most first), its reason, when it was made and by whom (as
+// admin names them, "" when unknown).
 type GameChange struct {
 	ID     int64
 	Action string
 	Game   *ChangedGame
 	Added  *ChangedGame
+	Points []RulingPoints
 	Reason string
 	At     time.Time
 	By     string
@@ -88,13 +99,15 @@ type ChangedGame struct {
 // GameChanges returns every change made in admin, newest first.
 func (a *AdminStore) GameChanges(ctx context.Context) ([]GameChange, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT c.change_id, c.action, c.reason, c.at, coalesce(w.name, ''),
+		SELECT c.change_id, c.action, c.reason, c.at, coalesce(w.name, ''), r.players, r.points,
 		       g.game_id, g.name, coalesce(g.share_code, ''), g.state, g.date,
 		       n.game_id, n.name, coalesce(n.share_code, ''), n.state, n.date
 		FROM game_changes c LEFT JOIN games g ON g.game_id = c.game_id LEFT JOIN games n ON n.game_id = c.added_game_id
+		LEFT JOIN (SELECT game_id, array_agg(p.name ORDER BY points DESC, p.name) AS players, array_agg(points ORDER BY points DESC, p.name) AS points
+		           FROM game_ruling_points JOIN players p USING (player_id) GROUP BY game_id) r ON r.game_id = c.game_id
 		LEFT JOIN (SELECT DISTINCT ON (u.target) u.target, ad.name
 		           FROM admin_audit u JOIN admins ad ON ad.discord_id = u.discord_id
-		           WHERE u.action IN ('game.add', 'game.remove', 'game.replace', 'game.edit')
+		           WHERE u.action IN ('game.add', 'game.remove', 'game.replace', 'game.ruling', 'game.edit')
 		           ORDER BY u.target, u.at DESC) w ON w.target = c.change_id::text
 		ORDER BY c.at DESC, c.change_id DESC`)
 	if err != nil {
@@ -106,7 +119,9 @@ func (a *AdminStore) GameChanges(ctx context.Context) ([]GameChange, error) {
 		var gID, nID *int64
 		var gName, gCode, gState, nName, nCode, nState *string
 		var gDate, nDate *time.Time
-		if err := rows.Scan(&c.ID, &c.Action, &c.Reason, &c.At, &c.By, &gID, &gName, &gCode, &gState, &gDate,
+		var players []string
+		var points []float64
+		if err := rows.Scan(&c.ID, &c.Action, &c.Reason, &c.At, &c.By, &players, &points, &gID, &gName, &gCode, &gState, &gDate,
 			&nID, &nName, &nCode, &nState, &nDate); err != nil {
 			return nil, fmt.Errorf("reading game changes: %w", err)
 		}
@@ -115,6 +130,9 @@ func (a *AdminStore) GameChanges(ctx context.Context) ([]GameChange, error) {
 		}
 		if nID != nil {
 			c.Added = &ChangedGame{ID: *nID, Name: *nName, Code: *nCode, State: *nState, Date: *nDate}
+		}
+		for i, p := range players {
+			c.Points = append(c.Points, RulingPoints{Player: p, Points: points[i]})
 		}
 		got = append(got, c)
 	}
@@ -140,13 +158,14 @@ func (a *AdminStore) GameChanges(ctx context.Context) ([]GameChange, error) {
 	return got, nil
 }
 
-// NewGameChange is a change to make, or to remake an existing one as: its action (add, remove or replace), the game
-// it removes or replaces, the group it adds to, the new game for add and replace, and its reason.
+// NewGameChange is a change to make, or to remake an existing one as: its action (add, remove, replace or ruling), the
+// game it names, the group it adds to, the new game for add and replace, a ruling's points, and its reason.
 type NewGameChange struct {
 	Action string
 	Game   int64
 	Group  int64
 	Entry  GameEntry
+	Points []RulingPoints
 	Reason string
 }
 
@@ -170,6 +189,14 @@ func (a *AdminStore) RemoveGame(ctx context.Context, game int64, reason string) 
 func (a *AdminStore) ReplaceGame(ctx context.Context, game int64, g GameEntry, reason string) (int64, error) {
 	return a.changeGames(ctx, func(tx pgx.Tx) (int64, error) {
 		return makeChange(ctx, tx, nil, NewGameChange{Action: "replace", Game: game, Entry: g, Reason: reason})
+	})
+}
+
+// RuleOnGame gives the game's players the points of the organisers' ruling, the game itself unchanged, and returns
+// the change's id.
+func (a *AdminStore) RuleOnGame(ctx context.Context, game int64, points []RulingPoints, reason string) (int64, error) {
+	return a.changeGames(ctx, func(tx pgx.Tx) (int64, error) {
+		return makeChange(ctx, tx, nil, NewGameChange{Action: "ruling", Game: game, Points: points, Reason: reason})
 	})
 }
 
@@ -203,6 +230,8 @@ func makeChange(ctx context.Context, tx pgx.Tx, id *int64, c NewGameChange) (int
 		return addToGroup(ctx, tx, id, c)
 	case "remove", "replace":
 		return changeGame(ctx, tx, id, c)
+	case "ruling":
+		return ruleOnGame(ctx, tx, id, c)
 	}
 	return 0, ErrBadGameEntry
 }
@@ -257,6 +286,41 @@ func changeGame(ctx context.Context, tx pgx.Tx, id *int64, c NewGameChange) (int
 		return 0, err
 	}
 	return insertChange(ctx, tx, id, "replace", &game, &state, &added, c.Reason)
+}
+
+// ruleOnGame records c's points for its game: every player of a played game, each once.
+func ruleOnGame(ctx context.Context, tx pgx.Tx, id *int64, c NewGameChange) (int64, error) {
+	state, err := gameToChange(ctx, tx, c.Game)
+	if err != nil {
+		return 0, err
+	}
+	if state != "played" {
+		return 0, ErrBadRuling
+	}
+	change, err := insertChange(ctx, tx, id, "ruling", &c.Game, &state, nil, c.Reason)
+	if err != nil {
+		return 0, err
+	}
+	names, points := make([]string, len(c.Points)), make([]float64, len(c.Points))
+	for i, p := range c.Points {
+		names[i], points[i] = strings.TrimSpace(p.Player), p.Points
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO game_ruling_points (game_id, player_id, points)
+		SELECT $1, s.player_id, r.points FROM unnest($2::text[], $3::float8[]) AS r (name, points)
+		JOIN players p ON lower(p.name) = lower(r.name) JOIN seats s ON s.game_id = $1 AND s.player_id = p.player_id`,
+		c.Game, names, points); err != nil {
+		return 0, err
+	}
+	var ruled, seats int
+	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM game_ruling_points WHERE game_id = $1), (SELECT count(*) FROM seats WHERE game_id = $1)`,
+		c.Game).Scan(&ruled, &seats); err != nil {
+		return 0, err
+	}
+	if ruled != seats || len(c.Points) != seats {
+		return 0, ErrBadRuling
+	}
+	return change, nil
 }
 
 // changeGames runs change in a transaction, turning the database's refusals into the store's errors.
@@ -376,7 +440,7 @@ func addedInAdmin(column string) string {
 	return "EXISTS (SELECT FROM game_changes c WHERE c.added_game_id = " + column + ")"
 }
 
-// changedInAdmin is SQL true when a change in admin names the game in column: added, removed or replaced.
+// changedInAdmin is SQL true when a change in admin names the game in column: added, removed, replaced or ruled on.
 func changedInAdmin(column string) string {
 	return "EXISTS (SELECT FROM game_changes c WHERE " + column + " IN (c.game_id, c.added_game_id))"
 }
@@ -401,6 +465,8 @@ func gameChangeRefusal(err error) error {
 		return ErrNumberHeld
 	case pg.ConstraintName == "game_changes_game_id_key":
 		return ErrGameChanged
+	case pg.ConstraintName == "game_ruling_points_points_check", pg.ConstraintName == "game_ruling_points_pkey":
+		return ErrBadRuling
 	case pg.Code == "23514":
 		return ErrBadGameEntry
 	}

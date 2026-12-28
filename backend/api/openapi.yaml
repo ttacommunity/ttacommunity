@@ -5406,7 +5406,7 @@ paths:
     get:
       operationId: getAdminGameChanges
       tags: [admin]
-      summary: Every game added, removed or replaced in admin, newest first (admins and organisers)
+      summary: Every game added, removed, replaced or ruled on in admin, newest first (admins and organisers)
       responses:
         "200":
           description: The changes, newest first
@@ -5426,10 +5426,11 @@ paths:
     post:
       operationId: postAdminGameChange
       tags: [admin]
-      summary: Add a game to a group, or remove or replace a game (admins and organisers)
+      summary: Add a game to a group, or remove, replace or rule on a game (admins and organisers)
       description: |
-        Add needs group and entry, remove needs game, and replace needs game
-        and entry. A removed or replaced game is kept, never rated; the game
+        Add needs group and entry, remove needs game, replace needs game
+        and entry, and ruling needs game and points. A ruling sets the
+        tournament points and leaves the game and the ratings as played. A removed or replaced game is kept, never rated; the game
         replacing one takes its name, group and number. Every later CGE
         extract keeps the change. Audited. The Origin must be the admin site.
       requestBody:
@@ -10081,7 +10082,7 @@ components:
             $ref: "#/components/schemas/AdminStage"
     GameChange:
       type: object
-      required: [id, action, game, added, reason, at, by]
+      required: [id, action, game, added, points, reason, at, by]
       properties:
         id:
           type: integer
@@ -10089,15 +10090,20 @@ components:
         action:
           $ref: "#/components/schemas/GameChangeAction"
         game:
-          description: The game removed or replaced, as it is now; null for add
+          description: The game removed, replaced or ruled on, as it is now; null for add
           nullable: true
           allOf:
             - $ref: "#/components/schemas/ChangedGame"
         added:
-          description: The game added, as it is now; null for remove
+          description: The game added, as it is now; null for remove and ruling
           nullable: true
           allOf:
             - $ref: "#/components/schemas/ChangedGame"
+        points:
+          description: A ruling's points, most first; empty for another change
+          type: array
+          items:
+            $ref: "#/components/schemas/RulingPoints"
         reason:
           type: string
         at:
@@ -10108,8 +10114,35 @@ components:
           type: string
     GameChangeAction:
       type: string
-      enum: [add, remove, replace]
-      x-enum-varnames: [GameChangeAdd, GameChangeRemove, GameChangeReplace]
+      enum: [add, remove, replace, ruling]
+      x-enum-varnames: [GameChangeAdd, GameChangeRemove, GameChangeReplace, GameChangeRuling]
+    RulingPoints:
+      type: object
+      required: [player, points]
+      properties:
+        player:
+          type: string
+          minLength: 1
+          maxLength: 64
+        points:
+          description: The tournament points the player gets for the game
+          type: number
+          format: double
+          minimum: -100
+          maximum: 100
+    GameRuling:
+      description: The organisers' ruling on a game. It sets the tournament points and leaves the scores and ratings as played
+      type: object
+      required: [reason, points]
+      properties:
+        reason:
+          type: string
+        points:
+          description: Each seat's tournament points, in the order of the game's seats
+          type: array
+          items:
+            type: number
+            format: double
     ChangedGame:
       type: object
       required: [id, name, code, state, date]
@@ -10134,12 +10167,19 @@ components:
         action:
           $ref: "#/components/schemas/GameChangeAction"
         reason:
-          description: Why, shown in admin only
+          description: Why. The site shows a ruling's; another change's stays in admin
           type: string
           minLength: 1
           maxLength: 1000
+        points:
+          description: For a ruling, every player of the game with the points they get
+          type: array
+          minItems: 2
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/RulingPoints"
         game:
-          description: The game to remove or replace, by id
+          description: The game to remove, replace or rule on, by id
           type: integer
           format: int64
           minimum: 1
@@ -10233,7 +10273,7 @@ components:
             $ref: "#/components/schemas/ChangeableSeat"
     ChangeableSeat:
       type: object
-      required: [player, place, outcome, score]
+      required: [player, place, outcome, score, points]
       properties:
         player:
           type: string
@@ -10248,6 +10288,11 @@ components:
           description: Culture
           type: number
           format: double
+        points:
+          description: The tournament points the seat gets now, a ruling's included; null where its stage has none
+          type: number
+          format: double
+          nullable: true
     SeasonStage:
       type: object
       required: [label, groups]
@@ -15225,8 +15270,13 @@ components:
           type: integer
     CatalogueGame:
       type: object
-      required: [match_id, date, season, stage, group, game, cge_name, state, replay_code, seats, rated, videos]
+      required: [match_id, date, season, stage, group, game, cge_name, state, replay_code, seats, rated, videos, ruling]
       properties:
+        ruling:
+          description: The organisers' ruling on the game; null for none
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/GameRuling"
         videos:
           description: How many Movies videos show the game
           type: integer

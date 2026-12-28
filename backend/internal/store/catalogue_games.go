@@ -54,6 +54,14 @@ type CatalogueGame struct {
 	Rated bool
 	// Videos counts the Movies videos that show the game.
 	Videos int
+	// Ruling is the organisers' ruling on the game, or nil.
+	Ruling *GameRuling
+}
+
+// GameRuling is why the organisers ruled on a game, and the tournament points of each of its seats, in their order.
+type GameRuling struct {
+	Reason string
+	Points []float64
 }
 
 // CatalogueGames is one page of a tournament's games. Total counts every game
@@ -148,11 +156,12 @@ func (r *RatingsReader) CatalogueGames(ctx context.Context, run int64, slug stri
 		    LIMIT $7 OFFSET $8)
 		SELECT g.match_id, g.date, g.season, g.stage, g.group_label, g.game, g.state, g.code,
 		       g.rateable AND m.player_count = ANY(g.rated_player_counts) AS rated,
-		       m.players, m.cultures, m.places, m.outcomes,
+		       m.players, m.cultures, m.places, m.outcomes, m.game_points, r.reason,
 		       (SELECT count(*) FROM video_tagging vt JOIN videos v ON v.video_id = vt.video_id
 		        WHERE vt.game_id = g.match_id AND coalesce(v.tta_override, v.is_tta))::int AS videos
 		FROM page g
 		JOIN game_lines m ON m.game_id = g.match_id
+		LEFT JOIN game_rulings r ON r.game_id = g.match_id
 		WHERE m.game_id = ANY(ARRAY(SELECT match_id FROM page))
 		ORDER BY `+gamesOrder,
 		slug, f.Season, f.Stage, f.Player, f.Group, f.Coded, catalogueGamesPage, (got.Page-1)*catalogueGamesPage, f.State)
@@ -165,9 +174,14 @@ func (r *RatingsReader) CatalogueGames(ctx context.Context, run int64, slug stri
 		var cultures []float64
 		var places []int16
 		var outcomes []*string
+		var points []*float64
+		var ruling *string
 		err := row.Scan(&g.ID, &g.Date, &g.Season, &g.Stage, &g.Group, &g.Game, &g.State, &g.Code, &g.Rated,
-			&names, &cultures, &places, &outcomes, &g.Videos)
+			&names, &cultures, &places, &outcomes, &points, &ruling, &g.Videos)
 		g.Seats = byPlace(names, cultures, places, outcomes)
+		if ruling != nil {
+			g.Ruling = &GameRuling{Reason: *ruling, Points: pointsByPlace(points, places)}
+		}
 		return g, err
 	})
 	if err != nil {
@@ -242,13 +256,8 @@ func naturally(a, b string) int {
 // byPlace returns a game's seats from its seat-ordered arrays, best place first, a tie in seat order.
 // An outcome not recorded is "".
 func byPlace(names []string, cultures []float64, places []int16, outcomes []*string) []GameSeat {
-	order := make([]int, len(names))
-	for i := range order {
-		order[i] = i
-	}
-	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(places[a], places[b]) })
 	seats := make([]GameSeat, 0, len(names))
-	for _, i := range order {
+	for _, i := range placeOrder(places) {
 		seat := GameSeat{Name: names[i], Score: cultures[i]}
 		if i < len(outcomes) && outcomes[i] != nil {
 			seat.Outcome = *outcomes[i]
@@ -256,6 +265,27 @@ func byPlace(names []string, cultures []float64, places []int16, outcomes []*str
 		seats = append(seats, seat)
 	}
 	return seats
+}
+
+// placeOrder returns the seats' indexes, best place first, a tie in seat order.
+func placeOrder(places []int16) []int {
+	order := make([]int, len(places))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(places[a], places[b]) })
+	return order
+}
+
+// pointsByPlace returns a ruled game's points in the order byPlace gives its seats.
+func pointsByPlace(points []*float64, places []int16) []float64 {
+	out := make([]float64, 0, len(points))
+	for _, i := range placeOrder(places) {
+		if points[i] != nil {
+			out = append(out, *points[i])
+		}
+	}
+	return out
 }
 
 // seatNamesOf points at each seat's name in games, so masking the names changes the seats.

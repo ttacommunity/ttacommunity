@@ -3688,13 +3688,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every game added, removed or replaced in admin, newest first (admins and organisers) */
+        /** Every game added, removed, replaced or ruled on in admin, newest first (admins and organisers) */
         get: operations["getAdminGameChanges"];
         put?: never;
         /**
-         * Add a game to a group, or remove or replace a game (admins and organisers)
-         * @description Add needs group and entry, remove needs game, and replace needs game
-         *     and entry. A removed or replaced game is kept, never rated; the game
+         * Add a game to a group, or remove, replace or rule on a game (admins and organisers)
+         * @description Add needs group and entry, remove needs game, replace needs game
+         *     and entry, and ruling needs game and points. A ruling sets the
+         *     tournament points and leaves the game and the ratings as played. A removed or replaced game is kept, never rated; the game
          *     replacing one takes its name, group and number. Every later CGE
          *     extract keeps the change. Audited. The Origin must be the admin site.
          */
@@ -6268,10 +6269,12 @@ export interface components {
             /** Format: int64 */
             id: number;
             action: components["schemas"]["GameChangeAction"];
-            /** @description The game removed or replaced, as it is now; null for add */
+            /** @description The game removed, replaced or ruled on, as it is now; null for add */
             game: components["schemas"]["ChangedGame"] | null;
-            /** @description The game added, as it is now; null for remove */
+            /** @description The game added, as it is now; null for remove and ruling */
             added: components["schemas"]["ChangedGame"] | null;
+            /** @description A ruling's points, most first; empty for another change */
+            points: components["schemas"]["RulingPoints"][];
             reason: string;
             /** Format: date-time */
             at: string;
@@ -6279,7 +6282,21 @@ export interface components {
             by: string;
         };
         /** @enum {string} */
-        GameChangeAction: "add" | "remove" | "replace";
+        GameChangeAction: "add" | "remove" | "replace" | "ruling";
+        RulingPoints: {
+            player: string;
+            /**
+             * Format: double
+             * @description The tournament points the player gets for the game
+             */
+            points: number;
+        };
+        /** @description The organisers' ruling on a game. It sets the tournament points and leaves the scores and ratings as played */
+        GameRuling: {
+            reason: string;
+            /** @description Each seat's tournament points, in the order of the game's seats */
+            points: number[];
+        };
         ChangedGame: {
             /** Format: int64 */
             id: number;
@@ -6292,11 +6309,13 @@ export interface components {
         };
         GameChangeRequest: {
             action: components["schemas"]["GameChangeAction"];
-            /** @description Why, shown in admin only */
+            /** @description Why. The site shows a ruling's; another change's stays in admin */
             reason: string;
+            /** @description For a ruling, every player of the game with the points they get */
+            points?: components["schemas"]["RulingPoints"][];
             /**
              * Format: int64
-             * @description The game to remove or replace, by id
+             * @description The game to remove, replace or rule on, by id
              */
             game?: number;
             /**
@@ -6360,6 +6379,11 @@ export interface components {
              * @description Culture
              */
             score: number;
+            /**
+             * Format: double
+             * @description The tournament points the seat gets now, a ruling's included; null where its stage has none
+             */
+            points: number | null;
         };
         SeasonStage: {
             /** @description Empty for a season's only stage */
@@ -9236,6 +9260,8 @@ export interface components {
             next: number;
         };
         CatalogueGame: {
+            /** @description The organisers' ruling on the game; null for none */
+            ruling: components["schemas"]["GameRuling"] | null;
             /** @description How many Movies videos show the game */
             videos: number;
             /** @description Counts towards ratings - played, and its tournament, season and player count rated */
@@ -19243,7 +19269,7 @@ export const feedOptionMatchValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const feedItemTextValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeedItemText"]> = ["full", "short", "none"];
 export const adminTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminTitle"]> = ["SGM", "WCS", "WCB", "GM", "M", "P", "G", "S", "B", "W", ""];
 export const adminSeasonSuggested_fromValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminSeason"]["suggested_from"]> = ["recorded", "final_stage", ""];
-export const gameChangeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameChangeAction"]> = ["add", "remove", "replace"];
+export const gameChangeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameChangeAction"]> = ["add", "remove", "replace", "ruling"];
 export const tournamentKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentKind"]> = ["league", "cup", "ladder", "series", "group"];
 export const adminInboxItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminInboxItem"]["kind"]> = ["feedback", "pulse_pact_reports"];
 export const challengeScopeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChallengeScope"]["set"]> = ["original", "expansion", "mix", "all"];
