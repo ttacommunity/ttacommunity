@@ -102,8 +102,10 @@ type fakeAdmins struct {
 	logAsked *store.AuditFilter
 	logPage  int
 
-	pulseReports    []store.PulsePactReportRow
-	pulseResolveErr error
+	pulseReports        []store.PulsePactReportRow
+	pulseResolveErr     error
+	pulseBlocks         []store.AdminPulseBlock
+	pulseDeleteBlockErr error
 
 	// inbox is what Inbox answers; inboxAsked says it was asked (admin_inbox_test.go).
 	inbox      []store.InboxItem

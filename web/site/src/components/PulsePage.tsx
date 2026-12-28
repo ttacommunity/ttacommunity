@@ -11,6 +11,7 @@ import Note from '@ttac/shared/Note';
 import { sharedMe, type Me } from '../lib/account';
 import {
   confirmPulseReady,
+  dismissLaunchFailureModal,
   dismissSitoutNotice,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
@@ -27,6 +28,10 @@ import {
   myCurrentMatch,
   mySeatIn,
   myFailedMatch,
+  pulseCGEBlockMessage,
+  pulseFailureNotice,
+  pulseLaunchModal,
+  seasonExpansionNotice,
   slotClock,
   normalizePartners,
   pulseJoinBlockReason,
@@ -40,6 +45,7 @@ import {
   summarizePulseOptions,
   type MyPulsePreferences,
   type MyPulseResult,
+  type PulseLaunchModal,
   type PulseMatch,
   type PulsePreferenceMode,
   type PulseState,
@@ -68,6 +74,7 @@ import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
 import ReadyBar from './ReadyBar';
 import PulseQueueBanner from './PulseQueueBanner';
+import PulseLaunchFailureSheet from './PulseLaunchFailureSheet';
 import PulseSitoutSheet from './PulseSitoutSheet';
 import Waiting from './Waiting';
 import './PulsePage.css';
@@ -121,6 +128,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [devicesWanted, setDevicesWanted] = useState(false);
   const [askFrom, setAskFrom] = useState<HTMLElement | null>(null);
   const [sitoutNotice, setSitoutNotice] = useState<{ count: number; at: string } | null>(null);
+  const [launchModal, setLaunchModal] = useState<PulseLaunchModal | null>(null);
   const joinButton = useRef<HTMLButtonElement>(null);
   const notifiedSlotRef = useRef<string | null>(null);
   const refreshing = useRef(false);
@@ -163,7 +171,11 @@ export default function PulsePage({ apiUrl }: Props) {
       lastState.current = pub;
       if (mine.kind === 'ok') {
         void myPreferences().then((p) => setDevicesWanted(Boolean(p?.notify_push)));
-        if (shouldShowSitoutNotice(mine.queue, typeof window !== 'undefined' ? window.localStorage : null) && mine.queue.last_sitout_at) {
+        const storage = typeof window !== 'undefined' ? window.localStorage : null;
+        const nextLaunchModal = pulseLaunchModal(mine.queue, storage);
+        if (nextLaunchModal !== null) {
+          setLaunchModal(nextLaunchModal);
+        } else if (shouldShowSitoutNotice(mine.queue, storage) && mine.queue.last_sitout_at) {
           setSitoutNotice({ count: mine.queue.sitout_priority ?? 1, at: mine.queue.last_sitout_at });
         }
         if (mine.queue.queued) {
@@ -326,6 +338,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const inlineSitout = sitoutNotice === null ? sitoutInlineNotice(mine) : null;
   const currentMatch = myCurrentMatch(mine);
   const failedMatch = myFailedMatch(mine);
+  const cgeBlockMessage = pulseCGEBlockMessage(mine?.cge_block_reason);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
   const partnerWaiting = Boolean(
@@ -426,13 +439,21 @@ export default function PulsePage({ apiUrl }: Props) {
               }
             >
               <PulseQueueBanner status={queueStatus} slot={state.slot} />
+              {seasonExpansionNotice(state.season) && cgeBlockMessage === null && (
+                <Note title={tr('Expansion required for this season')}>
+                  {tr('This season uses the New Leaders & Wonders expansion. Make sure you own it on your CGE account before joining — games cannot start in the Through the Ages app without it.')}
+                </Note>
+              )}
               <section id="pulse-queue" className="pulse-queue" aria-labelledby="pulse-queue-heading">
                 <h3 id="pulse-queue-heading">
                   <span aria-hidden="true">🎯</span>{' '}
                   {onboarding.needsOnboarding ? tr('Get Started with TTA Pulse') : isQueued ? tr("You're in the Queue") : tr('Join the Next Slot')}
                 </h3>
-                {failedMatch !== null && currentMatch === null && (
-                  <Note title={tr('Your last game did not start')}>{tr('CGE could not start your {mode} game, so it does not count for anyone. You can join the next slot.', { mode: failedMatch.mode })}</Note>
+                {cgeBlockMessage !== null && (
+                  <Note title={tr('Queue unavailable')}>{cgeBlockMessage}</Note>
+                )}
+                {failedMatch !== null && currentMatch === null && cgeBlockMessage === null && (
+                  <Note title={tr('Your last game did not start')}>{pulseFailureNotice(failedMatch)}</Note>
                 )}
                 <div role="status">
                   {countdown?.phase === 'ready_check' && isQueued && (
@@ -469,7 +490,7 @@ export default function PulsePage({ apiUrl }: Props) {
                             ref={joinButton}
                             type="button"
                             className="btn-antique"
-                            disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
+                            disabled={busy || blockReason !== null || cgeBlockMessage !== null || countdown?.phase === 'launching'}
                             onClick={handleSave}
                           >
                             {countdown?.phase === 'ready_check' ? tr('Join & Ready Up') : tr('Join Next Slot')}
@@ -494,7 +515,7 @@ export default function PulsePage({ apiUrl }: Props) {
                           label={tr('Stay in queue if no opponent was found')}
                           help={STAY_QUEUED_HELP}
                           checked={autoRequeue}
-                          disabled={busy || blockReason !== null}
+                          disabled={busy || blockReason !== null || cgeBlockMessage !== null}
                           onChange={(on) => void handleStay(on)}
                         />
                       </div>
@@ -549,6 +570,17 @@ export default function PulsePage({ apiUrl }: Props) {
             }}
             devicesWanted={devicesWanted}
             onDevicesWanted={(on) => void saveDevicesWanted(on)}
+          />
+        )}
+
+        {launchModal !== null && (
+          <PulseLaunchFailureSheet
+            modal={launchModal}
+            opener={joinButton.current ?? document.body}
+            onClose={() => {
+              dismissLaunchFailureModal(launchModal.key, typeof window !== 'undefined' ? window.localStorage : null);
+              setLaunchModal(null);
+            }}
           />
         )}
 

@@ -262,3 +262,43 @@ func (s *server) PostAdminPulseTeamResetName(ctx context.Context, req PostAdminP
 	}
 	return nil, err
 }
+
+func (s *server) GetAdminPulseBlocks(ctx context.Context, _ GetAdminPulseBlocksRequestObject) (GetAdminPulseBlocksResponseObject, error) {
+	rows, err := s.admins.ListAdminPulseBlocks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AdminPulseBlock, len(rows))
+	for i, r := range rows {
+		out[i] = AdminPulseBlock{
+			MemberId:  r.MemberID,
+			Player:    r.Player,
+			Reason:    r.Reason,
+			CardSet:   r.CardSet,
+			MatchId:   r.MatchID,
+			BlockedAt: r.BlockedAt,
+		}
+	}
+	return GetAdminPulseBlocks200JSONResponse{
+		Body:    AdminPulseBlockList{Blocks: out},
+		Headers: GetAdminPulseBlocks200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) DeleteAdminPulseBlock(ctx context.Context, req DeleteAdminPulseBlockRequestObject) (DeleteAdminPulseBlockResponseObject, error) {
+	me, _ := adminFrom(ctx)
+	err := s.admins.Change(ctx, func(tx Admins) error {
+		player, err := tx.DeleteAdminPulseBlock(ctx, req.MemberId)
+		if err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "pulse.block.clear", player, map[string]any{"member_id": req.MemberId})
+	})
+	switch {
+	case err == nil:
+		return DeleteAdminPulseBlock204Response{}, nil
+	case errors.Is(err, store.ErrPulseBlockNotFound):
+		return DeleteAdminPulseBlock404JSONResponse{notFound404(err.Error())}, nil
+	}
+	return nil, err
+}

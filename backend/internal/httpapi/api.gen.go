@@ -3164,6 +3164,21 @@ type AdminPerson struct {
 	Role Role `json:"role"`
 }
 
+// AdminPulseBlock defines model for AdminPulseBlock.
+type AdminPulseBlock struct {
+	BlockedAt time.Time `json:"blocked_at"`
+	CardSet   string    `json:"card_set"`
+	MatchId   *int64    `json:"match_id,omitempty"`
+	MemberId  int64     `json:"member_id"`
+	Player    string    `json:"player"`
+	Reason    string    `json:"reason"`
+}
+
+// AdminPulseBlockList defines model for AdminPulseBlockList.
+type AdminPulseBlockList struct {
+	Blocks []AdminPulseBlock `json:"blocks"`
+}
+
 // AdminPulseReport defines model for AdminPulseReport.
 type AdminPulseReport struct {
 	Accused      *string               `json:"accused,omitempty"`
@@ -6557,9 +6572,12 @@ type MyPulsePreferences struct {
 
 // MyPulseQueue defines model for MyPulseQueue.
 type MyPulseQueue struct {
-	AutoRequeue   *bool                 `json:"auto_requeue,omitempty"`
-	CgeLogin      string                `json:"cge_login"`
-	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
+	AutoRequeue *bool `json:"auto_requeue,omitempty"`
+
+	// CgeBlockReason CGE refusal code barring the member from the active Pulse season, or null when allowed.
+	CgeBlockReason *string               `json:"cge_block_reason,omitempty"`
+	CgeLogin       string                `json:"cge_login"`
+	FallbackModes  []PulsePreferenceMode `json:"fallback_modes"`
 
 	// LastSitoutAt When the member was last left unmatched in a launched slot, if sitout_priority > 0.
 	LastSitoutAt *time.Time `json:"last_sitout_at,omitempty"`
@@ -7603,8 +7621,11 @@ type PulseLeaderboardMode string
 // PulseMatch defines model for PulseMatch.
 type PulseMatch struct {
 	// Age The Age CGE last reported the game in; empty before its first report.
-	Age                 *PulseMatchAge         `json:"age,omitempty"`
-	CreatedAt           time.Time              `json:"created_at"`
+	Age       *PulseMatchAge `json:"age,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
+
+	// FailureCode Why CGE could not launch the match (e.g. expansion_missing, player_not_linked, timeout); null when not failed or unknown.
+	FailureCode         *string                `json:"failure_code,omitempty"`
 	FinishedAt          *time.Time             `json:"finished_at,omitempty"`
 	GameCode            *string                `json:"game_code,omitempty"`
 	GameName            string                 `json:"game_name"`
@@ -10604,6 +10625,12 @@ type ServerInterface interface {
 	// GetAdminPeople The five members and players the ratings know who best match a name (admins and organisers)
 	// (GET /v1/admin/people)
 	GetAdminPeople(w http.ResponseWriter, r *http.Request, params GetAdminPeopleParams)
+	// GetAdminPulseBlocks List members currently barred from TTA Pulse after CGE launch refusals
+	// (GET /v1/admin/pulse/blocks)
+	GetAdminPulseBlocks(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminPulseBlock Remove a member's TTA Pulse CGE refusal block
+	// (DELETE /v1/admin/pulse/blocks/{member_id})
+	DeleteAdminPulseBlock(w http.ResponseWriter, r *http.Request, memberId int64)
 	// GetAdminPulseReports List TTA Pulse pact violation reports
 	// (GET /v1/admin/pulse/reports)
 	GetAdminPulseReports(w http.ResponseWriter, r *http.Request, params GetAdminPulseReportsParams)
@@ -14519,6 +14546,46 @@ func (siw *ServerInterfaceWrapper) GetAdminPeople(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminPeople(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminPulseBlocks operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminPulseBlocks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminPulseBlocks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminPulseBlock operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminPulseBlock(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "member_id" -------------
+	var memberId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member_id", r.PathValue("member_id"), &memberId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminPulseBlock(w, r, memberId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20453,6 +20520,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/feedback/{feedback_id}/resolve", wrapper.PostAdminFeedbackResolve)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/reports", wrapper.GetAdminPulseReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/reports/{report_id}/resolve", wrapper.PostAdminPulseReportResolve)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/blocks", wrapper.GetAdminPulseBlocks)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/pulse/blocks/{member_id}", wrapper.DeleteAdminPulseBlock)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/teams", wrapper.GetAdminPulseTeams)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/teams/reset-name", wrapper.PostAdminPulseTeamResetName)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/push-key", wrapper.GetPushKey)
@@ -29648,6 +29717,126 @@ func (response GetAdminPeople403JSONResponse) VisitGetAdminPeopleResponse(w http
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseBlocksRequestObject struct {
+}
+
+type GetAdminPulseBlocksResponseObject interface {
+	VisitGetAdminPulseBlocksResponse(w http.ResponseWriter) error
+}
+
+type GetAdminPulseBlocks200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminPulseBlocks200JSONResponse struct {
+	Body    AdminPulseBlockList
+	Headers GetAdminPulseBlocks200ResponseHeaders
+}
+
+func (response GetAdminPulseBlocks200JSONResponse) VisitGetAdminPulseBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseBlocks401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminPulseBlocks401JSONResponse) VisitGetAdminPulseBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseBlocks403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminPulseBlocks403JSONResponse) VisitGetAdminPulseBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminPulseBlockRequestObject struct {
+	MemberId int64 `json:"member_id"`
+}
+
+type DeleteAdminPulseBlockResponseObject interface {
+	VisitDeleteAdminPulseBlockResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminPulseBlock204Response struct {
+}
+
+func (response DeleteAdminPulseBlock204Response) VisitDeleteAdminPulseBlockResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminPulseBlock401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminPulseBlock401JSONResponse) VisitDeleteAdminPulseBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminPulseBlock403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminPulseBlock403JSONResponse) VisitDeleteAdminPulseBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminPulseBlock404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminPulseBlock404JSONResponse) VisitDeleteAdminPulseBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -41498,6 +41687,12 @@ type StrictServerInterface interface {
 	// GetAdminPeople The five members and players the ratings know who best match a name (admins and organisers)
 	// (GET /v1/admin/people)
 	GetAdminPeople(ctx context.Context, request GetAdminPeopleRequestObject) (GetAdminPeopleResponseObject, error)
+	// GetAdminPulseBlocks List members currently barred from TTA Pulse after CGE launch refusals
+	// (GET /v1/admin/pulse/blocks)
+	GetAdminPulseBlocks(ctx context.Context, request GetAdminPulseBlocksRequestObject) (GetAdminPulseBlocksResponseObject, error)
+	// DeleteAdminPulseBlock Remove a member's TTA Pulse CGE refusal block
+	// (DELETE /v1/admin/pulse/blocks/{member_id})
+	DeleteAdminPulseBlock(ctx context.Context, request DeleteAdminPulseBlockRequestObject) (DeleteAdminPulseBlockResponseObject, error)
 	// GetAdminPulseReports List TTA Pulse pact violation reports
 	// (GET /v1/admin/pulse/reports)
 	GetAdminPulseReports(ctx context.Context, request GetAdminPulseReportsRequestObject) (GetAdminPulseReportsResponseObject, error)
@@ -45458,6 +45653,56 @@ func (sh *strictHandler) GetAdminPeople(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminPeopleResponseObject); ok {
 		if err := validResponse.VisitGetAdminPeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminPulseBlocks operation middleware
+func (sh *strictHandler) GetAdminPulseBlocks(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminPulseBlocksRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminPulseBlocks(ctx, request.(GetAdminPulseBlocksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminPulseBlocks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminPulseBlocksResponseObject); ok {
+		if err := validResponse.VisitGetAdminPulseBlocksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminPulseBlock operation middleware
+func (sh *strictHandler) DeleteAdminPulseBlock(w http.ResponseWriter, r *http.Request, memberId int64) {
+	var request DeleteAdminPulseBlockRequestObject
+
+	request.MemberId = memberId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminPulseBlock(ctx, request.(DeleteAdminPulseBlockRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminPulseBlock")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminPulseBlockResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminPulseBlockResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

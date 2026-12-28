@@ -48,6 +48,7 @@ type PulseMatchRow struct {
 	GameCode            *string
 	GameName            string
 	State               string
+	FailureCode         *string
 	CreatedAt           time.Time
 	StartedAt           *time.Time
 	FinishedAt          *time.Time
@@ -210,7 +211,7 @@ func (r *RatingsReader) PulseMatchByID(ctx context.Context, id int64, asOf time.
 // pulseMatchesQuery reads up to limit matches matching whereClause starting at offset.
 func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seasonSlug, mode string, id int64, players []string, matchAll bool, limit, offset int, asOf time.Time) ([]PulseMatchRow, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state,
+		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state, m.failure_code,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
 		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_forfeit_player_id, m.ruling_note, m.ruled_at, m.age
 		FROM pulse_matches m
@@ -233,7 +234,7 @@ func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seas
 		var m PulseMatchRow
 		var forfeitPID *int64
 		if err := rows.Scan(
-			&m.MatchID, &m.SeasonSlug, &m.Mode, &m.GameCode, &m.GameName, &m.State,
+			&m.MatchID, &m.SeasonSlug, &m.Mode, &m.GameCode, &m.GameName, &m.State, &m.FailureCode,
 			&m.CreatedAt, &m.StartedAt, &m.FinishedAt,
 			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &forfeitPID, &m.RulingNote, &m.RuledAt, &m.Age,
 		); err != nil {

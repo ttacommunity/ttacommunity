@@ -3225,6 +3225,46 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/pulse/blocks:
+    get:
+      operationId: getAdminPulseBlocks
+      tags: [admin]
+      summary: List members currently barred from TTA Pulse after CGE launch refusals
+      responses:
+        "200":
+          description: Blocked members list
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPulseBlockList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/pulse/blocks/{member_id}:
+    delete:
+      operationId: deleteAdminPulseBlock
+      tags: [admin]
+      summary: Remove a member's TTA Pulse CGE refusal block
+      parameters:
+        - name: member_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Block removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/pulse/teams:
     get:
       operationId: getAdminPulseTeams
@@ -18047,6 +18087,10 @@ components:
           format: date-time
           nullable: true
           description: When the member was last left unmatched in a launched slot, if sitout_priority > 0.
+        cge_block_reason:
+          type: string
+          nullable: true
+          description: CGE refusal code barring the member from the active Pulse season, or null when allowed.
         latest_match:
           description: The member's newest Pulse match, whatever its state; absent when they have played none.
           allOf:
@@ -18180,6 +18224,36 @@ components:
           maxLength: 100
         accept:
           type: boolean
+    AdminPulseBlock:
+      type: object
+      additionalProperties: false
+      required: [member_id, player, reason, card_set, blocked_at]
+      properties:
+        member_id:
+          type: integer
+          format: int64
+        player:
+          type: string
+        reason:
+          type: string
+        card_set:
+          type: string
+        match_id:
+          type: integer
+          format: int64
+          nullable: true
+        blocked_at:
+          type: string
+          format: date-time
+    AdminPulseBlockList:
+      type: object
+      additionalProperties: false
+      required: [blocks]
+      properties:
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPulseBlock"
     AdminPulseTeam:
       type: object
       additionalProperties: false
@@ -18363,6 +18437,10 @@ components:
         state:
           type: string
           enum: [prepared, running, finished, cancelled, failed]
+        failure_code:
+          type: string
+          nullable: true
+          description: Why CGE could not launch the match (e.g. expansion_missing, player_not_linked, timeout); null when not failed or unknown.
         age:
           type: string
           nullable: true

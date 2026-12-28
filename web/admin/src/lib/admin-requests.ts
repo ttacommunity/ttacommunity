@@ -461,3 +461,5 @@ export const deleteFeedback = (id: number) => to(`/api/feedback/${id}`, 'DELETE'
 export const pulseTeams = get('/api/pulse/teams');
 export const resetPulseTeamName = (body: Schemas['AdminPulseTeamResetRequest']) =>
   to('/api/pulse/teams/reset-name', 'POST', body);
+export const pulseBlocks = get('/api/pulse/blocks');
+export const clearPulseBlock = (memberId: number) => to(`/api/pulse/blocks/${memberId}`, 'DELETE');

@@ -199,6 +199,231 @@ func TestRunPulseGamesStartsAPreparedMatchesGame(t *testing.T) {
 	}
 }
 
+func TestRunPulseGamesRecordsFailureCodeAndBarsRefusedPlayer(t *testing.T) {
+	t.Run("expansion_missing blocks refused player for mix and expansion seasons only", func(t *testing.T) {
+		s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+		s.launch(t, s.atLaunch)
+		// Re-queue benny for the next slot before CGE refuses their launch so we verify removal.
+		nextOpen := s.atLaunch.Add(5 * time.Minute)
+		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, nextOpen); err != nil {
+			t.Fatalf("JoinPulseQueue next slot: %v", err)
+		}
+		mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
+		mock.BlockPlayer(s.b.n("benny"), "expansion_missing")
+
+		if run, err := s.a.RunPulseGames(context.Background(), mock, s.atLaunch); err != nil || run.Failed != 1 {
+			t.Fatalf("RunPulseGames = %+v, %v; want Failed=1", run, err)
+		}
+		gotCodes := rowsOf(t, s.pool, "SELECT coalesce(failure_code, 'none') FROM pulse_matches ORDER BY match_id")
+		if !slices.Equal(gotCodes, []string{"expansion_missing"}) {
+			t.Errorf("failure_code = %v, want [expansion_missing]", gotCodes)
+		}
+		blocks := rowsOf(t, s.pool, "SELECT m.tta_name || ' ' || b.reason || ' ' || b.card_set FROM pulse_cge_blocks b JOIN members m USING (member_id)")
+		if want := []string{s.b.n("benny") + " expansion_missing mix"}; !slices.Equal(blocks, want) {
+			t.Errorf("pulse_cge_blocks = %v, want %v", blocks, want)
+		}
+		remaining := rowsOf(t, s.pool, "SELECT m.tta_name FROM pulse_queue_entries q JOIN pulse_slots sl USING (slot_id) JOIN members m USING (member_id) WHERE sl.state IN ('open', 'ready_check')")
+		if len(remaining) != 0 {
+			t.Errorf("remaining queue entries = %v, want none", remaining)
+		}
+		q, err := s.p.MyPulseQueue(context.Background(), s.sessions["benny"], nextOpen)
+		if err != nil {
+			t.Fatalf("MyPulseQueue(benny): %v", err)
+		}
+		if q.CGEBlockReason == nil || *q.CGEBlockReason != "expansion_missing" {
+			t.Errorf("benny CGEBlockReason = %v, want expansion_missing", q.CGEBlockReason)
+		}
+		annQ, err := s.p.MyPulseQueue(context.Background(), s.sessions["ann"], nextOpen)
+		if err != nil {
+			t.Fatalf("MyPulseQueue(ann): %v", err)
+		}
+		if annQ.CGEBlockReason != nil {
+			t.Errorf("ann CGEBlockReason = %v, want nil", annQ.CGEBlockReason)
+		}
+		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, nextOpen); !errors.Is(err, ErrPulseCGEBlocked) {
+			t.Errorf("JoinPulseQueue(benny) in mix season = %v, want ErrPulseCGEBlocked", err)
+		}
+		// Switching the active season to original should allow the player again.
+		exec(t, s.pool, "original card set", "UPDATE pulse_seasons SET card_set = 'original'")
+		if qOrig, err := s.p.MyPulseQueue(context.Background(), s.sessions["benny"], nextOpen); err != nil || qOrig.CGEBlockReason != nil {
+			t.Errorf("MyPulseQueue(benny) in original season = %v, %v; want nil block", qOrig.CGEBlockReason, err)
+		}
+		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, nextOpen); err != nil {
+			t.Errorf("JoinPulseQueue(benny) in original season = %v, want nil", err)
+		}
+		// Public match reader must surface FailureCode.
+		reader := NewRatingsReader(s.pool)
+		matches, err := reader.PulseMatches(context.Background(), "s1", "", 10, nextOpen)
+		if err != nil || len(matches) != 1 || matches[0].FailureCode == nil || *matches[0].FailureCode != "expansion_missing" {
+			t.Errorf("PulseMatches FailureCode = %+v, %v; want expansion_missing", matches, err)
+		}
+	})
+
+	t.Run("timeout records failure_code timeout and blocks nobody", func(t *testing.T) {
+		s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+		s.launch(t, s.atLaunch)
+		mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
+		mock.FailNext("start", errors.New("timeout"))
+		if _, err := s.a.RunPulseGames(context.Background(), mock, s.atLaunch); err != nil {
+			t.Fatalf("first RunPulseGames: %v", err)
+		}
+		if run, err := s.a.RunPulseGames(context.Background(), mock, s.atLaunch.Add(6*time.Minute)); err != nil || run.Failed != 1 {
+			t.Fatalf("second RunPulseGames = %+v, %v; want Failed=1", run, err)
+		}
+		gotCodes := rowsOf(t, s.pool, "SELECT coalesce(failure_code, 'none') FROM pulse_matches ORDER BY match_id")
+		if !slices.Equal(gotCodes, []string{"timeout"}) {
+			t.Errorf("failure_code = %v, want [timeout]", gotCodes)
+		}
+		if blocks := rowsOf(t, s.pool, "SELECT member_id::text FROM pulse_cge_blocks"); len(blocks) != 0 {
+			t.Errorf("pulse_cge_blocks = %v, want empty", blocks)
+		}
+	})
+
+	t.Run("opaque expansion_missing message uses prior started mix match history", func(t *testing.T) {
+		s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+		// Give ann a prior running mix game accepted by CGE so only benny lacks expansion history.
+		exec(t, s.pool, "ann prior running mix match", `
+			WITH m AS (
+				INSERT INTO pulse_matches (season_id, slot_id, mode, reference, cge_game_code, game_name, state, created_at, started_at)
+				SELECT se.season_id, sl.slot_id, '1v1', 'prior-running-1', 'PRIOR01', 'Prior', 'running', $1, $1
+				FROM pulse_seasons se, pulse_slots sl LIMIT 1
+				RETURNING match_id
+			)
+			INSERT INTO pulse_match_players (match_id, seat, player_id)
+			SELECT m.match_id, 1, mem.player_id FROM m, members mem WHERE mem.tta_name = $2`, s.atOpen.Add(-time.Hour), s.b.n("ann"))
+		s.launch(t, s.atLaunch)
+		mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
+		mock.FailNext("create", &cge.APIError{Status: http.StatusUnprocessableEntity, Code: "expansion_missing", Message: "a player lacks the expansion"})
+		if run, err := s.a.RunPulseGames(context.Background(), mock, s.atLaunch); err != nil || run.Failed != 1 {
+			t.Fatalf("RunPulseGames = %+v, %v; want Failed=1", run, err)
+		}
+		blocks := rowsOf(t, s.pool, "SELECT m.tta_name || ' ' || b.reason FROM pulse_cge_blocks b JOIN members m USING (member_id)")
+		if want := []string{s.b.n("benny") + " expansion_missing"}; !slices.Equal(blocks, want) {
+			t.Errorf("pulse_cge_blocks = %v, want %v", blocks, want)
+		}
+	})
+
+	t.Run("member banned or CGE-blocked after clicking ready is skipped at launch", func(t *testing.T) {
+		s := queuedSlot(t, []string{"ann", "benny", "cat"}, "ann", "benny", "cat")
+		exec(t, s.pool, "ban benny after ready", "UPDATE members SET banned = true, ban_reason = 'paused', banned_at = $2 WHERE tta_name = $1", s.b.n("benny"), s.atReady)
+		exec(t, s.pool, "block cat after ready", "INSERT INTO pulse_cge_blocks (member_id, reason, card_set) SELECT member_id, 'expansion_missing', 'mix' FROM members WHERE tta_name = $1", s.b.n("cat"))
+		if made := s.launch(t, s.atLaunch); made != 0 {
+			t.Fatalf("matches made = %d, want 0: benny is banned and cat is CGE-blocked", made)
+		}
+		if got := s.matches(t); len(got) != 0 {
+			t.Errorf("matches = %v, want none", got)
+		}
+	})
+}
+
+func TestRunPulseGamesRematchesDisplacedPlayerWithOddOneOut(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny", "cat"}, "ann", "benny", "cat")
+	// Give cat auto_requeue so we verify the carry-over entry is removed once rematched.
+	exec(t, s.pool, "cat auto_requeue", "UPDATE pulse_queue_entries SET auto_requeue = true WHERE member_id = (SELECT member_id FROM members WHERE tta_name = $1)", s.b.n("cat"))
+	if made := s.launch(t, s.atLaunch); made != 1 {
+		t.Fatalf("matches made = %d, want 1", made)
+	}
+	seated := rowsOf(t, s.pool, "SELECT p.name FROM pulse_match_players mp JOIN players p USING (player_id) ORDER BY mp.seat")
+	if len(seated) != 2 {
+		t.Fatalf("seated = %v, want 2 players", seated)
+	}
+	blockedName := seated[0]
+	innocentName := seated[1]
+	var oddName string
+	for _, n := range []string{s.b.n("ann"), s.b.n("benny"), s.b.n("cat")} {
+		if n != blockedName && n != innocentName {
+			oddName = n
+			break
+		}
+	}
+	if oddName == "" {
+		t.Fatalf("could not identify odd-one-out from seated %v", seated)
+	}
+
+	mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
+	mock.BlockPlayer(blockedName, "expansion_missing")
+
+	run, err := s.a.RunPulseGames(context.Background(), mock, s.atLaunch)
+	if err != nil {
+		t.Fatalf("RunPulseGames: %v", err)
+	}
+	if run.Failed != 1 || run.Started != 1 {
+		t.Fatalf("RunPulseGames = %+v, want Failed=1 and Started=1 in the same run", run)
+	}
+	states := rowsOf(t, s.pool, "SELECT state || ' ' || coalesce(failure_code, 'none') FROM pulse_matches ORDER BY match_id")
+	if want := []string{"failed expansion_missing", "running none"}; !slices.Equal(states, want) {
+		t.Errorf("match states = %v, want %v", states, want)
+	}
+	rematched := rowsOf(t, s.pool, `
+		SELECT p.name FROM pulse_matches m
+		JOIN pulse_match_players mp USING (match_id)
+		JOIN players p USING (player_id)
+		WHERE m.state = 'running'
+		ORDER BY p.name`)
+	wantRematched := []string{innocentName, oddName}
+	slices.Sort(wantRematched)
+	if !slices.Equal(rematched, wantRematched) {
+		t.Errorf("rematched players = %v, want %v", rematched, wantRematched)
+	}
+	if prios := rowsOf(t, s.pool, "SELECT member_id::text FROM pulse_sitout_priority"); len(prios) != 0 {
+		t.Errorf("pulse_sitout_priority = %v, want empty after rematch", prios)
+	}
+	if carried := rowsOf(t, s.pool, "SELECT m.tta_name FROM pulse_queue_entries q JOIN pulse_slots sl USING (slot_id) JOIN members m USING (member_id) WHERE sl.state IN ('open', 'ready_check')"); len(carried) != 0 {
+		t.Errorf("carried-over entries = %v, want empty after rematch", carried)
+	}
+
+	blocks, err := s.a.ListAdminPulseBlocks(context.Background())
+	if err != nil || len(blocks) != 1 || blocks[0].Player != blockedName || blocks[0].Reason != "expansion_missing" {
+		t.Fatalf("ListAdminPulseBlocks = %+v, %v; want one block for %s", blocks, err, blockedName)
+	}
+	unblocked, err := s.a.DeleteAdminPulseBlock(context.Background(), blocks[0].MemberID)
+	if err != nil || unblocked != blockedName {
+		t.Fatalf("DeleteAdminPulseBlock = %q, %v; want %q", unblocked, err, blockedName)
+	}
+	if _, err := s.a.DeleteAdminPulseBlock(context.Background(), blocks[0].MemberID); !errors.Is(err, ErrPulseBlockNotFound) {
+		t.Errorf("second DeleteAdminPulseBlock = %v, want ErrPulseBlockNotFound", err)
+	}
+	var blockedSession []byte
+	for raw, sess := range s.sessions {
+		if s.b.n(raw) == blockedName {
+			blockedSession = sess
+			break
+		}
+	}
+	if err := s.p.JoinPulseQueue(context.Background(), blockedSession, []string{"1v1"}, nil, nil, false, s.atLaunch.Add(5*time.Minute)); err != nil {
+		t.Errorf("JoinPulseQueue after unblock = %v, want nil", err)
+	}
+}
+
+func TestRunPulseGamesDisplacesInnocentPlayerWhenNoOddOneOut(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+	exec(t, s.pool, "ann auto_requeue", "UPDATE pulse_queue_entries SET auto_requeue = true WHERE member_id = (SELECT member_id FROM members WHERE tta_name = $1)", s.b.n("ann"))
+	if made := s.launch(t, s.atLaunch); made != 1 {
+		t.Fatalf("matches made = %d, want 1", made)
+	}
+	mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
+	mock.BlockPlayer(s.b.n("benny"), "expansion_missing")
+
+	run, err := s.a.RunPulseGames(context.Background(), mock, s.atLaunch)
+	if err != nil {
+		t.Fatalf("RunPulseGames: %v", err)
+	}
+	if run.Failed != 1 || run.Started != 0 {
+		t.Fatalf("RunPulseGames = %+v, want Failed=1 and Started=0", run)
+	}
+	if got := s.matches(t); !slices.Equal(got, []string{"failed none none"}) {
+		t.Errorf("matches = %v, want one failed match only", got)
+	}
+	prios := rowsOf(t, s.pool, "SELECT m.tta_name || ' ' || sp.missed_count FROM pulse_sitout_priority sp JOIN members m USING (member_id)")
+	if want := []string{s.b.n("ann") + " 1"}; !slices.Equal(prios, want) {
+		t.Errorf("pulse_sitout_priority = %v, want %v", prios, want)
+	}
+	carried := rowsOf(t, s.pool, "SELECT m.tta_name FROM pulse_queue_entries q JOIN pulse_slots sl USING (slot_id) JOIN members m USING (member_id) WHERE sl.state IN ('open', 'ready_check')")
+	if want := []string{s.b.n("ann")}; !slices.Equal(carried, want) {
+		t.Errorf("carried-over entries = %v, want %v", carried, want)
+	}
+}
+
 func TestRunPulseGamesRecordsWhatCGESaysOfAGame(t *testing.T) {
 	s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
 	s.launch(t, s.atLaunch)

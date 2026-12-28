@@ -185,7 +185,8 @@ func runPulseLoop(ctx context.Context, admins *store.AdminStore, games cge.Games
 	if admins == nil {
 		return
 	}
-	go runPulseGames(ctx, admins, games, log)
+	wake := make(chan struct{}, 1)
+	go runPulseGames(ctx, admins, games, wake, log)
 	tick := time.NewTicker(10 * time.Second)
 	defer tick.Stop()
 	rng := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano()>>1)))
@@ -210,23 +211,40 @@ func runPulseLoop(ctx context.Context, admins *store.AdminStore, games cge.Games
 				log.Error("pulse slot launch failed", "err", err)
 			} else if n > 0 {
 				log.Info("pulse matches made", "matches", n)
+				select {
+				case wake <- struct{}{}:
+				default:
+				}
 			}
 		}
 	}
 }
 
-// runPulseGames runs the games step until ctx ends: every twenty seconds, or after as long as CGE asked us to
-// wait, each run with a minute at most. With no games client there is nothing to run.
-func runPulseGames(ctx context.Context, admins *store.AdminStore, games cge.GamesClient, log *slog.Logger) {
+// runPulseGames runs the games step until ctx ends: every twenty seconds, immediately when wake signals a fresh
+// slot launch (unless CGE asked us to wait longer), each run with a minute at most.
+func runPulseGames(ctx context.Context, admins *store.AdminStore, games cge.GamesClient, wake <-chan struct{}, log *slog.Logger) {
 	if games == nil {
 		return
 	}
 	wait := pulseGamesEvery
 	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
+		timer := time.NewTimer(wait)
+		if wait == pulseGamesEvery {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-wake:
+				timer.Stop()
+			case <-timer.C:
+			}
+		} else {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
 		}
 		round, cancel := context.WithTimeout(ctx, time.Minute)
 		run, err := admins.RunPulseGames(round, games, time.Now().UTC())

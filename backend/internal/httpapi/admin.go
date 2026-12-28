@@ -63,6 +63,8 @@ type PulseAdmin interface {
 	ResolvePulsePactReport(ctx context.Context, reportID int64, decision, forfeitPlayerName string, forfeitTeam *int, note string, at time.Time) error
 	ListAdminPulseTeams(ctx context.Context) ([]store.AdminPulseTeam, error)
 	ResetAdminPulseTeamName(ctx context.Context, playerA, playerB string, lockRenames bool, now time.Time, rng *rand.Rand) (store.AdminPulseTeam, error)
+	ListAdminPulseBlocks(ctx context.Context) ([]store.AdminPulseBlock, error)
+	DeleteAdminPulseBlock(ctx context.Context, memberID int64) (string, error)
 }
 
 // MovieAdmin manages YouTube creator channels and video visibility, and starts the Movies job.

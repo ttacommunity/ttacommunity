@@ -112,7 +112,7 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 		return PutMyPulseQueue400JSONResponse{badRequest400(err.Error())}, nil
 	case errors.Is(err, store.ErrNoSession):
 		return PutMyPulseQueue401JSONResponse{signedOut401("not signed in")}, nil
-	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrPulseNoPlayer):
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrPulseNoPlayer), errors.Is(err, store.ErrPulseCGEBlocked):
 		return PutMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
 	case errors.Is(err, store.ErrPulseNoSeason), errors.Is(err, store.ErrPulseSlotLocked), errors.Is(err, store.ErrPulseSeasonClosing):
 		return PutMyPulseQueue409JSONResponse{conflict409(err.Error())}, nil
@@ -223,17 +223,18 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 		partners = []string{}
 	}
 	body := MyPulseQueue{
-		CgeLogin:      q.CGELogin,
-		SlotStartsAt:  q.SlotStartsAt,
-		Queued:        q.Queued,
-		Modes:         toPrefModes(q.Modes),
-		FallbackModes: toPrefModes(q.FallbackModes),
-		Partner:       q.PartnerName,
-		Partners:      &partners,
-		PartnerMutual: q.PartnerMutual,
-		ReadyAt:       q.ReadyAt,
-		AutoRequeue:   &ar,
-		LastSitoutAt:  q.LastSitoutAt,
+		CgeLogin:       q.CGELogin,
+		SlotStartsAt:   q.SlotStartsAt,
+		Queued:         q.Queued,
+		Modes:          toPrefModes(q.Modes),
+		FallbackModes:  toPrefModes(q.FallbackModes),
+		Partner:        q.PartnerName,
+		Partners:       &partners,
+		PartnerMutual:  q.PartnerMutual,
+		ReadyAt:        q.ReadyAt,
+		AutoRequeue:    &ar,
+		LastSitoutAt:   q.LastSitoutAt,
+		CgeBlockReason: q.CGEBlockReason,
 	}
 	if q.SitoutPriority > 0 {
 		p := q.SitoutPriority
@@ -739,6 +740,7 @@ func toPulseMatch(m store.PulseMatchRow) PulseMatch {
 		GameCode:            m.GameCode,
 		GameName:            m.GameName,
 		State:               PulseMatchState(m.State),
+		FailureCode:         m.FailureCode,
 		CreatedAt:           m.CreatedAt,
 		StartedAt:           m.StartedAt,
 		FinishedAt:          m.FinishedAt,

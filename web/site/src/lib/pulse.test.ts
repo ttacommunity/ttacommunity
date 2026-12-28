@@ -25,7 +25,13 @@ import {
   gameAge,
   myCurrentMatch,
   mySeatIn,
+  dismissLaunchFailureModal,
   myFailedMatch,
+  pulseCGEBlockMessage,
+  pulseFailureNotice,
+  pulseLaunchModal,
+  seasonExpansionNotice,
+  LAUNCH_FAILURE_SEEN_KEY,
   seatPlace,
   bandPlace,
   calibrationBadge,
@@ -229,6 +235,77 @@ describe('pulse match results and spoiler-free mode', () => {
     it('names the resigner the winner', () => {
       expect(formatMatchResult(match, false)).toBe('Alpha won');
     });
+  });
+
+  it.each([
+    { card_set: 'mix', want: true },
+    { card_set: 'expansion', want: true },
+    { card_set: 'original', want: false },
+    { card_set: 'rebalanced', want: false },
+    { card_set: undefined, want: false },
+  ])('seasonExpansionNotice($card_set) = $want', ({ card_set, want }) => {
+    expect(seasonExpansionNotice(card_set ? { card_set } : null)).toBe(want);
+  });
+
+  it('pulseLaunchModal prioritizes paused accounts, shows failed matches once, and persists dismissal', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    };
+    const blockedMine = {
+      cge_block_reason: 'expansion_missing',
+      latest_match: { ...base2v2, match_id: 146, state: 'failed' as const, failure_code: 'expansion_missing' },
+    };
+    const first = pulseLaunchModal(blockedMine, storage);
+    expect(first).toEqual({ kind: 'blocked', key: 'blocked:expansion_missing:146', reason: 'expansion_missing' });
+    dismissLaunchFailureModal(first?.key ?? '', storage);
+    expect(store.get(LAUNCH_FAILURE_SEEN_KEY)).toBe('blocked:expansion_missing:146');
+    expect(pulseLaunchModal(blockedMine, storage)).toBeNull();
+
+    const failedMine = {
+      cge_block_reason: null,
+      latest_match: { ...base2v2, match_id: 147, mode: '1v1' as const, state: 'failed' as const, failure_code: 'expansion_missing' },
+    };
+    const second = pulseLaunchModal(failedMine, storage);
+    expect(second).toEqual({ kind: 'failed', key: 'failed:147', reason: 'expansion_missing', mode: '1v1' });
+    dismissLaunchFailureModal(second?.key ?? '', storage);
+    expect(pulseLaunchModal(failedMine, storage)).toBeNull();
+
+    expect(pulseLaunchModal({ cge_block_reason: null, latest_match: { ...base2v2, state: 'finished' } }, storage)).toBeNull();
+  });
+
+  it.each([
+    { name: 'missing expansion', code: 'expansion_missing', want: 'Launch failed — missing expansion' },
+    { name: 'player not linked', code: 'player_not_linked', want: 'Launch failed — CGE account not linked' },
+    { name: 'timeout', code: 'timeout', want: 'Launch failed — timed out' },
+    { name: 'unknown failure', code: null, want: 'Launch failed' },
+  ])('formatMatchResult for failed match: $name', ({ code, want }) => {
+    const match: PulseMatch = { ...base2v2, state: 'failed', failure_code: code };
+    expect(formatMatchResult(match, false)).toBe(want);
+  });
+
+  it.each([
+    { code: 'expansion_missing', contains: 'New Leaders & Wonders' },
+    { code: 'player_not_linked', contains: 'not approved for managed games' },
+    { code: 'timeout', contains: 'within 5 minutes' },
+    { code: null, contains: 'CGE could not start your 1v1 game' },
+  ])('pulseFailureNotice explains failure_code=$code', ({ code, contains }) => {
+    expect(pulseFailureNotice({ mode: '1v1', failure_code: code })).toContain(contains);
+  });
+
+  it.each([
+    { reason: null, want: null },
+    { reason: undefined, want: null },
+    { reason: 'expansion_missing', contains: 'New Leaders & Wonders' },
+    { reason: 'player_not_linked', contains: 'Account Settings' },
+    { reason: 'other_code', contains: 'other_code' },
+  ])('pulseCGEBlockMessage for $reason', ({ reason, want, contains }) => {
+    const got = pulseCGEBlockMessage(reason);
+    if (want !== undefined) expect(got).toBe(want);
+    if (contains !== undefined) expect(got).toContain(contains);
   });
 
   it.each([
