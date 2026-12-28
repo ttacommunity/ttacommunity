@@ -61,6 +61,7 @@ import {
 } from '../lib/player-view';
 import { seatGroupsFor } from '../lib/seat-tables';
 import { achievementsHref } from '../lib/achievements';
+import { roadHref } from '../lib/player-road';
 import './PlayerPage.css';
 import PlayerLink from './PlayerLink';
 import ScrollTable from './ScrollTable';
@@ -439,7 +440,7 @@ function Header({
         )
       }
       page="profile"
-      hrefs={{ profile: playerHref(player.name), achievements: achievementsHref(player.name), years: matrixHref(player.name, view) }}
+      hrefs={{ profile: playerHref(player.name), achievements: achievementsHref(player.name), road: roadHref(player.name), years: matrixHref(player.name, view) }}
     />
   );
 }

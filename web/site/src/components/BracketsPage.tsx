@@ -1,4 +1,4 @@
-/** The Brackets page: every tournament shown as a bracket, or one tournament's bracket (?t=, season ?s=). */
+/** The Brackets page: every tournament shown as a bracket, or one tournament's bracket (?t=, season ?s=, the player followed ?player=). */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import { useEffect, useState } from 'react';
@@ -16,7 +16,7 @@ import PageHeader from '@ttac/shared/PageHeader';
 /** BracketsPage shows the bracket the address names, or the list of every tournament shown as one. */
 export default function BracketsPage({ apiUrl }: { apiUrl: string }) {
   const [asked] = useState(() => bracketParams(new URLSearchParams(window.location.search)));
-  return asked.slug === null ? <BracketList apiUrl={apiUrl} /> : <TournamentBracket apiUrl={apiUrl} slug={asked.slug} asked={asked.season} />;
+  return asked.slug === null ? <BracketList apiUrl={apiUrl} /> : <TournamentBracket apiUrl={apiUrl} slug={asked.slug} asked={asked.season} player={asked.player} />;
 }
 
 function Missing() {
@@ -52,9 +52,10 @@ function BracketList({ apiUrl }: { apiUrl: string }) {
   );
 }
 
-function TournamentBracket({ apiUrl, slug, asked }: { apiUrl: string; slug: string; asked: string | null }) {
+function TournamentBracket({ apiUrl, slug, asked, player }: { apiUrl: string; slug: string; asked: string | null; player: string }) {
   const load = useFound(slug, () => currentRun(apiUrl).then((r) => catalogueTournament(apiUrl, r.run_id, slug).then((t) => ({ run: r.run_id, t }))));
   const [season, setSeason] = useState<string | null>(null);
+  const [named, setNamed] = useState(player); // whose road the address names
   useEffect(() => {
     if (load.kind === 'ready') setSeason(openingSeason(load.data.t.seasons, asked));
   }, [load, asked]);
@@ -64,7 +65,12 @@ function TournamentBracket({ apiUrl, slug, asked }: { apiUrl: string; slug: stri
   if (!t.bracket || season === null) return <Missing />;
   const pick = (next: string) => {
     setSeason(next);
+    setNamed('');
     window.history.replaceState(null, '', bracketHref(slug, next));
+  };
+  const follow = (name: string) => {
+    setNamed(name);
+    window.history.replaceState(null, '', bracketHref(slug, season, name));
   };
   return (
     <>
@@ -76,7 +82,7 @@ function TournamentBracket({ apiUrl, slug, asked }: { apiUrl: string; slug: stri
           </>
         }
       />
-      <BracketView apiUrl={apiUrl} run={run} slug={slug} seasons={t.seasons} seasonWord={t.season_name} season={season} onSeason={pick} />
+      <BracketView apiUrl={apiUrl} run={run} slug={slug} seasons={t.seasons} seasonWord={t.season_name} season={season} onSeason={pick} player={named} onPlayer={follow} />
     </>
   );
 }

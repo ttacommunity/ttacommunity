@@ -1,5 +1,6 @@
 /** The front page's community feed: recent matches of the chosen tournaments and players, and recent podiums, behind spoiler covers. */
 import { RevealButton, SpoilerButton } from './Spoilers';
+import { useRevealed } from './useSpoilers';
 import Chip from '@ttac/shared/Chip';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { currentRun, leaderboard, catalogue, recentPodiums, type Run } from '@ttac/shared/ratings';
@@ -9,7 +10,6 @@ import { settled, type Load } from '@ttac/shared/load';
 import { tr } from '@ttac/shared/i18n';
 import { score } from '@ttac/shared/numbers';
 import { browserStorage } from '@ttac/shared/storage';
-import { toggledSet } from '@ttac/shared/toggle';
 import { seatPlace } from '../lib/home-view';
 import { divisionTagClass } from '../lib/divisions';
 import { waitingText } from '../lib/waiting';
@@ -55,14 +55,9 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
   const [optionsOpened, setOptionsOpened] = useState(false);
 
   // Spoilers state
-  const [globalMatchSpoilers, setGlobalMatchSpoilers] = useState(false); // false = hidden, true = revealed
-  const [revealedMatchIds, setRevealedMatchIds] = useState<Set<number>>(new Set());
-
-  const [globalTourneySpoilers, setGlobalTourneySpoilers] = useState(false); // false = hidden, true = revealed
-  const [revealedTourneyKeys, setRevealedTourneyKeys] = useState<Set<string>>(new Set());
-
-  const [globalPulseSpoilers, setGlobalPulseSpoilers] = useState(false);
-  const [revealedPulseIds, setRevealedPulseIds] = useState<Set<number>>(new Set());
+  const matchCovers = useRevealed<number>();
+  const tourneyCovers = useRevealed<string>();
+  const pulseCovers = useRevealed<number>();
   const [pulseNowMs, setPulseNowMs] = useState(() => Date.now());
 
   useEffect(() => setFeedSettings(loadFeedSettings(browserStorage())), []);
@@ -128,9 +123,6 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
     setFeedSettings(next);
     saveFeedSettings(browserStorage(), next);
   };
-  const toggleMatchSpoiler = (matchId: number) => setRevealedMatchIds((prev) => toggledSet(prev, matchId));
-  const toggleTourneySpoiler = (key: string) => setRevealedTourneyKeys((prev) => toggledSet(prev, key));
-  const togglePulseSpoiler = (matchId: number) => setRevealedPulseIds((prev) => toggledSet(prev, matchId));
 
   return (
     <>
@@ -157,7 +149,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                     >
                       <span>⚙️</span> {tr('Options')}
                     </button>
-                    <SpoilerButton shown={globalMatchSpoilers} what="match scores" onToggle={() => setGlobalMatchSpoilers(!globalMatchSpoilers)} />
+                    <SpoilerButton />
                   </div>
                 </div>
                 <p className="feed-card-intro">
@@ -203,7 +195,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                     </Message>
                   ) : (
                     feedMatches.data.map((m) => {
-                      const isRevealed = globalMatchSpoilers || revealedMatchIds.has(m.matchId);
+                      const isRevealed = matchCovers.isShown(m.matchId);
                       const matchScores = m.seats.map((st) => st.score);
                       return (
                         <div key={m.matchId} className="feed-match-item">
@@ -236,7 +228,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                               })}
                             </div>
 
-                            <RevealButton shown={isRevealed} what="scores" onToggle={() => toggleMatchSpoiler(m.matchId)} />
+                            <RevealButton shown={isRevealed} what="scores" onToggle={() => matchCovers.toggle(m.matchId)} />
                           </div>
                         </div>
                       );
@@ -260,7 +252,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                   <h3 className="feed-card-title">
                     <span>🏆</span> {tr('Recent Tournaments')}
                   </h3>
-                  <SpoilerButton shown={globalTourneySpoilers} what="tournament podiums" onToggle={() => setGlobalTourneySpoilers(!globalTourneySpoilers)} />
+                  <SpoilerButton />
                 </div>
                 <p className="feed-card-intro">
                   {tr('Recently concluded premier tournament editions and crowned titleholders.')}
@@ -274,7 +266,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                   ) : (
                     data.recentTournaments.data.map((t) => {
                       const key = `${t.slug}-${t.seasonLabel}`;
-                      const isRevealed = globalTourneySpoilers || revealedTourneyKeys.has(key);
+                      const isRevealed = tourneyCovers.isShown(key);
                       return (
                         <div key={key} className="feed-tourney-item">
                           <div className="tourney-item-header">
@@ -318,7 +310,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                             ) : (
                               <div
                                 className="tourney-podium-content podium-censored-mask"
-                                onClick={() => toggleTourneySpoiler(key)}
+                                onClick={() => tourneyCovers.toggle(key)}
                                 aria-hidden="true"
                                 title={tr('Click to reveal podium results')}
                               >
@@ -344,7 +336,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                               </div>
                             )}
 
-                            <RevealButton shown={isRevealed} what="podium" onToggle={() => toggleTourneySpoiler(key)} />
+                            <RevealButton shown={isRevealed} what="podium" onToggle={() => tourneyCovers.toggle(key)} />
                           </div>
                         </div>
                       );
@@ -367,11 +359,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                   <h3 className="feed-card-title">
                     <span>⚡</span> {tr('TTA Pulse Feed')}
                   </h3>
-                  <SpoilerButton
-                    shown={globalPulseSpoilers}
-                    what="Pulse match scores"
-                    onToggle={() => setGlobalPulseSpoilers(!globalPulseSpoilers)}
-                  />
+                  <SpoilerButton />
                 </div>
                 <p className="feed-card-intro">
                   {tr('Live SuperBlitz queue status and recent TTA Pulse matches across 1v1, 3p, 4p, and 2v2.')}
@@ -420,7 +408,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                         pulseFeed.data.matches.map((m) => {
                           const isFinished = m.state === 'finished';
                           const isLive = m.state === 'running' || m.state === 'prepared';
-                          const isRevealed = globalPulseSpoilers || revealedPulseIds.has(m.match_id);
+                          const isRevealed = pulseCovers.isShown(m.match_id);
                           const when = m.finished_at ?? m.started_at ?? m.created_at;
                           return (
                             <div key={m.match_id} className="feed-match-item">
@@ -467,7 +455,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                                   <RevealButton
                                     shown={isRevealed}
                                     what="scores"
-                                    onToggle={() => togglePulseSpoiler(m.match_id)}
+                                    onToggle={() => pulseCovers.toggle(m.match_id)}
                                   />
                                 )}
                               </div>

@@ -2,7 +2,7 @@
 import { tr } from '@ttac/shared/i18n';
 import { count, ordinal } from '@ttac/shared/numbers';
 import { stageAt } from './progress';
-import type { CatalogueGame, CGETournament, GamesFilter } from '@ttac/shared/ratings';
+import type { CatalogueGame, CatalogueSeason, CGETournament, GamesFilter } from '@ttac/shared/ratings';
 import { majorName } from './tournament-series';
 import type { SortColumns } from '@ttac/shared/sort';
 import type { GameRow } from './games-table';
@@ -46,6 +46,11 @@ export function activeYears(seasons: readonly Dated[]): string {
   const first = firsts[0];
   const last = lasts[lasts.length - 1];
   return first === undefined || last === undefined ? '—' : spanYears(first, last);
+}
+
+/** latestPodium is the label of the latest season with a podium, of seasons oldest first; null without one. */
+export function latestPodium(seasons: readonly Pick<CatalogueSeason, 'label' | 'podium'>[]): string | null {
+  return seasons.filter((s) => s.podium.length > 0).at(-1)?.label ?? null;
 }
 
 /** stageName names a stage; "" is a season's only or main stage. */

@@ -19,7 +19,7 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, placeLabel, placeNames, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
+import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
 import { ratedInLists } from '../lib/leaderboard-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
@@ -39,6 +39,8 @@ import { shownRows } from '../lib/show-all';
 import { statusClass } from '@ttac/shared/status';
 import { seasonStatus, stageDetail, stateLabel, stateTone, statusLine } from '../lib/progress';
 import StageGroupsSheet from './StageGroupsSheet';
+import { RevealButton, SpoilerButton } from './Spoilers';
+import { useRevealed } from './useSpoilers';
 import HelpButton from './HelpButton';
 import SeasonTables from './SeasonTables';
 import { hasTables, parseTablesView, pickable, tablesHref } from '../lib/season-tables';
@@ -358,7 +360,7 @@ function TablesPanel({ apiUrl, run, slug, seasons, word }: { apiUrl: string; run
   );
 }
 
-/** Champions lists seasons (in the tournament's word), newest first, with their podiums (when podium), figures and CGE pages; a season's name opens its games. */
+/** Champions lists seasons (in the tournament's word), newest first, with their podiums (when podium; the latest covered as a spoiler), figures and CGE pages; a season's name opens its games. */
 function Champions({
   seasons,
   podium,
@@ -380,11 +382,14 @@ function Champions({
   rated: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const covers = useRevealed<number>();
+  const latest = podium ? latestPodium(seasons) : null;
   const lower = word.toLowerCase();
   const a = /^[aeiou]/.test(lower) ? 'an' : 'a';
   const place = (s: CatalogueSeason, n: number) => {
     const got = placeNames(s.podium, n);
     if (got.length === 0) return <span className="cell-muted">—</span>;
+    if (s.label === latest && !covers.isShown(n)) return <RevealButton shown={false} what="player" onToggle={() => covers.toggle(n)} />;
     return got.map((p, i) => (
       <span key={`${p.name}-${p.final}`} className="champion-name">
         {i > 0 && ' · '}
@@ -398,9 +403,10 @@ function Champions({
       id="champions"
       title={tr('Champions & {seasons}', { seasons: tr(plural(seasons.length, word)) })}
       aside={
-        <span className="tag">
-          {counted(seasons.length, lower)}
-        </span>
+        <>
+          <span className="tag">{counted(seasons.length, lower)}</span>
+          {latest !== null && <SpoilerButton />}
+        </>
       }
     >
       <ScrollTable label={tr('Champions')}>

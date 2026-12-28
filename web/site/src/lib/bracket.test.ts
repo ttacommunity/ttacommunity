@@ -15,8 +15,9 @@ import {
   bracketParams,
   defaultRound,
   groupLabel,
+  groupName,
   openingSeason,
-  bracketMap,
+  entrantNamed,
   bracketRounds,
   groupsMatching,
   bracketPlayers,
@@ -68,32 +69,25 @@ const semi = at(whole.rounds, 1).groups;
 const inPlay = bracket(at(whole.rounds, 0).groups, [{ ...at(semi, 0), state: 'running', seats: at(semi, 0).seats.map((s) => seat(s.entrant, s.name)) }, at(semi, 1)]);
 
 describe('bracketRounds', () => {
-  it('names the last three rounds of a bracket that halves to a final, and the others by number', () => {
-    const big = bracket(...[16, 8, 4, 2, 1].map((n) => Array.from({ length: n }, (_, i) => played(i + 1, []))));
-    expect(bracketRounds(big).map((r) => `${r.name} (${r.short})`)).toEqual([
-      'Round 1 (R1)',
-      'Round 2 (R2)',
-      'Quarter-finals (QF)',
-      'Semi-finals (SF)',
-      'Final (F)',
-    ]);
+  it("names a CGE cup's rounds by their stages", () => {
+    const sizes: [string, number][] = [['Qualification', 5], ['Round 1', 4], ['Semifinals', 2], ['Final 5', 1]];
+    const cup = { ...bracket(), rounds: sizes.map(([stage, n]) => ({ stage, qualifiers: false, groups: Array.from({ length: n }, (_, i) => played(i + 1, [])) })) };
+    expect(bracketRounds(cup).map((r) => `${r.name} (${r.short})`)).toEqual(['Qualification (Qualification)', 'Round 1 (R1)', 'Semifinals (Semifinals)', 'Final 5 (Final 5)']);
   });
 
   it('adds the rounds still to come, down to the final, as empty groups', () => {
     const got = bracketRounds(inPlay);
     expect(got.map((r) => [r.name, r.state, r.groups.length])).toEqual([
-      ['Quarter-finals', 'finished', 4],
-      ['Semi-finals', 'in_play', 2],
+      ['Stage 1', 'finished', 4],
+      ['Stage 2', 'in_play', 2],
       ['Final', 'to_come', 1],
     ]);
     expect(at(at(got, 2).groups, 0).seats).toEqual([]);
   });
 
-  it('names rounds by number when the bracket does not end in one group', () => {
-    const odd = bracket([played(1, []), played(2, []), played(3, [])], [played(1, [])]);
-    expect(bracketRounds(odd).map((r) => r.name)).toEqual(['Round 1', 'Final']);
-    const uneven = bracket([played(1, []), played(2, []), played(3, [])]);
-    expect(bracketRounds(uneven).map((r) => r.name)).toEqual(['Round 1']);
+  it('counts the rounds still to come on from the last stage', () => {
+    const eight = { ...bracket(), rounds: [{ stage: 'Round 8', qualifiers: false, groups: Array.from({ length: 8 }, (_, i) => played(i + 1, [])) }] };
+    expect(bracketRounds(eight).map((r) => r.name)).toEqual(['Round 8', 'Round 9', 'Round 10', 'Final']);
   });
 });
 
@@ -199,8 +193,8 @@ describe('bracketGrid', () => {
 describe('seatView', () => {
   const rounds = bracketRounds(whole);
   it.each([
-    ['a winner going through', 0, 0, 0, { through: true, out: false, to: '→ SF 1', points: '6' }],
-    ['a runner-up going through', 0, 2, 1, { through: true, out: false, to: '→ SF 1', points: '3' }],
+    ['a winner going through', 0, 0, 0, { through: true, out: false, to: '→ S2 1', points: '6' }],
+    ['a runner-up going through', 0, 2, 1, { through: true, out: false, to: '→ S2 1', points: '3' }],
     ['a player knocked out', 0, 1, 3, { through: false, out: true, to: '', points: '−1' }],
     ['the champion', 2, 0, 0, { through: true, out: false, to: 'Champion', points: '6' }],
     ['the runner-up of the final', 2, 0, 1, { through: false, out: false, to: '', points: '3' }],
@@ -262,12 +256,31 @@ describe('seatView', () => {
   });
 });
 
+describe('groupName', () => {
+  it.each([
+    ['a numbered group', 'group 20', 'Group 20'],
+    ['a group CGE names otherwise', 'Lower QF 3', 'Lower QF 3'],
+    ['a group without a name by its number', '', 'Group 7'],
+  ])('gives %s', (_name, name, want) => {
+    expect(groupName(name, 7)).toBe(want);
+  });
+});
+
 describe('road', () => {
+  it('names the group a player goes to as CGE does', () => {
+    const upper = { ...played(1, [seat(1, 'Aster', 1, 2, 1), seat(2, 'Brook', 2, 1, 0)]), name: 'group 1' };
+    const next = [{ ...played(1, [seat(2, 'Brook', 1)]), name: 'Lower 23' }, { ...played(2, [seat(1, 'Aster', 1)]), name: 'Upper 4' }];
+    const rounds = bracketRounds(bracket([upper, played(2, []), played(3, [])], next));
+    const group = at(at(rounds, 0).groups, 0);
+    expect(group.seats.map((s) => seatView(rounds, 0, group, s).to)).toEqual(['→ Upper 4', '→ Lower 23']);
+    expect(road(rounds, 2).map((s) => s.label)).toEqual(['Group 1', 'Lower 23']);
+  });
+
   it("follows a player's groups to the end, with each result", () => {
     expect(road(bracketRounds(whole), 9).map((s) => [s.round, s.label, s.result])).toEqual([
-      ['Quarter-finals', 'Group 3', '1st · 6 pts'],
-      ['Semi-finals', 'Group 2', '1st · 6 pts'],
-      ['Final', 'The final group', 'Champion · 6 pts'],
+      ['Stage 1', 'Group 3', '1st · 6 pts'],
+      ['Stage 2', 'Group 2', '1st · 6 pts'],
+      ['Stage 3', 'The final group', 'Champion · 6 pts'],
     ]);
   });
 
@@ -277,14 +290,16 @@ describe('road', () => {
   });
 });
 
-describe('bracketMap', () => {
-  it("lights the player's group in every round, and none where they did not play", () => {
-    expect(bracketMap(bracketRounds(whole), 13)).toEqual([
-      { name: 'Quarter-finals', cells: [false, false, false, true] },
-      { name: 'Semi-finals', cells: [false, true] },
-      { name: 'Final', cells: [true] },
-    ]);
-    expect(bracketMap(bracketRounds(whole), 16).map((r) => r.cells.some(Boolean))).toEqual([true, false, false]);
+describe('entrantNamed', () => {
+  const rounds = bracketRounds(whole);
+  const seat = at(at(at(rounds, 0).groups, 0).seats, 0);
+  it.each([
+    ['a player in the bracket, in any case', seat.name.toUpperCase(), seat.entrant],
+    ['part of a name', seat.name.slice(0, -1), null],
+    ['a player who was not in it', 'zinnia', null],
+    ['no name', '', null],
+  ])('finds %s', (_name, player, want) => {
+    expect(entrantNamed(rounds, player)).toBe(want);
   });
 });
 
@@ -389,9 +404,14 @@ describe('bracketHref and bracketParams', () => {
     expect(bracketHref(slug, season)).toBe(want);
   });
 
+  it("carry the player whose road is open", () => {
+    const href = bracketHref('wimbledon', '2025', 'St-Ann & Co');
+    expect(bracketParams(new URL(href, 'https://site.test').searchParams)).toEqual({ slug: 'wimbledon', season: '2025', player: 'St-Ann & Co' });
+  });
+
   it('read a tournament and season back from the address', () => {
-    expect(bracketParams(new URLSearchParams('t=australian_open&s=2020+Play+Off'))).toEqual({ slug: 'australian_open', season: '2020 Play Off' });
-    expect(bracketParams(new URLSearchParams('t=australian_open'))).toEqual({ slug: 'australian_open', season: null });
+    expect(bracketParams(new URLSearchParams('t=australian_open&s=2020+Play+Off'))).toEqual({ slug: 'australian_open', season: '2020 Play Off', player: '' });
+    expect(bracketParams(new URLSearchParams('t=australian_open'))).toEqual({ slug: 'australian_open', season: null, player: '' });
   });
 
   it.each([
@@ -528,7 +548,7 @@ describe('labels elsewhere', () => {
   const rounds = bracketRounds(whole);
   it.each([
     ['a group', 0, 2, false, 'Group 3'],
-    ['a group in the tree', 1, 1, true, 'SF · Group 2'],
+    ['a group in the tree', 1, 1, true, 'S2 · Group 2'],
   ])('labels %s of a bracket of groups', (_name, r, g, titled, want) => {
     expect(groupLabel(rounds, r, at(at(rounds, r).groups, g), titled)).toBe(want);
   });
@@ -569,7 +589,7 @@ describe('fitZoom and stepZoom', () => {
     ['a tree too wide to shrink further', 200, 1160, 0.4],
     ['a box not measured yet', 0, 1160, 1],
   ])('fits %s', (_name, box, tree, want) => {
-    expect(fitZoom(box, tree)).toBeCloseTo(want);
+    expect(fitZoom(box, tree, 0.4)).toBeCloseTo(want);
   });
 
   it.each([
@@ -579,7 +599,7 @@ describe('fitZoom and stepZoom', () => {
     ['out at the smallest', 0.4, -1, 0.4],
     ['in from full size', 1, 1, 1.25],
   ])('zooms %s', (_name, z, dir, want) => {
-    expect(stepZoom(z, dir as 1 | -1)).toBe(want);
+    expect(stepZoom(z, dir as 1 | -1, 0.4)).toBe(want);
   });
 });
 
@@ -591,7 +611,7 @@ describe('pinchZoom', () => {
     ['drawn past the smallest size', 0.5, 400, 100, 0.4],
     ['a pinch that starts with the fingers together', 0.8, 0, 100, 0.8],
   ])('sizes the tree for %s', (_name, from, start, now, want) => {
-    expect(pinchZoom(from, start, now)).toBeCloseTo(want);
+    expect(pinchZoom(from, start, now, 0.4)).toBeCloseTo(want);
   });
 });
 

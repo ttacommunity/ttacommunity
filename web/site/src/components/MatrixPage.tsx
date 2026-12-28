@@ -15,6 +15,7 @@ import { DEFAULT_VIEW } from '../lib/leaderboard-view';
 import { careerPeakYear, scoreYears } from '../lib/career';
 import { matrixHref, matrixParams, pageModel, parseMatrixView, profileHref, type MatrixView } from '../lib/player-view';
 import { achievementsHref } from '../lib/achievements';
+import { roadHref } from '../lib/player-road';
 import { recall } from '../lib/remembered';
 import { browserStorage } from '@ttac/shared/storage';
 import WinLossDraw from './WinLossDraw';
@@ -179,7 +180,7 @@ function Header({ player, view }: { player: Player; view: MatrixView }) {
         <><Tr text="Career Peak Year Evaluation • Format: <1>{format}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ format: show.formatName(view.format) }} /></>
       }
       page="years"
-      hrefs={{ profile: profileHref(player.name, view), achievements: achievementsHref(player.name), years: matrixHref(player.name, view) }}
+      hrefs={{ profile: profileHref(player.name, view), achievements: achievementsHref(player.name), road: roadHref(player.name), years: matrixHref(player.name, view) }}
     />
   );
 }

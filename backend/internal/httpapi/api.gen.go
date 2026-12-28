@@ -7193,6 +7193,9 @@ type PlayerResult struct {
 	// Beaten How many of the opponents finished below the player, one level with them counting a half
 	Beaten float64 `json:"beaten"`
 
+	// Bracket Whether its season is shown as a bracket (getSeasonBracket)
+	Bracket bool `json:"bracket"`
+
 	// Division A league's division, empty where the run has no standings
 	Division string `json:"division"`
 

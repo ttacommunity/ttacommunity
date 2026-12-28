@@ -274,7 +274,7 @@
 "Blitz","Loading this edition…","","正在加载本届锦标赛…","","",""
 "Blitz","Could not load this edition: {reason}","","无法加载本届锦标赛：{reason}","","",""
 "Brackets","Route: {route}.","","晋级路线：{route}。","","",""
-"Brackets","Gold: through to the next round. <1>→ SF 1</1> is where they play next. Choose a name to follow that player.","SF 1 is the first semi-final","金色：晋级下一轮。<1>→ SF 1</1> 表示其下一场比赛的位置。选择一个名字即可追踪该玩家。","","",""
+"Brackets","Gold: through to the next round. <1>→</1> shows where they play next. Choose a name to follow that player.","The arrow stands before the next group's name","金色：晋级下一轮。<1>→</1> 表示其下一场比赛的位置。选择一个名字即可追踪该玩家。","","",""
 "Brackets","Tap a round for its results.","","点按某一轮即可查看其结果。","","",""
 "Brackets","Tap a round for its results, or two rounds for the bracket between them.","","点按一轮可查看其结果，点按两轮可查看两者之间的对阵表。","","",""
 "Brackets","The knockout is not drawn yet. <1>Swiss rounds: see the standings</1>.","","淘汰赛尚未抽签。<1>瑞士制轮次：见积分榜</1>。","","",""

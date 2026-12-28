@@ -58,9 +58,14 @@ export default function ResultsPage({ apiUrl }: { apiUrl: string }) {
             player === '' ? (
               <PlayerPicker inline clearOnSearch players={everyone} value="" onFocus={() => setSearching(true)} onPick={(name) => name !== '' && go({ ...view, player: name })} />
             ) : (
-              <a href={compareHref({ players: [player], tournaments })} className="btn-antique">
-                <span aria-hidden="true">⚖️</span> {tr('Compare with others')} »
-              </a>
+              <>
+                <a href={compareHref({ players: [player], tournaments, tab: 'over-time' })} className="btn-antique">
+                  <span aria-hidden="true">📈</span> {tr('Chart over time')} »
+                </a>
+                <a href={compareHref({ players: [player], tournaments })} className="btn-antique">
+                  <span aria-hidden="true">⚖️</span> {tr('Compare with others')} »
+                </a>
+              </>
             )
           }
           chosen={

@@ -18,6 +18,7 @@ import {
   type Direction,
   type TournamentCategoryFilter,
 } from '../lib/achievements';
+import { roadHref } from '../lib/player-road';
 import { matrixHref, playerHref } from '../lib/player-view';
 import { editionName, isPromotion, matchesResult, peak, resultsHref, resultText, resultTotals, tournamentSummaries, victoryRate } from '../lib/results';
 import FilterInput from './FilterInput';
@@ -72,7 +73,7 @@ function Header({ player }: { player: Player }) {
       player={player}
       back={{ href: playerHref(player.name), label: tr('Player Profile') }}
       page="achievements"
-      hrefs={{ profile: playerHref(player.name), achievements: achievementsHref(player.name), years: matrixHref(player.name) }}
+      hrefs={{ profile: playerHref(player.name), achievements: achievementsHref(player.name), road: roadHref(player.name), years: matrixHref(player.name) }}
     />
   );
 }

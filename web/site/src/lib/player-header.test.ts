@@ -3,10 +3,11 @@ import { headerPeak, headerTitle, otherPlayerPages } from './player-header';
 
 describe('otherPlayerPages', () => {
   it.each([
-    ['the profile', 'profile', ['achievements', 'years']],
-    ['the achievements page', 'achievements', ['profile', 'years']],
-    ['Career Years', 'years', ['profile', 'achievements']],
-  ] as const)('links %s to the other two, in one order', (_, page, want) => {
+    ['the profile', 'profile', ['achievements', 'road', 'years']],
+    ['the achievements page', 'achievements', ['profile', 'road', 'years']],
+    ['the road page', 'road', ['profile', 'achievements', 'years']],
+    ['Career Years', 'years', ['profile', 'achievements', 'road']],
+  ] as const)('links %s to the others, in one order', (_, page, want) => {
     expect(otherPlayerPages(page)).toEqual(want);
   });
 });

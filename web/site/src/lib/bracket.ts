@@ -21,9 +21,9 @@ const LATE = [
 
 /**
  * bracketRounds names a bracket's rounds and adds those still to come: where the last round has an even number of groups,
- * empty rounds of half as many, down to one. A blitz knockout's first round is its Qualifiers. A bracket that ends in
- * one group names its last three rounds by their size (Quarter-finals, Semi-finals, Final); every other round is
- * numbered, the qualifiers aside.
+ * empty rounds of half as many, down to one. A CGE cup's rounds go by their stages, and those to come count on from the
+ * last. A blitz knockout, whose first round is its Qualifiers, numbers its rounds, and names the last three by their
+ * size (Quarter-finals, Semi-finals, Final) when it ends in one group.
  */
 export function bracketRounds(bracket: SeasonBracket): ViewRound[] {
   const sizes = bracket.rounds.map((r) => r.groups.length);
@@ -33,31 +33,48 @@ export function bracketRounds(bracket: SeasonBracket): ViewRound[] {
     last /= 2;
     rounds.push(Array.from({ length: last }, (_, i) => ({ name: `group ${i + 1}`, number: i + 1, state: 'never_played' as const, seats: [] })));
   }
-  const qualified = bracket.rounds[0]?.qualifiers === true ? 1 : 0;
-  const unit = qualified === 1 ? 'Match' : 'Group';
+  if (bracket.rounds[0]?.qualifiers !== true) {
+    return rounds.map((groups, i) => ({ ...cupRound(bracket.rounds, groups, i), state: stateOf(groups), unit: 'Group', groups }));
+  }
   const toFinal = rounds[rounds.length - 1]?.length === 1;
   return rounds.map((groups, i) => {
-    if (i < qualified) return { ...numbered(groups, 0, 'Seed'), name: tr('Qualifiers'), short: 'Q' };
+    const shape = { state: stateOf(groups), groups };
+    if (i === 0) return { ...shape, name: tr('Qualifiers'), short: 'Q', unit: 'Seed' };
     const fromEnd = rounds.length - 1 - i;
     const late = toFinal && fromEnd < LATE.length ? LATE[LATE.length - 1 - fromEnd] : undefined;
-    const round = numbered(groups, i - qualified, unit);
-    return late === undefined || late.groups !== groups.length ? round : { ...round, name: late.name, short: late.short };
+    const { name, short } = late?.groups === groups.length ? late : { name: tr('Round {round}', { round: i }), short: `R${i}` };
+    return { ...shape, name, short, unit: 'Match' };
   });
 }
 
-/** numbered is round i (from 0) of the groups, named by its number. */
-function numbered(groups: BracketGroup[], i: number, unit: ViewRound['unit']): ViewRound {
-  const state = groups.every((g) => g.seats.length === 0) ? 'to_come' : groups.every((g) => g.state === 'played') ? 'finished' : 'in_play';
-  return { name: tr('Round {round}', { round: i + 1 }), short: `R${i + 1}`, state, unit, groups };
+/** stateOf is how far a round's groups have got. */
+function stateOf(groups: BracketGroup[]): ViewRound['state'] {
+  if (groups.every((g) => g.seats.length === 0)) return 'to_come';
+  return groups.every((g) => g.state === 'played') ? 'finished' : 'in_play';
 }
 
-/** groupLabel names a group of round r: a qualifier by their seed, a round's only group by the round, else by its number (after the round's short name in the tree). */
+/** cupRound names round i (from 0) of a CGE cup: by its stage, or, still to come, the final or the next number after the last stage's. */
+function cupRound(stages: SeasonBracket['rounds'], groups: BracketGroup[], i: number): { name: string; short: string } {
+  const ahead = i - (stages.length - 1);
+  const last = /^(.*?)(\d+)$/.exec(stages[stages.length - 1]?.stage ?? '');
+  const counted = last === null ? tr('Round {round}', { round: i + 1 }) : `${last[1]}${Number(last[2]) + ahead}`;
+  const name = ahead <= 0 ? (stages[i]?.stage ?? '') : groups.length === 1 ? tr('Final') : counted;
+  return { name, short: name.replace(/^(R)ound (\d+)$|^(S)tage (\d+)$/, '$1$2$3$4') };
+}
+
+/** groupName is a group's name as CGE gives it, "group 20" with a capital; one without a name goes by its number. */
+export function groupName(name: string, number: number): string {
+  const n = name === '' ? String(number) : /^group (\d+)$/i.exec(name)?.[1];
+  return n === undefined ? name : tr('Group {group}', { group: n });
+}
+
+/** groupLabel names a group of round r: a qualifier by their seed, a round's only group by the round, else by its name, a blitz match by its number (after the round's short name in the tree). */
 export function groupLabel(rounds: ViewRound[], r: number, group: BracketGroup, titled: boolean): string {
   const x = rounds[r];
   if (x === undefined) return '';
   if (x.unit === 'Seed') return tr('Seed {seed}', { seed: group.seats[0]?.seed ?? group.number });
   if (x.groups.length === 1) return x.name;
-  const label = x.unit === 'Match' ? tr('Match {number}', { number: group.number }) : tr('Group {group}', { group: group.number });
+  const label = x.unit === 'Match' ? tr('Match {number}', { number: group.number }) : groupName(group.name, group.number);
   return titled ? `${x.short} · ${label}` : label;
 }
 
@@ -153,9 +170,16 @@ export function seatView(rounds: ViewRound[], r: number, group: BracketGroup, se
   return {
     through,
     out: played && !final && !through,
-    to: seat.next > 0 && next !== undefined ? `→ ${next.short} ${seat.next}` : champion ? tr('Champion') : '',
+    to: seat.next > 0 && next !== undefined ? `→ ${nextGroup(next, seat.next)}` : champion ? tr('Champion') : '',
     points: played && seat.points !== undefined ? pointsText(seat.points) : '',
   };
+}
+
+/** nextGroup names group number of a round where a player goes to it: "R5 20" for a numbered one, a CGE group's own name, or a round's only group by the round. */
+function nextGroup(round: ViewRound, number: number): string {
+  if (round.groups.length === 1 && round.unit === 'Group') return round.name;
+  const name = round.groups.find((g) => g.number === number)?.name ?? '';
+  return round.unit !== 'Group' || name === '' || /^group \d+$/i.test(name) ? `${round.short} ${number}` : name;
 }
 
 /** thirdPlaceSeat says how a seat of a blitz knockout's third-place match shows: once played, its winner through to third place and its loser out. */
@@ -209,11 +233,6 @@ export function road(rounds: ViewRound[], entrant: number, thirdPlace: BracketGr
     steps.push({ round: rounds.at(-1)?.name ?? '', final: false, group: thirdPlace, label: tr('Third-place match'), seat: s, result });
   }
   return steps;
-}
-
-/** bracketMap marks, round by round, which group a player (by entrant) was in. */
-export function bracketMap(rounds: ViewRound[], entrant: number): { name: string; cells: boolean[] }[] {
-  return rounds.map((r) => ({ name: r.name, cells: r.groups.map((g) => g.seats.some((s) => s.entrant === entrant)) }));
 }
 
 /** defaultRound is the round a bracket opens on: its latest with players. */
@@ -273,6 +292,13 @@ export function bracketPlayers(rounds: ViewRound[]): { name: string }[] {
   return [...names].sort((a, b) => a.localeCompare(b)).map((name) => ({ name }));
 }
 
+/** entrantNamed is the entrant with a name, in any case; null for one not in the bracket. */
+export function entrantNamed(rounds: ViewRound[], name: string): number | null {
+  const want = name.toLowerCase();
+  const seats = rounds.flatMap((r) => r.groups.flatMap((g) => g.seats));
+  return seats.find((s) => s.name.toLowerCase() === want)?.entrant ?? null;
+}
+
 /** allView shows every round. */
 export function allView(rounds: ViewRound[]): BracketView {
   return { first: 0, last: Math.max(rounds.length - 1, 0), anchor: null };
@@ -293,19 +319,20 @@ export function bracketCard(slug: string, editions: readonly BlitzEditionRow[]):
   return { href: bracketHref(slug), cta: tr('View the bracket') };
 }
 
-/** bracketHref is the address of every bracket, of a tournament's (its latest season), or of one season's. */
-export function bracketHref(slug?: string, season?: string): string {
+/** bracketHref is the address of every bracket, of a tournament's (its latest season), or of one season's, with a player's road open when one is named. */
+export function bracketHref(slug?: string, season?: string, player = ''): string {
   if (slug === undefined) return '/ratings/brackets/';
   const q = new URLSearchParams({ t: slug });
   if (season !== undefined) q.set('s', season);
+  if (player !== '') q.set('player', player);
   return `/ratings/brackets/?${q}`;
 }
 
-/** bracketParams reads the tournament (?t=) and season (?s=) an address names, null for none or one the API would refuse. */
-export function bracketParams(search: URLSearchParams): { slug: string | null; season: string | null } {
+/** bracketParams reads the tournament (?t=) and season (?s=) an address names, null for none or one the API would refuse, and the player (?player=) whose road to open, '' for none. */
+export function bracketParams(search: URLSearchParams): { slug: string | null; season: string | null; player: string } {
   const t = search.get('t');
   const s = search.get('s');
-  return { slug: t !== null && isSlug(t) ? t : null, season: s !== null && s !== '' && s.length <= 64 ? s : null };
+  return { slug: t !== null && isSlug(t) ? t : null, season: s !== null && s !== '' && s.length <= 64 ? s : null, player: search.get('player') ?? '' };
 }
 
 /** openingSeason is the season a bracket opens on: the one asked for when it has a bracket to draw, else the latest that has. */
@@ -315,25 +342,25 @@ export function openingSeason(seasons: readonly { label: string; bracket: boolea
   return played[played.length - 1]?.label ?? null;
 }
 
-/** ZOOMS are the tree's sizes, from the smallest. */
-const ZOOMS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.25, 1.5];
+/** ZOOMS are the sizes something drawn wide can be shown at, from the smallest. */
+const ZOOMS = [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.25, 1.5];
 
 /** fitZoom is the size that fits a tree of treeWidth into a box of boxWidth: never larger than full size or smaller than the least; full size before the box is measured. */
-export function fitZoom(boxWidth: number, treeWidth: number): number {
+export function fitZoom(boxWidth: number, treeWidth: number, least: number): number {
   if (boxWidth <= 0 || treeWidth <= 0) return 1;
-  return Math.min(1, Math.max(ZOOMS[0] ?? 0.4, boxWidth / treeWidth));
+  return Math.min(1, Math.max(least, boxWidth / treeWidth));
 }
 
 /** stepZoom is the next size in (dir 1) or out (dir −1) from zoom, staying at the largest or smallest. */
-export function stepZoom(zoom: number, dir: 1 | -1): number {
-  const next = dir === 1 ? ZOOMS.find((z) => z > zoom + 0.001) : [...ZOOMS].reverse().find((z) => z < zoom - 0.001);
+export function stepZoom(zoom: number, dir: 1 | -1, least: number): number {
+  const next = dir === 1 ? ZOOMS.find((z) => z > zoom + 0.001) : [...ZOOMS].reverse().find((z) => z < zoom - 0.001 && z >= least);
   return next ?? zoom;
 }
 
 /** pinchZoom is the size for a pinch that began at size from with the fingers start apart and is now at now apart, kept between the smallest and largest sizes. */
-export function pinchZoom(from: number, start: number, now: number): number {
+export function pinchZoom(from: number, start: number, now: number, least: number): number {
   if (start <= 0) return from;
-  return Math.min(ZOOMS[ZOOMS.length - 1] ?? 1.5, Math.max(ZOOMS[0] ?? 0.4, (from * now) / start));
+  return Math.min(ZOOMS[ZOOMS.length - 1] ?? 1.5, Math.max(least, (from * now) / start));
 }
 
 /** anchoredScroll is the scroll that keeps a point offset px into the tree where it was when its size goes from from to to. */

@@ -1,0 +1,30 @@
+/* A game on a player's road: its date, the table best first with scores, and the player's place. */
+.road-game .bracket-seat {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.road-game .bracket-name {
+  align-content: center;
+}
+.road-stage + .road-stage {
+  margin-top: 16px;
+}
+/* A ladder's climb: cards placed by the script, a line from each to the next behind them. */
+.climb-box {
+  position: relative;
+}
+.climb {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+.climb-line {
+  position: absolute;
+  inset: 0;
+  stroke: var(--edge-accent-deep);
+  stroke-width: calc(2px / var(--zoom, 1));
+}
+.climb .road-game {
+  position: absolute;
+  width: 150px;
+  list-style: none;
+}

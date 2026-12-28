@@ -21,6 +21,13 @@
   font-weight: 700;
   color: var(--text-main);
 }
+/* The way to how a result came about, on a line of its own under the tournament. */
+.records-table .ach-how {
+  display: flex;
+  width: fit-content;
+  margin-top: 0.4rem;
+  white-space: nowrap;
+}
 .records-table .ach-strong {
   font-weight: 600;
 }

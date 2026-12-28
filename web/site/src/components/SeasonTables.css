@@ -20,6 +20,15 @@
   gap: 0.75rem;
   margin-bottom: 0.4rem;
 }
+.season-tables-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.season-tables-intro p {
+  flex: 1 1 20rem;
+}
 .season-tables-head h4 {
   margin: 0;
 }

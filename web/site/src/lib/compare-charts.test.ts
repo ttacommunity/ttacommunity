@@ -4,7 +4,7 @@ import { chartedTournament, keepSlots, measuresOf, ratingChart, ratingSummaries,
 
 const result = (over: Partial<PlayerResult>): PlayerResult => ({
   slug: 'league', tournament: 'League', kind: 'league', shown: true, edition: '1', season: '1', season_name: '', stage_name: '', stage: '', stage_number: 1,
-  group: '', division: '', level: null, top_division: false, place: null, field: null, medal: null, games: 1, placings: [1, 0, 0, 0], table_size: 4,
+  group: '', division: '', level: null, top_division: false, place: null, field: null, medal: null, games: 1, placings: [1, 0, 0, 0], table_size: 4, bracket: false,
   opponents: 3, beaten: 3, rank: null, finished: '2025-01-01', last_played: '2025-01-01', ...over,
 });
 

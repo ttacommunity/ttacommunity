@@ -672,10 +672,9 @@ const rows = [
       </DesignSection>
 
       <DesignSection title="Spoiler buttons">
-        <p slot="about">A list that can give results away has a <code>SpoilerButton</code> to hide or reveal all of it, and each item may have a <code>RevealButton</code>.</p>
+        <p slot="about">A list that can give results away has a <code>SpoilerButton</code>, one choice for the whole site that the browser remembers, and each item may have a <code>RevealButton</code>, which is not remembered.</p>
         <p class="design-row">
-          <SpoilerButton shown={false} what="match scores" onToggle={() => {}} />
-          <SpoilerButton shown={true} what="match scores" onToggle={() => {}} />
+          <SpoilerButton />
           <RevealButton shown={false} what="scores" onToggle={() => {}} />
         </p>
       </DesignSection>

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import { statusClass } from '@ttac/shared/status';
-import { browserStorage } from '@ttac/shared/storage';
 import { viewerZone } from '@ttac/shared/time';
 import Tip from '@ttac/shared/Tip';
 import {
@@ -27,6 +26,7 @@ import Panel from './Panel';
 import PlayerLink from './PlayerLink';
 import { PulseMatchListView } from './PulseMatchesPanel';
 import { SpoilerButton } from './Spoilers';
+import { useSpoilers } from './useSpoilers';
 import Waiting from './Waiting';
 
 type ModeFilter = PulseMatchMode | 'all';
@@ -47,8 +47,6 @@ const STANDING_MODES: readonly { mode: PulseLeaderboardMode; label: string }[] =
   { mode: '2v2', label: '2v2' },
 ];
 
-const SPOILER_KEY = 'ttac.pulse.spoilerFree';
-
 interface Props {
   apiUrl: string;
   playerName: string;
@@ -67,7 +65,7 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
   const [matches, setMatches] = useState<PulseMatch[]>([]);
   const [matchesLoad, setMatchesLoad] = useState<LoadState>({ kind: 'loading' });
   const [boards, setBoards] = useState<Partial<Record<PulseLeaderboardMode, PulseLeaderboard | null>>>({});
-  const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
+  const spoilerFree = !useSpoilers();
 
   useEffect(() => {
     let alive = true;
@@ -131,14 +129,6 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
     void loadMatches();
   }, [loadMatches]);
 
-  const toggleSpoiler = () => {
-    setSpoilerFree((cur) => {
-      const next = !cur;
-      browserStorage()?.setItem(SPOILER_KEY, next ? '1' : '0');
-      return next;
-    });
-  };
-
   const lower = playerName.toLowerCase();
   const standingFor = (m: PulseLeaderboardMode) =>
     boards[m]?.entries.find((e) => e.player.toLowerCase() === lower) ?? null;
@@ -181,7 +171,7 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
               </select>
             </label>
           )}
-          <SpoilerButton shown={!spoilerFree} what="match scores" onToggle={toggleSpoiler} />
+          <SpoilerButton />
         </>
       }
     >

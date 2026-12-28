@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { sortRows } from '@ttac/shared/sort';
 import { count } from '@ttac/shared/numbers';
-import type { CatalogueGame } from '@ttac/shared/ratings';
-import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
+import type { CatalogueGame, CatalogueSeason } from '@ttac/shared/ratings';
+import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, latestPodium, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
 
 describe('catalogueHref', () => {
   it('links the list, or one tournament', () => {
@@ -344,5 +344,15 @@ describe('catalogueGameRow', () => {
   it('marks a game never played, with its label', () => {
     const row = catalogueGameRow({ ...game, state: 'never_played', rated: false, replay_code: null }, 'Season');
     expect([row.unplayed, row.tag, row.code]).toEqual([true, 'Never played', null]);
+  });
+});
+
+describe('latestPodium', () => {
+  const podium = [{ place: 1, name: 'Ann', final: '', finished: null, source: 'run' }] as unknown as CatalogueSeason['podium'];
+  it.each([
+    ['the last finished season, not the one being played', [{ label: '34', podium }, { label: '35', podium }, { label: '36', podium: [] }], '35'],
+    ['none where no season has one', [{ label: '1', podium: [] }], null],
+  ])('is %s', (_name, seasons, want) => {
+    expect(latestPodium(seasons)).toBe(want);
   });
 });
