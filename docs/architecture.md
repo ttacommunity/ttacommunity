@@ -166,7 +166,7 @@ The tables fall into these groups:
 | Group | What it holds | Tables (examples) | Written by |
 |---|---|---|---|
 | **Games** | Every game and its seats: players, culture, place, outcome, CGE game, account and times; its state (played, never played, unconfirmed, running, prepared). A seat CGE holds no player for is a player removed from the game: the load leaves it out. The engine still rates no pair with the name "Unknown player", which an earlier load gave such seats. The input to every run | `games`, `seats`, `players`, `player_accounts`, `import_batches`, `refused_rows` | load job |
-| **Catalogue and recorded facts** | Series, tournaments, stages and groups with their settings; what counts towards which ranking; and what games cannot say: official placements, divisions, podium and title overrides, rules, notes, cards, regulations, stories, CGE's own standings, community points | `series`, `tournaments`, `stages`, `groups`, `settings`, `rankings`, `ranking_series`, `cge_tournaments`, `tournament_official_placements`, `tournament_cards`, `community_scores`, `badges` | load job, admin |
+| **Catalogue and recorded facts** | Series, tournaments, stages and groups with their settings; what counts towards which ranking; and what games cannot say: official placements, divisions, podium and title overrides, rules, notes, cards, regulations, stories, CGE's own standings, community points | `series`, `tournaments`, `stages`, `groups`, `settings`, `rulesets`, `rankings`, `ranking_series`, `cge_tournaments`, `tournament_official_placements`, `tournament_cards`, `community_scores`, `badges` | load job, admin |
 | **Runs** | One row per computation: its ranking, engine version, input fingerprint, status, progress, whether it is protected; and which run each ranking publishes | `rating_runs`, `run_progress`, `current_run` | engine, admin |
 | **Run results** | Everything a run computes, each row keyed by `run_id`: ratings and history per model and format, the 1v1 pairs, each player's record and rank per format and year, their rank at each rating date, and seat statistics, the analysis pages' counts, calibration, titles, tournament standings, boards, records and achievements, the community leaderboard | `player_ratings`, `rating_history`, `pairwise_matches`, `player_year_records`, `player_year_ranks`, `player_period_ranks`, `player_seat_stats`, `seat_tier_stats`, `run_format_counts`, `player_titles`, `tournament_standings`, `tournament_records`, `community_rankings` | engine |
 | **Admin** | Who may use admin and with which role; an audit of every admin change and of players' changes to their own sign-ins and blitz games, which names members and accounts by id and a change by the fields it set, never a member's details; admins read it on admin's Audit tab | `admins`, `admin_audit` | admin |
@@ -539,6 +539,14 @@ a new or renamed tournament needs no code change:
 
 - **What it is**: `tournaments.kind` (league, cup or ladder) and, for a
   league, `top_divisions`, whose final standings make its podium
+- **How its podium is worked out**: its **ruleset** (`rulesets`), or a
+  season's own where its rules differed. A ruleset says where a podium
+  comes from (a final, the last stage's top group, points over every
+  stage…), whether players rank by points or by matches won, which
+  tiebreakers split them, and whether players still level share the place
+  or leave it open. The engine reads it at each run, so results follow
+  from the games. Admin sets a podium by hand only for a ruling the games
+  cannot show
 - **How it presents itself**: its card (icon, short description,
   information box, page subtitle, cadence), Format & Regulations, and
   stories

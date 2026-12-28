@@ -101,14 +101,15 @@ func addSeries(t *testing.T, pool *pgxpool.Pool, given ...string) {
 		WITH added AS (
 			INSERT INTO series (slug, name, original_name, kind, top_divisions, tournament_noun, stage_noun,
 			                    community_scoring, community_code, results_rules, divisions, division_tiers, super_gm,
-			                    record_min_games, podium_source)
+			                    record_min_games, ruleset_id)
 			SELECT slug, name, name, kind, coalesce(string_to_array(nullif(tops, ''), '|'), '{}'), season_noun, stage_noun,
 			       nullif(scoring, ''), nullif(code, ''), nullif(rules, ''),
 			       coalesce(string_to_array(nullif(divisions, ''), '|'), '{}'),
 			       coalesce(string_to_array(nullif(tiers, ''), ',')::smallint[], '{}'), super_gm, record_games,
-			       CASE WHEN results = 'worlds' THEN 'recorded'
-			            WHEN kind = 'league' OR results IN ('international', 'intermezzo', 'royal_league') THEN 'top_divisions'
-			            WHEN kind = 'cup' THEN 'final_stage' WHEN kind = 'ladder' THEN 'none' END
+			       (SELECT min(r.ruleset_id) FROM rulesets r WHERE r.podium =
+			           CASE WHEN results = 'worlds' THEN 'recorded'
+			                WHEN kind = 'league' OR results IN ('international', 'intermezzo', 'royal_league') THEN 'top_divisions'
+			                WHEN kind = 'cup' THEN 'final_stage' WHEN kind = 'ladder' THEN 'none' END)
 			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[],
 			            $9::text[], $10::text[], $11::text[], $12::bool[], $13::int[], $17::text[])
 			     AS x(slug, name, kind, tops, season_noun, stage_noun, scoring, code, results, divisions, tiers, super_gm,

@@ -240,8 +240,9 @@ func (*fakeAdmins) Tournament(_ context.Context, slug string) (store.AdminTourna
 		Kind: "cup", OriginalName: "World Championships", Points: map[int][]float64{2: nil, 3: {5, 2, 0}, 4: {6, 3, 1, 0}}, StageName: "Round",
 		Stories:           []store.Story{{Player: "alder440", Badge: "Reigning World Champion", Title: "2025", Text: "Won."}},
 		RatedPlayerCounts: []int{3, 4},
+		Ruleset:           new(int64(3)),
 		Divisions:         []store.Division{{Name: "Final", Tier: 1}, {Name: "Semi-final", Tier: 2}}, SuperGM: true, RecordMinGames: 3,
-		Seasons: []store.AdminSeason{{Label: "2025", OriginalName: "2025 Edition", Rated: true, InChampions: true, InCommunity: true, RunHere: true, Organiser: "Ember_Wolf", CGEOrganiser: "Lantern_Keeper", SortDate: &sortDate, FirstGame: &firstGame, TimeoutPenalty: -1, MissedRoundPoints: 4, Games: 3, Finished: 2, Players: 5, Stages: []store.AdminStage{{Label: "Stage 1", OriginalName: "Groups", Note: "n", Number: 1, Games: 2, Finished: 1, Players: 5}},
+		Seasons: []store.AdminSeason{{Label: "2025", OriginalName: "2025 Edition", Rated: true, InChampions: true, InCommunity: true, RunHere: true, Organiser: "Ember_Wolf", CGEOrganiser: "Lantern_Keeper", SortDate: &sortDate, FirstGame: &firstGame, Ruleset: new(int64(4)), TimeoutPenalty: -1, MissedRoundPoints: 4, Games: 3, Finished: 2, Players: 5, Stages: []store.AdminStage{{Label: "Stage 1", OriginalName: "Groups", Note: "n", Number: 1, Games: 2, Finished: 1, Players: 5}},
 			Podium: []store.PodiumEntry{{Place: 1, Name: "alder440"}}, PodiumNote: "CGE",
 			Suggested: []store.PodiumEntry{{Place: 1, Name: "birch550"}}, SuggestedFrom: "final_stage"}}}, nil
 }
@@ -258,6 +259,9 @@ func (f *fakeAdmins) SetTournament(_ context.Context, slug string, s store.Tourn
 	}
 	if slices.Contains(s.RatedPlayerCounts, 5) {
 		return store.ErrBadPlayerCounts
+	}
+	if s.Ruleset != nil && *s.Ruleset == 99 {
+		return store.ErrNoRuleset
 	}
 	if s.Kind == "tour" {
 		return store.ErrBadKind
@@ -365,6 +369,13 @@ func (f *fakeAdmins) ChangeSeason(ctx context.Context, slug, season string, c st
 		}},
 		{c.ClearSortDate, func() error {
 			f.notes = append(f.notes, fmt.Sprintf("season %s sorted by its first game", season))
+			return nil
+		}},
+		{c.Ruleset != nil, func() error {
+			if *c.Ruleset == 99 {
+				return store.ErrNoRuleset
+			}
+			f.notes = append(f.notes, fmt.Sprintf("season %s ruleset %d", season, *c.Ruleset))
 			return nil
 		}},
 		{c.TimeoutPenalty != nil, func() error { return f.SetSeasonPenalty(ctx, slug, season, *c.TimeoutPenalty) }},
@@ -585,6 +596,51 @@ func (f *fakeAdmins) RemoveBadge(_ context.Context, id int64) error {
 		return store.ErrNoBadge
 	}
 	f.notes = append(f.notes, fmt.Sprintf("remove badge %d", id))
+	return nil
+}
+
+func (*fakeAdmins) Rulesets(context.Context) ([]store.Ruleset, error) {
+	return []store.Ruleset{{ID: 3, Name: "Ladder", Podium: "top_group", RankBy: "matches", Tiebreak2p: new(""), Tiebreak3pPlus: new(""), LevelPlaces: "shared", UsedBy: []string{"Duel Cup"}}}, nil
+}
+
+func (f *fakeAdmins) AddRuleset(_ context.Context, r store.Ruleset) (int64, error) {
+	if err := fakeRuleset(r); err != nil {
+		return 0, err
+	}
+	f.notes = append(f.notes, fmt.Sprintf("add ruleset %s %s %s %s %s", r.Name, r.Podium, r.RankBy, deref(r.Tiebreak2p), r.LevelPlaces))
+	return 4, nil
+}
+
+func (f *fakeAdmins) SetRuleset(_ context.Context, r store.Ruleset) error {
+	if r.ID != 3 {
+		return store.ErrNoRuleset
+	}
+	if err := fakeRuleset(r); err != nil {
+		return err
+	}
+	f.notes = append(f.notes, fmt.Sprintf("set ruleset %d %s", r.ID, r.Name))
+	return nil
+}
+
+func (f *fakeAdmins) RemoveRuleset(_ context.Context, id int64) error {
+	switch id {
+	case 3:
+		return store.ErrRulesetUsed
+	case 4:
+		f.notes = append(f.notes, "remove ruleset 4")
+		return nil
+	}
+	return store.ErrNoRuleset
+}
+
+// fakeRuleset refuses a taken name and an empty one.
+func fakeRuleset(r store.Ruleset) error {
+	switch r.Name {
+	case "Taken":
+		return store.ErrRulesetExists
+	case "":
+		return store.ErrBadRuleset
+	}
 	return nil
 }
 

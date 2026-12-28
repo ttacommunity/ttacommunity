@@ -166,6 +166,7 @@ func TestPodiumChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
 		{"an organiser for no such season", "/v1/admin/tournaments/worlds/seasons/1999", site, `{"organiser": "Ember_Wolf"}`, http.StatusNotFound},
 		{"a sort date that is no day", "/v1/admin/tournaments/worlds/seasons/2025", site, `{"sort_date": "2025-02-30"}`, http.StatusBadRequest},
 		{"a sort date set and cleared at once", "/v1/admin/tournaments/worlds/seasons/2025", site, `{"sort_date": "2025-06-01", "clear_sort_date": true}`, http.StatusBadRequest},
+		{"no such ruleset", "/v1/admin/tournaments/worlds/seasons/2025", site, `{"ruleset_id": 99}`, http.StatusBadRequest},
 		{"a sort date for no such season", "/v1/admin/tournaments/worlds/seasons/1999", site, `{"sort_date": "2025-06-01"}`, http.StatusNotFound},
 	}
 	for _, tt := range tests {
@@ -428,6 +429,8 @@ func TestAnOrganiserChangesASeasonAndItIsAuditedOnce(t *testing.T) {
 		{"its organiser removed", `{"organiser": ""}`, "season 2023 Play Off organiser "},
 		{"its sort date", `{"sort_date": "2024-06-01"}`, "season 2023 Play Off sorted by 2024-06-01"},
 		{"its sort date removed", `{"clear_sort_date": true}`, "season 2023 Play Off sorted by its first game"},
+		{"its own ruleset", `{"ruleset_id": 4}`, "season 2023 Play Off ruleset 4"},
+		{"the tournament's ruleset again", `{"ruleset_id": 0}`, "season 2023 Play Off ruleset 0"},
 		{"renamed in place", `{"new_season": " 2023 "}`, "season 2023 Play Off to  as 2023"},
 		{"moved", `{"move_to_tournament": "worlds_play_off", "new_season": "2023"}`, "season 2023 Play Off to worlds_play_off as 2023"},
 		{"its stages renamed", `{"stage_labels": {"Stage 1": " Qualification ", "": "Round 1"}}`,
@@ -448,7 +451,7 @@ func TestAnOrganiserChangesASeasonAndItIsAuditedOnce(t *testing.T) {
 	}
 	rec := adminDo(t, &fakeAdmins{}, http.MethodGet, "/v1/admin/tournaments/worlds", "", "")
 	wantJSON(t, rec.Body.Bytes(), "seasons.0", `{"in_community": true, "in_champions": true, "run_here": true,
-		"organiser": "Ember_Wolf", "cge_organiser": "Lantern_Keeper", "sort_date": "2025-06-01", "first_game": "2025-03-01"}`)
+		"organiser": "Ember_Wolf", "cge_organiser": "Lantern_Keeper", "sort_date": "2025-06-01", "first_game": "2025-03-01", "ruleset_id": 4}`)
 }
 
 func TestAnAdminTogglesSuperBlitzRated(t *testing.T) {

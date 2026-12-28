@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as req from './admin-requests';
 
+const RULESET = { name: 'Duels', description: '', podium: 'top_group' as const, rank_by: 'matches' as const, tiebreak_2p: '', tiebreak_3p_plus: '', level_places: 'shared' as const };
 const BADGE = { id: 7, label: 'TD', description: 'Runs it', players: ['ann', 'bob'] };
 const NEWS = { title: 'Ratings out', body: '', link: null, audience: 'site' as const, published_at: '2026-12-01T09:00:00.000Z', banner_until: null };
 const ENDPOINT = { name: 'Admins', url: 'https://discord.com/api/webhooks/100000000000000001/token', events: ['sign_up' as const], prefix: '[dev]' };
@@ -18,6 +19,7 @@ describe('admin requests', () => {
     ['a stage note, trimmed, to a season to escape', req.setNote('worlds', '2023 Play/Off', 'Stage 1', ' Best of three '), '/api/tournaments/worlds/seasons/2023%20Play%2FOff', 'PATCH', { stage_notes: { 'Stage 1': 'Best of three' } }],
     ['a season organiser, trimmed', req.setOrganiser('worlds', '2024', ' Ember_Wolf '), '/api/tournaments/worlds/seasons/2024', 'PATCH', { organiser: 'Ember_Wolf' }],
     ['a season sort date', req.setSortDate('worlds', '2024', '2024-06-01'), '/api/tournaments/worlds/seasons/2024', 'PATCH', { sort_date: '2024-06-01' }],
+    ['a season ruleset', req.setSeasonRuleset('worlds', '2023 Play Off', 4), '/api/tournaments/worlds/seasons/2023%20Play%20Off', 'PATCH', { ruleset_id: 4 }],
     ['a season sort date removed', req.setSortDate('worlds', '2023 Play Off', ''), '/api/tournaments/worlds/seasons/2023%20Play%20Off', 'PATCH', { clear_sort_date: true }],
     ['a time-out penalty', req.setSeasonPoints('international', '30', 'timeout_penalty', -1), '/api/tournaments/international/seasons/30', 'PATCH', { timeout_penalty: -1 }],
     ['points for a missed round', req.setSeasonPoints('french_open', '2026', 'missed_round_points', 4), '/api/tournaments/french_open/seasons/2026', 'PATCH', { missed_round_points: 4 }],
@@ -85,6 +87,9 @@ describe('admin requests', () => {
     // Players' sign-ins
     ['unlinking an account', req.unlinkAccount(3), '/api/accounts/3/member', 'DELETE', undefined],
     ['removing an account', req.removeAccount(3), '/api/accounts/3', 'DELETE', undefined],
+    ['a new ruleset, trimmed', req.addRuleset({ ...RULESET, name: ' Duels ' }), '/api/rulesets', 'POST', RULESET],
+    ['a ruleset, trimmed', req.setRuleset(7, { ...RULESET, description: ' ' }), '/api/rulesets/7', 'PUT', RULESET],
+    ['removing a ruleset', req.removeRuleset(7), '/api/rulesets/7', 'DELETE', undefined],
     ['a new badge, trimmed', req.addBadge(' Founder ', ' Was there '), '/api/badges', 'POST', { label: 'Founder', description: 'Was there' }],
     ['a badge, trimmed', req.setBadge(7, ' Founder ', ''), '/api/badges/7', 'PUT', { label: 'Founder', description: '' }],
     ['removing a badge', req.removeBadge(7), '/api/badges/7', 'DELETE', undefined],

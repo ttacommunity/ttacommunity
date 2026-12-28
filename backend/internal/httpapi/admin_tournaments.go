@@ -15,7 +15,7 @@ import (
 )
 
 // refused are the store's answers to a change it will not make, each a request the admin can correct.
-var refused = []error{store.ErrBadScoring, store.ErrBadLevelName, store.ErrBadPlayerCounts, store.ErrTwoRatedTracks, store.ErrBadKind, store.ErrBadPodiumSource, store.ErrGroupCycle,
+var refused = []error{store.ErrBadScoring, store.ErrBadLevelName, store.ErrBadPlayerCounts, store.ErrTwoRatedTracks, store.ErrBadKind, store.ErrNoRuleset, store.ErrLeagueRuleset, store.ErrGroupCycle,
 	store.ErrBadLeagueRules,
 	store.ErrBadGroup, store.ErrNotAGroup, store.ErrBadPenalty, store.ErrBadMissedRoundPoints, store.ErrBadPodium, store.ErrBadCard, store.ErrBadStory,
 	store.ErrSeasonHasGames, store.ErrSeasonExists, store.ErrNoPlayer, store.ErrStageExists, store.ErrBadStageLabel, store.ErrMoveChangesRatings}
@@ -65,19 +65,14 @@ func (s *server) GetAdminTournament(ctx context.Context, req GetAdminTournamentR
 		}
 		seasons[j] = AdminSeason{Label: se.Label, OriginalName: se.OriginalName, Note: se.Note, HasGames: se.HasGames, Rated: se.Rated,
 			InChampions: se.InChampions, InCommunity: se.InCommunity, RunHere: se.RunHere, Organiser: se.Organiser, CgeOrganiser: se.CGEOrganiser,
-			SortDate: dateOf(se.SortDate), FirstGame: dateOf(se.FirstGame),
+			SortDate: dateOf(se.SortDate), FirstGame: dateOf(se.FirstGame), RulesetId: se.Ruleset,
 			TimeoutPenalty: se.TimeoutPenalty, MissedRoundPoints: se.MissedRoundPoints, Stages: stages,
 			Podium: podiumEntries(se.Podium), PodiumNote: se.PodiumNote, SuggestedPodium: podiumEntries(se.Suggested),
 			SuggestedFrom: AdminSeasonSuggestedFrom(se.SuggestedFrom), Games: se.Games, Finished: se.Finished, Players: se.Players}
 	}
-	var ps *PodiumSource
-	if t.PodiumSource != "" {
-		s := PodiumSource(t.PodiumSource)
-		ps = &s
-	}
 	out := AdminTournament{Slug: t.Slug, Name: t.Name, OriginalName: t.OriginalName, Parent: t.Parent, Description: t.Description,
 		IsGroup: t.IsGroup, Games: t.Games, FirstGame: dateOf(t.FirstGame), LastGame: dateOf(t.LastGame), Kind: TournamentKind(t.Kind),
-		PodiumSource: ps,
+		RulesetId:    t.Ruleset,
 		TopDivisions: append([]string{}, t.TopDivisions...), Visible: t.Visible, Rated: t.Rated, SuperblitzRated: t.SuperBlitzRated, Community: t.Community, Blitz: t.Blitz, Bracket: t.Bracket, CardShown: t.CardShown, HallPanel: t.HallPanel,
 		Points2p: append(PlacePoints{}, t.Points[2]...), Points3p: append(PlacePoints{}, t.Points[3]...),
 		Points4p: append(PlacePoints{}, t.Points[4]...), SeasonName: t.SeasonName, StageName: t.StageName, Card: tournamentCard(t.Card),
@@ -100,16 +95,12 @@ func leagueDivisions(list []store.Division) []LeagueDivision {
 func tournamentSettings(b *TournamentSettings) (store.TournamentSettings, bool) {
 	settings := store.TournamentSettings{Visible: b.Visible, Rated: b.Rated, SuperBlitzRated: b.SuperblitzRated, Community: b.Community, Blitz: b.Blitz, Bracket: b.Bracket, CardShown: b.CardShown, HallPanel: b.HallPanel,
 		SeasonName: b.SeasonName, StageName: b.StageName, Parent: b.Parent, Description: b.Description, Name: b.Name,
-		FormatSummary: b.FormatSummary, SuperGM: b.SuperGm, RecordMinGames: b.RecordMinGames}
+		FormatSummary: b.FormatSummary, SuperGM: b.SuperGm, RecordMinGames: b.RecordMinGames, Ruleset: b.RulesetId}
 	if b.Divisions != nil {
 		settings.Divisions = make([]store.Division, len(*b.Divisions))
 		for i, d := range *b.Divisions {
 			settings.Divisions[i] = store.Division{Name: d.Name, Tier: d.Tier}
 		}
-	}
-	if b.PodiumSource != nil {
-		s := string(*b.PodiumSource)
-		settings.PodiumSource = &s
 	}
 	if b.RatedPlayerCounts != nil {
 		settings.RatedPlayerCounts = *b.RatedPlayerCounts
@@ -129,7 +120,7 @@ func tournamentSettings(b *TournamentSettings) (store.TournamentSettings, bool) 
 		}
 	}
 	asked := b.Visible != nil || b.Rated != nil || b.SuperblitzRated != nil || b.Community != nil || b.Blitz != nil || b.Bracket != nil || b.CardShown != nil || b.HallPanel != nil || b.RatedPlayerCounts != nil || b.Kind != nil ||
-		b.PodiumSource != nil || b.TopDivisions != nil || settings.Points != nil || b.SeasonName != nil || b.StageName != nil ||
+		b.RulesetId != nil || b.TopDivisions != nil || settings.Points != nil || b.SeasonName != nil || b.StageName != nil ||
 		b.Parent != nil || b.Description != nil || b.Name != nil || b.FormatSummary != nil || leagueRules(b)
 	return settings, asked
 }
@@ -227,7 +218,7 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 	}
 	c := store.SeasonChange{Rated: b.Rated, InChampions: b.InChampions, InCommunity: b.InCommunity, RunHere: b.RunHere,
 		TimeoutPenalty: b.TimeoutPenalty, MissedRoundPoints: b.MissedRoundPoints, Note: b.Note, ClearPodium: b.ClearPodium != nil && *b.ClearPodium,
-		ClearSortDate: b.ClearSortDate != nil && *b.ClearSortDate}
+		ClearSortDate: b.ClearSortDate != nil && *b.ClearSortDate, Ruleset: b.RulesetId}
 	if b.SortDate != nil {
 		c.SortDate = &b.SortDate.Time
 	}
@@ -265,7 +256,7 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		c.StageLabels = *b.StageLabels
 	}
 	if c.Podium == nil && !c.ClearPodium && c.Rated == nil && c.InChampions == nil && c.InCommunity == nil && c.RunHere == nil &&
-		c.Organiser == nil && c.SortDate == nil && !c.ClearSortDate && c.TimeoutPenalty == nil && c.MissedRoundPoints == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil &&
+		c.Organiser == nil && c.SortDate == nil && !c.ClearSortDate && c.Ruleset == nil && c.TimeoutPenalty == nil && c.MissedRoundPoints == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil &&
 		c.NewSeason == nil && len(c.StageLabels) == 0 {
 		return store.SeasonChange{}, "nothing to change"
 	}

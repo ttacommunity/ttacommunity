@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sortRows } from '@ttac/shared/sort';
 import { count } from '@ttac/shared/numbers';
 import type { CatalogueGame, CatalogueSeason } from '@ttac/shared/ratings';
-import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, latestPodium, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
+import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, latestPodium, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, placeShared, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
 
 describe('catalogueHref', () => {
   it('links the list, or one tournament', () => {
@@ -354,5 +354,21 @@ describe('latestPodium', () => {
     ['none where no season has one', [{ label: '1', podium: [] }], null],
   ])('is %s', (_name, seasons, want) => {
     expect(latestPodium(seasons)).toBe(want);
+  });
+});
+
+describe('placeShared', () => {
+  it.each([
+    ['two second: nobody is third', [1, 2, 2], 3, true],
+    ['two first: nobody is second', [1, 1, 3], 2, true],
+    ['two first: the next is third', [1, 1, 3], 3, false],
+    ['three first: nobody is third', [1, 1, 1], 3, true],
+    ['third not recorded', [1, 2], 3, false],
+    ['nothing recorded', [], 1, false],
+  ])('tells a place taken up by a tie above from one not recorded: %s', (_name, places, place, want) => {
+    expect(placeShared(places.map((p) => ({ place: p, final: '' })), place)).toBe(want);
+  });
+  it('does not take the winners of two finals for a tie', () => {
+    expect(placeShared([{ place: 1, final: 'Odd Games' }, { place: 1, final: 'Even Games' }], 2)).toBe(false);
   });
 });

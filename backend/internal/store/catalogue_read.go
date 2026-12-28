@@ -821,7 +821,7 @@ func (r *RatingsReader) addPodiums(ctx context.Context, run int64, slugs []strin
 		SELECT d.series, d.season, d.place, p.name, d.finished, CASE d.source WHEN 'knockout' THEN 'Final and third-place match'
 		       WHEN 'top_group' THEN 'Top group''s standings' WHEN 'all_stages' THEN 'Points over every stage' ELSE 'Final''s standings' END
 		FROM tournament_derived_podiums d JOIN players p USING (player_id)
-		WHERE d.run_id = $2 AND d.series = ANY($1) AND d.source <> 'edition' ORDER BY d.series, d.season, d.place`, slugs, run)
+		WHERE d.run_id = $2 AND d.series = ANY($1) AND d.source <> 'edition' ORDER BY d.series, d.season, d.place, p.name`, slugs, run)
 	if err != nil {
 		return fmt.Errorf("reading worked-out podiums: %w", err)
 	}

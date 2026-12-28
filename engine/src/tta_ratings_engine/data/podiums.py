@@ -1,12 +1,12 @@
-"""The podiums a run works out once a tournament finishes: a cup's from its final's games, a blitz cup's from its
-knockout's final and third-place match, a top_group league's from its top group's points, and an all_stages
-tournament's from its points over every stage."""
+"""The podiums a run works out once a tournament finishes, by its ruleset: from its final's games, its top group's or
+its points over every stage; a blitz cup's from its knockout's final and third-place match."""
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from datetime import date
 from typing import NamedTuple
 
+from tta_ratings_engine.data.champions import match_points
 from tta_ratings_engine.data.db import DictConnection, require_running
 from tta_ratings_engine.data.players import Player
 from tta_ratings_engine.data.seats import SEAT_COLUMNS, Seat, seats_of
@@ -17,6 +17,15 @@ _WINNER_SCORE = "winnerScore"
 # The stage_settings columns _tiebreaks_of reads, for a view aliased ss.
 _TIEBREAK_COLUMNS = "ss.tiebreak_2p, ss.tiebreak_3p_plus, ss.winner_score_minimum"
 
+# The rulesets join of a season aliased t of a series aliased se, as r, and the columns _tiebreaks_of and _ruleset_of
+# read for it and the stage's settings, ss.
+_RULESET = "JOIN rulesets r ON r.ruleset_id = coalesce(t.ruleset_id, se.ruleset_id)"
+_RULESET_COLUMNS = (
+    "coalesce(r.tiebreak_2p, ss.tiebreak_2p) AS tiebreak_2p, "
+    "coalesce(r.tiebreak_3p_plus, ss.tiebreak_3p_plus) AS tiebreak_3p_plus, ss.winner_score_minimum, "
+    "r.rank_by, r.level_places, r.tiebreak_2p IS NULL AS cge_ties"
+)
+
 
 class Tiebreaks(NamedTuple):
     """A stage's tiebreakers by CGE's names, in order: for two players level on points, and for more; and the least
@@ -25,6 +34,19 @@ class Tiebreaks(NamedTuple):
     two: tuple[str, ...]
     more: tuple[str, ...]
     minimum: float
+
+
+class Ruleset(NamedTuple):
+    """How a ruleset ranks players: by the matches they won rather than their points, whether players still level
+    share a place rather than wait for a ruling, and whether CGE's rules split ties, so fewer games does too."""
+
+    by_matches: bool = False
+    shared: bool = False
+    cge_ties: bool = True
+
+
+# How CGE ranks a group: by points and its own tiebreakers, a level place left for a ruling.
+CGE_RANKING = Ruleset()
 
 
 class Podium(NamedTuple):
@@ -49,19 +71,20 @@ class Match(NamedTuple):
 
 
 def group_podium(
-    games: Sequence[list[Seat]], tiebreaks: Tiebreaks
+    games: Sequence[list[Seat]], tiebreaks: Tiebreaks, ruleset: Ruleset = CGE_RANKING
 ) -> list[tuple[int, Player]]:
-    """Returns a group's podium places, best first, as CGE ranks a group: by points, then the stage's tiebreakers in
-    order, then fewer games. CGE orders players still level by chance, so the first place players share, and those
-    below it, are left out for a ruling."""
+    """Returns a group's podium places, best first: by points or matches won, then the tiebreakers in order, then,
+    where CGE's rules split ties, fewer games. Players still level share a place, or that place and those below it
+    are left out for a ruling, as ruleset says; a tiebreaker we cannot apply always leaves them out."""
     points: defaultdict[Player, float] = defaultdict(float)
     played: Counter[Player] = Counter()
     for seats in games:
         for s in seats:
             points[s.player] += s.points or 0.0
             played[s.player] += 1
+    ranked_by = match_points(games) if ruleset.by_matches else points
     levels: defaultdict[float, list[Player]] = defaultdict(list)
-    for player, total in points.items():
+    for player, total in ranked_by.items():
         levels[round(total, 6)].append(player)
     places: list[tuple[int, Player]] = []
     for total in sorted(levels, reverse=True):
@@ -70,23 +93,33 @@ def group_podium(
         keys = [_tiebreak(rule, level, games, tiebreaks.minimum) for rule in rules]
         if len(level) > 1 and None in keys:
             return places
-        rank = {q: (*(k[q] for k in keys if k), played[q]) for q in level}
-        for q in sorted(level, key=lambda q: rank[q]):
-            if sum(r == rank[q] for r in rank.values()) > 1:
-                return places
-            places.append((len(places) + 1, q))
-            if len(places) == 3:
+        fewer = played if ruleset.cge_ties else dict.fromkeys(level, 0)
+        rank = {q: (*(k[q] for k in keys if k), fewer[q]) for q in level}
+        for r in sorted(set(rank.values())):
+            if not _place(places, [q for q in level if rank[q] == r], ruleset.shared):
                 return places
     return places
 
 
+def _place(places: list[tuple[int, Player]], level: list[Player], shared: bool) -> bool:
+    """Adds the next place to a podium, for the players level on it, by name; none when they are several and do not
+    share. Returns whether there is a place after it."""
+    if len(level) > 1 and not shared:
+        return False
+    place = len(places) + 1
+    places.extend((place, q) for q in sorted(level))
+    return len(places) < 3
+
+
 def stages_podium(
-    stages: Sequence[Sequence[list[Seat]]], missed: float = 0.0
+    stages: Sequence[Sequence[list[Seat]]],
+    missed: float = 0.0,
+    ruleset: Ruleset = CGE_RANKING,
 ) -> list[tuple[int, Player]]:
     """Returns a season's podium places, best first, from the games of its stages in order: by points over every
     stage, a player who joined late given missed for each stage before their first game; players level split by
-    their points up to the stage before the last, then up to the one before that. The first place players still
-    share, and those below it, are left out for a ruling."""
+    their points up to the stage before the last, then up to the one before that. Players still level share a place,
+    or that place and those below it are left out for a ruling, as ruleset says."""
     first: dict[Player, int] = {}
     for n, games in enumerate(stages):
         for seats in games:
@@ -103,10 +136,9 @@ def stages_podium(
             upto[q].append(round(totals[q], 6))
     rank = {q: tuple(reversed(v)) for q, v in upto.items()}
     places: list[tuple[int, Player]] = []
-    for q in sorted(rank, key=lambda q: rank[q], reverse=True)[:3]:
-        if sum(r == rank[q] for r in rank.values()) > 1:
+    for r in sorted(set(rank.values()), reverse=True):
+        if not _place(places, [q for q in rank if rank[q] == r], ruleset.shared):
             break
-        places.append((len(places) + 1, q))
     return places
 
 
@@ -120,6 +152,13 @@ def _tiebreaks_of(row: dict) -> Tiebreaks:
         names(row["tiebreak_2p"]),
         names(row["tiebreak_3p_plus"]),
         row["winner_score_minimum"] or 0.0,
+    )
+
+
+def _ruleset_of(row: dict) -> Ruleset:
+    """Returns the ruleset of a loader's row."""
+    return Ruleset(
+        row["rank_by"] == "matches", row["level_places"] == "shared", row["cge_ties"]
     )
 
 
@@ -181,7 +220,8 @@ def _finished_cups(conn: DictConnection) -> list[dict]:
             UNION ALL SELECT c.series_id FROM in_editions e JOIN series c ON c.parent_id = e.series_id),
         cup AS (
             SELECT se.slug, t.tournament_id, t.label FROM series se JOIN tournaments t USING (series_id)
-            WHERE se.podium_source = 'final_stage' AND se.results_rules IS NULL
+            {_RULESET}
+            WHERE r.podium = 'final_stage' AND se.results_rules IS NULL
               AND se.series_id NOT IN (SELECT series_id FROM in_editions)
               AND NOT EXISTS (SELECT FROM blitz_rounds r WHERE r.tournament_id = t.tournament_id AND r.kind = 'knockout')
               AND {_FINISHED}),
@@ -189,8 +229,10 @@ def _finished_cups(conn: DictConnection) -> list[dict]:
             SELECT DISTINCT ON (cup.tournament_id) cup.slug, cup.label, gr.stage_id
             FROM cup JOIN stages x USING (tournament_id) JOIN groups gr USING (stage_id) JOIN games g USING (group_id)
             WHERE g.state = 'played' ORDER BY cup.tournament_id, g.date DESC, gr.stage_id DESC)
-        SELECT final.slug AS series, final.label AS season, m.group_id, m.date, {_TIEBREAK_COLUMNS}, {SEAT_COLUMNS}
-        FROM final JOIN game_lines m USING (stage_id) JOIN stage_settings ss USING (stage_id) WHERE m.state = 'played' ORDER BY m.date, m.game_id
+        SELECT final.slug AS series, final.label AS season, m.group_id, m.date, {_RULESET_COLUMNS}, {SEAT_COLUMNS}
+        FROM final JOIN game_lines m USING (stage_id) JOIN stage_settings ss USING (stage_id)
+        JOIN tournaments t ON t.tournament_id = m.tournament_id JOIN series se ON se.series_id = t.series_id {_RULESET}
+        WHERE m.state = 'played' ORDER BY m.date, m.game_id
         """
     ).fetchall()
 
@@ -202,7 +244,8 @@ def _finished_top_groups(conn: DictConnection) -> list[dict]:
         f"""
         WITH season AS (
             SELECT se.slug, t.tournament_id, t.label FROM series se JOIN tournaments t USING (series_id)
-            WHERE se.podium_source = 'top_group'
+            {_RULESET}
+            WHERE r.podium = 'top_group'
               AND NOT EXISTS (SELECT FROM stages x JOIN groups gr USING (stage_id) JOIN games g USING (group_id)
                               WHERE x.tournament_id = t.tournament_id AND g.state IN ('prepared', 'running'))),
         last AS (
@@ -213,8 +256,10 @@ def _finished_top_groups(conn: DictConnection) -> list[dict]:
             SELECT DISTINCT ON (last.stage_id) last.slug, last.label, gr.group_id
             FROM last JOIN groups gr USING (stage_id) WHERE gr.cge_group IS NOT NULL
             ORDER BY last.stage_id, gr.cge_group)
-        SELECT top.slug AS series, top.label AS season, m.date, {_TIEBREAK_COLUMNS}, {SEAT_COLUMNS}
-        FROM top JOIN game_lines m USING (group_id) JOIN stage_settings ss USING (stage_id) WHERE m.state = 'played' ORDER BY m.date, m.game_id
+        SELECT top.slug AS series, top.label AS season, m.date, {_RULESET_COLUMNS}, {SEAT_COLUMNS}
+        FROM top JOIN game_lines m USING (group_id) JOIN stage_settings ss USING (stage_id)
+        JOIN tournaments t ON t.tournament_id = m.tournament_id JOIN series se ON se.series_id = t.series_id {_RULESET}
+        WHERE m.state = 'played' ORDER BY m.date, m.game_id
         """
     ).fetchall()
 
@@ -226,10 +271,12 @@ def _finished_all_stages(conn: DictConnection) -> list[dict]:
     return conn.execute(
         f"""
         WITH season AS MATERIALIZED (
-            SELECT se.slug, t.tournament_id, t.label FROM series se JOIN tournaments t USING (series_id)
-            WHERE se.podium_source = 'all_stages' AND {_FINISHED})
+            SELECT se.slug, t.tournament_id, t.label, r.rank_by, r.level_places, r.tiebreak_2p IS NULL AS cge_ties
+            FROM series se JOIN tournaments t USING (series_id) {_RULESET}
+            WHERE r.podium = 'all_stages' AND {_FINISHED})
         SELECT season.slug AS series, season.label AS season, x.stage_id, m.date,
-               coalesce(ts.missed_round_points, 0) AS missed_round_points, {SEAT_COLUMNS}
+               coalesce(ts.missed_round_points, 0) AS missed_round_points,
+               season.rank_by, season.level_places, season.cge_ties, {SEAT_COLUMNS}
         FROM season JOIN stages x USING (tournament_id) JOIN game_lines m USING (stage_id)
         LEFT JOIN settings ts ON ts.tournament_id = season.tournament_id
         WHERE m.state = 'played'
@@ -287,7 +334,11 @@ def worked_out_podiums(
         if len({r["group_id"] for r in rows}) == 1:
             add(
                 key,
-                group_podium([seats_of(r) for r in rows], _tiebreaks_of(rows[0])),
+                group_podium(
+                    [seats_of(r) for r in rows],
+                    _tiebreaks_of(rows[0]),
+                    _ruleset_of(rows[0]),
+                ),
                 max(r["date"] for r in rows),
                 "final",
             )
@@ -297,7 +348,11 @@ def worked_out_podiums(
     for key, rows in tops.items():
         add(
             key,
-            group_podium([seats_of(r) for r in rows], _tiebreaks_of(rows[0])),
+            group_podium(
+                [seats_of(r) for r in rows],
+                _tiebreaks_of(rows[0]),
+                _ruleset_of(rows[0]),
+            ),
             max(r["date"] for r in rows),
             "top_group",
         )
@@ -310,7 +365,11 @@ def worked_out_podiums(
             stages.setdefault(r["stage_id"], []).append(seats_of(r))
         add(
             key,
-            stages_podium(list(stages.values()), rows[0]["missed_round_points"]),
+            stages_podium(
+                list(stages.values()),
+                rows[0]["missed_round_points"],
+                _ruleset_of(rows[0]),
+            ),
             max(r["date"] for r in rows),
             "all_stages",
         )

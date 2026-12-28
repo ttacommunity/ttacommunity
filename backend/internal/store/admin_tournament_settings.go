@@ -39,8 +39,8 @@ type TournamentSettings struct {
 	Parent, Description, Name *string
 	// FormatSummary replaces its format in brief, trimmed (nil unchanged, "" none).
 	FormatSummary *string
-	// PodiumSource is how its podium is derived: top_divisions, final_stage, top_group, all_stages, recorded, or none (nil unchanged).
-	PodiumSource *string
+	// Ruleset is the id of the ruleset its podiums are worked out by, 0 for none (nil unchanged).
+	Ruleset *int64
 	// Divisions replace a league's divisions and their title tiers, highest first (nil unchanged, empty none);
 	// SuperGM and RecordMinGames set whether a top-division win makes a Super GM and the fewest games a season
 	// record needs (nil unchanged).
@@ -67,9 +67,6 @@ func divisions(names []string, tiers []int16) []Division {
 // ErrBadLeagueRules means a division without a name, listed twice or with a tier outside 1 to 7, or a negative
 // number of games for a season record.
 var ErrBadLeagueRules = errors.New("each division has a name, appears once and has a tier from 1 to 7; a season record needs zero or more games")
-
-// ErrBadPodiumSource means a podium source other than top_divisions, final_stage, top_group, all_stages, recorded, or none.
-var ErrBadPodiumSource = errors.New("podium source is top_divisions, final_stage, top_group, all_stages, recorded, or none")
 
 // ErrBadLevelName means a season or stage name longer than 32 characters.
 var ErrBadLevelName = errors.New("a season or stage name is at most 32 characters")
@@ -126,13 +123,9 @@ func (a *AdminStore) SetTournament(ctx context.Context, slug string, s Tournamen
 				return fmt.Errorf("renaming %s: %w", slug, err)
 			}
 		}
-		if s.PodiumSource != nil {
-			var ps *string
-			if *s.PodiumSource != "" {
-				ps = s.PodiumSource
-			}
-			if _, err := tx.Exec(ctx, "UPDATE series SET podium_source = $2 WHERE series_id = $1", id, ps); err != nil {
-				return fmt.Errorf("setting podium source of %s: %w", slug, err)
+		if s.Ruleset != nil {
+			if _, err := tx.Exec(ctx, "UPDATE series SET ruleset_id = nullif($2::bigint, 0) WHERE series_id = $1", id, *s.Ruleset); err != nil {
+				return fmt.Errorf("setting %s's ruleset: %w", slug, rulesetGiven(err))
 			}
 		}
 		if s.Parent != nil {
@@ -488,9 +481,6 @@ func cleanTournamentSettings(s *TournamentSettings) error {
 	}
 	if s.RecordMinGames != nil && (*s.RecordMinGames < 0 || *s.RecordMinGames > 100) {
 		return ErrBadLeagueRules
-	}
-	if s.PodiumSource != nil && *s.PodiumSource != "" && !slices.Contains([]string{"top_divisions", "final_stage", "top_group", "all_stages", "recorded", "none"}, *s.PodiumSource) {
-		return ErrBadPodiumSource
 	}
 	return nil
 }

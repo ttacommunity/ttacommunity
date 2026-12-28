@@ -4,6 +4,7 @@ import { isCircuit } from '@ttac/shared/circuits';
 import type { Load } from '@ttac/shared/load';
 import { firstError, type AdminMe, type AdminTournament, type AdminTournamentRow, loadOf } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
+import type { Ruleset } from '../lib/rulesets';
 import { tournamentParam } from '@ttac/shared/ratings';
 import { renamedFrom, tournamentLoad } from '../lib/tournament-page';
 import { removable } from '../lib/tournament-groups';
@@ -26,6 +27,7 @@ import AdminCard from './AdminCard';
 export default function TournamentSettings() {
   const [me, setMe] = useState<Load<AdminMe>>({ kind: 'loading' });
   const [t, setT] = useState<Load<AdminTournament>>({ kind: 'loading' });
+  const [rulesets, setRulesets] = useState<Load<Ruleset[]>>({ kind: 'loading' });
   const [all, setAll] = useState<AdminTournamentRow[]>([]);
   const load = async () => {
     const slug = tournamentParam(new URLSearchParams(window.location.search));
@@ -44,9 +46,10 @@ export default function TournamentSettings() {
     void req.send<AdminMe>(req.me).then((r) =>
       setMe(loadOf(r)),
     );
+    void req.send<Ruleset[]>(req.rulesets).then((r) => setRulesets(loadOf(r)));
     void load();
   }, []);
-  const error = firstError(me, t);
+  const error = firstError(me, t, rulesets);
 
   return (
     <AdminPage me={me} current="tournaments" loading={t.kind === 'loading'} error={error}>
@@ -76,7 +79,7 @@ export default function TournamentSettings() {
             </>
           ) : (
             <>
-              <SettingsCard t={t.data} onChange={(next) => setT({ kind: 'ready', data: next })} />
+              <SettingsCard t={t.data} rulesets={rulesets.kind === 'ready' ? rulesets.data : []} onChange={(next) => setT({ kind: 'ready', data: next })} />
               {me.kind === 'ready' && me.data.role === 'admin' && (
                 <LeagueRulesCard t={t.data} onChange={(next) => setT({ kind: 'ready', data: next })} />
               )}
@@ -86,7 +89,7 @@ export default function TournamentSettings() {
                 <FormatSummaryCard t={t.data} group={all.find((r) => r.slug === t.data.parent)?.name ?? t.data.parent} onReload={load} />
               )}
               <StoriesSettings t={t.data} onReload={load} />
-              <SeasonsCard t={t.data} all={all} onReload={load} />
+              <SeasonsCard t={t.data} rulesets={rulesets.kind === 'ready' ? rulesets.data : []} all={all} onReload={load} />
             </>
           )}
           {me.kind === 'ready' && me.data.role === 'admin' && removable(t.data, all) && (

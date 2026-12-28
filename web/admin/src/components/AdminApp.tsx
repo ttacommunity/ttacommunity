@@ -21,6 +21,7 @@ import DataTabs from './DataTabs';
 import TitlesPanel from './TitlesPanel';
 import CardOrderPanel from './CardOrderPanel';
 import BadgesPanel from './BadgesPanel';
+import RulesetsPanel from './RulesetsPanel';
 import NotificationsPanel from './NotificationsPanel';
 import NewsPanel from './NewsPanel';
 import DiscordBotPanel from './DiscordBotPanel';
@@ -103,6 +104,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <Tournaments />;
     case 'cards':
       return <CardOrderPanel />;
+    case 'rulesets':
+      return <RulesetsPanel />;
     case 'community':
       return <CommunityPanel />;
     case 'blitz':

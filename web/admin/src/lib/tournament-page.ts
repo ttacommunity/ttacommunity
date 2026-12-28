@@ -1,4 +1,5 @@
 /** A tournament's settings page in admin: its address, and the settings it edits. */
+import type { PodiumFrom } from './rulesets';
 import type { Load } from '@ttac/shared/load';
 import type { AdminResult, AdminTournament, AdminTournamentRow } from './admin-api';
 import { trackName } from '@ttac/shared/tracks';
@@ -111,10 +112,10 @@ export type SeasonPoints = 'timeout_penalty' | 'missed_round_points';
  * seasonPointsShown lists the settings in points a season can have: a time-out penalty for a league's numbered
  * season, and points for each round missed before joining where the podium adds up the points of every stage.
  */
-export function seasonPointsShown(t: { kind: string; podium_source?: string | null }, season: string): SeasonPoints[] {
+export function seasonPointsShown(kind: string, podium: PodiumFrom | undefined, season: string): SeasonPoints[] {
   return [
-    ...(t.kind === 'league' && /^\d+$/.test(season) ? (['timeout_penalty'] as const) : []),
-    ...(t.podium_source === 'all_stages' ? (['missed_round_points'] as const) : []),
+    ...(kind === 'league' && /^\d+$/.test(season) ? (['timeout_penalty'] as const) : []),
+    ...(podium === 'all_stages' ? (['missed_round_points'] as const) : []),
   ];
 }
 

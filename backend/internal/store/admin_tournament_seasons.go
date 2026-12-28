@@ -175,16 +175,18 @@ func (a *AdminStore) RemoveSeason(ctx context.Context, slug, label string) error
 
 // SeasonChange is a change to one season: each part that is not nil, true or empty is set.
 type SeasonChange struct {
-	Podium         *[]PodiumEntry
-	PodiumNote     string
-	ClearPodium    bool
-	Rated          *bool
-	InChampions    *bool
-	InCommunity    *bool
-	RunHere        *bool
-	Organiser      *string
-	SortDate       *time.Time
-	ClearSortDate  bool
+	Podium        *[]PodiumEntry
+	PodiumNote    string
+	ClearPodium   bool
+	Rated         *bool
+	InChampions   *bool
+	InCommunity   *bool
+	RunHere       *bool
+	Organiser     *string
+	SortDate      *time.Time
+	ClearSortDate bool
+	// Ruleset is the id of its own ruleset, 0 for the tournament's.
+	Ruleset        *int64
 	TimeoutPenalty *float64
 	// MissedRoundPoints is the points a player who joins late is given for each stage before their first game.
 	MissedRoundPoints *float64
@@ -213,6 +215,7 @@ func (a *AdminStore) ChangeSeason(ctx context.Context, slug, season string, c Se
 			{c.Organiser != nil, func() error { return tx.SetSeasonOrganiser(ctx, slug, season, *c.Organiser) }},
 			{c.SortDate != nil, func() error { return tx.SetSeasonSortDate(ctx, slug, season, c.SortDate) }},
 			{c.ClearSortDate, func() error { return tx.SetSeasonSortDate(ctx, slug, season, nil) }},
+			{c.Ruleset != nil, func() error { return tx.SetSeasonRuleset(ctx, slug, season, *c.Ruleset) }},
 			{c.TimeoutPenalty != nil, func() error { return tx.SetSeasonPenalty(ctx, slug, season, *c.TimeoutPenalty) }},
 			{c.MissedRoundPoints != nil, func() error { return tx.SetSeasonMissedRoundPoints(ctx, slug, season, *c.MissedRoundPoints) }},
 			{c.Note != nil, func() error { return tx.SetNote(ctx, slug, season, "", *c.Note) }},

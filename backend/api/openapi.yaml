@@ -5810,6 +5810,99 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/admin/rulesets:
+    get:
+      operationId: getAdminRulesets
+      tags: [admin]
+      summary: Every ruleset, by name, with what uses it
+      responses:
+        "200":
+          description: The rulesets, by name
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminRuleset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: postAdminRuleset
+      tags: [admin]
+      summary: Make a ruleset (admins only)
+      description: Audited. The Origin must be the admin site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RulesetSetting"
+      responses:
+        "201":
+          description: Made
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRuleset"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/admin/rulesets/{ruleset}:
+    put:
+      operationId: putAdminRuleset
+      tags: [admin]
+      summary: Change a ruleset, for every tournament that uses it, from the next run (admins only)
+      description: Audited. The Origin must be the admin site.
+      parameters:
+        - $ref: "#/components/parameters/AdminRulesetId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RulesetSetting"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: deleteAdminRuleset
+      tags: [admin]
+      summary: Remove a ruleset nothing uses (admins only)
+      description: Audited. The Origin must be the admin site.
+      parameters:
+        - $ref: "#/components/parameters/AdminRulesetId"
+      responses:
+        "204":
+          description: Removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/admin/badges:
     get:
       operationId: getAdminBadges
@@ -8371,6 +8464,14 @@ components:
         type: integer
         format: int64
         minimum: 1
+    AdminRulesetId:
+      name: ruleset
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     AdminBadgeId:
       name: badge
       in: path
@@ -9053,6 +9154,66 @@ components:
         description:
           description: Shown on hover; may be empty
           type: string
+    RulesetSetting:
+      description: A ruleset as admin writes it. Only one whose podium is final_stage or top_group ranks by matches or names tiebreakers
+      type: object
+      required: [name, description, podium, rank_by, level_places]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 600
+        podium:
+          $ref: "#/components/schemas/PodiumSource"
+        rank_by:
+          $ref: "#/components/schemas/RankBy"
+        tiebreak_2p:
+          description: Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
+          type: string
+          nullable: true
+        tiebreak_3p_plus:
+          description: Tiebreakers for three or more players level, as tiebreak_2p
+          type: string
+          nullable: true
+        level_places:
+          $ref: "#/components/schemas/LevelPlaces"
+    AdminRuleset:
+      description: How the engine works out a podium, with the tournaments and seasons that use it
+      type: object
+      required: [id, name, description, podium, rank_by, tiebreak_2p, tiebreak_3p_plus, level_places, used_by]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 600
+        podium:
+          $ref: "#/components/schemas/PodiumSource"
+        rank_by:
+          $ref: "#/components/schemas/RankBy"
+        tiebreak_2p:
+          description: Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
+          type: string
+          nullable: true
+        tiebreak_3p_plus:
+          description: Tiebreakers for three or more players level, as tiebreak_2p
+          type: string
+          nullable: true
+        level_places:
+          $ref: "#/components/schemas/LevelPlaces"
+        used_by:
+          description: The tournaments that use it, by name, and the seasons that use it instead of their tournament's, such as "Autumn Cup 2023"
+          type: array
+          items:
+            type: string
     AdminBadge:
       type: object
       required: [id, label, description, players]
@@ -9760,10 +9921,10 @@ components:
           $ref: "#/components/schemas/PlacePoints"
         kind:
           $ref: "#/components/schemas/TournamentKind"
-        podium_source:
-          description: "How its podium is chosen: top_divisions, final_stage, top_group, all_stages, recorded, or none"
-          allOf:
-            - $ref: "#/components/schemas/PodiumSource"
+        ruleset_id:
+          description: The ruleset its podiums are worked out by; null for none
+          type: integer
+          format: int64
           nullable: true
         top_divisions:
           description: A league's divisions whose final standings make its podium; empty for none
@@ -9835,8 +9996,13 @@ components:
             $ref: "#/components/schemas/AdminSeason"
     AdminSeason:
       type: object
-      required: [label, original_name, note, has_games, rated, in_champions, in_community, run_here, organiser, cge_organiser, timeout_penalty, missed_round_points, stages, podium, podium_note, suggested_podium, suggested_from, games, finished, players, sort_date, first_game]
+      required: [label, original_name, note, has_games, rated, in_champions, in_community, run_here, organiser, cge_organiser, timeout_penalty, missed_round_points, stages, podium, podium_note, suggested_podium, suggested_from, games, finished, players, sort_date, first_game, ruleset_id]
       properties:
+        ruleset_id:
+          description: Its own ruleset, where its rules differ from the tournament's; null for the tournament's
+          type: integer
+          format: int64
+          nullable: true
         sort_date:
           description: The date it is placed by among the tournament's seasons, as admin set it; null for its first game's
           type: string
@@ -10229,6 +10395,11 @@ components:
         clear_sort_date:
           description: Removes its sort date, so its first game places it again
           type: boolean
+        ruleset_id:
+          description: Its own ruleset, from the next run; 0 for the tournament's
+          type: integer
+          format: int64
+          minimum: 0
         move_to_tournament:
           description: Move the season into another tournament (its slug)
           type: string
@@ -10338,11 +10509,11 @@ components:
           maxLength: 2000
         kind:
           $ref: "#/components/schemas/TournamentKind"
-        podium_source:
-          description: "How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), all_stages (its points over every stage), recorded (organisers' placements), or none"
-          allOf:
-            - $ref: "#/components/schemas/PodiumSource"
-          nullable: true
+        ruleset_id:
+          description: The ruleset its podiums are worked out by, from the next run; 0 for none
+          type: integer
+          format: int64
+          minimum: 0
         top_divisions:
           description: A league's divisions whose final standings make its podium on the site; empty for none
           type: array
@@ -12605,9 +12776,17 @@ components:
       type: string
       enum: [rating, lot]
     PodiumSource:
-      description: How a tournament's podium is chosen
+      description: "Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none"
       type: string
       enum: [top_divisions, final_stage, top_group, all_stages, recorded, none]
+    RankBy:
+      description: What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
+      type: string
+      enum: [points, matches]
+    LevelPlaces:
+      description: Whether players still level after the tiebreakers share the place, or leave it open for a ruling
+      type: string
+      enum: [shared, open]
     GameState:
       description: A game's state. Removed and replaced games are kept in admin and never rated
       type: string

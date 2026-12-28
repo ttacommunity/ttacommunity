@@ -1,11 +1,12 @@
 from datetime import UTC, date, datetime
 
 import pytest
-from builders import new_run
+from builders import _season, add_ruleset, move_last_game, new_run
 
 from tta_ratings_engine.data.players import Player
 from tta_ratings_engine.data.podiums import (
     Match,
+    Ruleset,
     Tiebreaks,
     derive_podiums,
     group_podium,
@@ -73,6 +74,52 @@ def test_a_group_is_ranked_as_cge_ranks_it_up_to_a_place_left_shared(
     name, tiebreaks, games, want
 ):
     got = [(place, x.name) for place, x in group_podium(games, tiebreaks)]
+
+    assert got == want, f"{name}: got = {got}, want {want}"
+
+
+SHARED = Ruleset(shared=True)
+MATCHES = Ruleset(by_matches=True, shared=True, cge_ties=False)
+
+
+def places(got):
+    """Podium places as "1 Ann, 2 Bob"."""
+    return ", ".join(f"{place} {x.name}" for place, x in got)
+
+
+@pytest.mark.parametrize(
+    ("name", "ruleset", "tiebreaks", "games", "want"),
+    [
+        ("level on second: both second, nobody third", SHARED, NONE,
+         [game(("Ann", 1, 90, 6.0), ("Bob", 2, 80, 2.0), ("Cat", 2, 80, 2.0), ("Dan", 4, 70, 0.0))],
+         "1 Ann, 2 Bob, 2 Cat"),
+        ("level on first: the next is third", SHARED, NONE,
+         [game(("Ann", 1, 90, 4.5), ("Bob", 1, 90, 4.5), ("Cat", 3, 80, 1.0))], "1 Ann, 1 Bob, 3 Cat"),
+        ("level on third: both third", SHARED, NONE,
+         [game(("Dan", 1, 99, 6.0), ("Ann", 2, 90, 3.0), ("Bob", 3, 80, 0.5), ("Cat", 3, 80, 0.5))],
+         "1 Dan, 2 Ann, 3 Bob, 3 Cat"),
+        ("a tiebreaker still splits them", SHARED, CGE, ANN_BOB_LEVEL, "1 Dan, 2 Ann, 3 Bob"),
+        ("a time-out in the game that would split them: left for a ruling", SHARED, CGE,
+         [timed_out("Ann", "Bob"), beats("Bob", "Cat")], ""),
+        ("by matches: Ann won both hers 2-1, Bob won one 3-0 and has as many games", MATCHES, NONE,
+         [beats("Ann", "Bob"), beats("Ann", "Bob"), beats("Bob", "Ann"),
+          beats("Ann", "Cat"), beats("Ann", "Cat"), beats("Cat", "Ann"),
+          beats("Bob", "Cat"), beats("Bob", "Cat"), beats("Bob", "Cat")], "1 Ann, 2 Bob, 3 Cat"),
+        ("by matches: a drawn match is half each", MATCHES, NONE,
+         [beats("Dan", "Ann"), beats("Dan", "Bob"), game(("Ann", 1, 90, 0.5), ("Bob", 1, 90, 0.5))],
+         "1 Dan, 2 Ann, 2 Bob"),
+        ("by matches: a circle is shared by all", MATCHES, NONE,
+         [beats("Ann", "Bob"), beats("Bob", "Cat"), beats("Cat", "Ann")], "1 Ann, 1 Bob, 1 Cat"),
+        ("the ruleset's own tiebreakers are all there are: fewer games splits nobody",
+         Ruleset(shared=True, cge_ties=False), NONE,
+         [beats("Ann", "Cat"), beats("Ann", "Cat"), beats("Bob", "Cat"), beats("Cat", "Dan")],
+         "1 Ann, 2 Bob, 2 Cat"),
+    ],
+)  # fmt: skip
+def test_a_ruleset_says_what_players_rank_by_and_whether_level_ones_share(
+    name, ruleset, tiebreaks, games, want
+):
+    got = places(group_podium(games, tiebreaks, ruleset))
 
     assert got == want, f"{name}: got = {got}, want {want}"
 
@@ -149,6 +196,14 @@ def test_stages_are_ranked_on_all_their_points_then_on_the_points_before_each_la
     assert got == want, f"{name}: got = {got}, want {want}"
 
 
+def test_players_level_over_every_stage_share_where_the_ruleset_says_so():
+    stages = [[four("Dan", "Ann=Bob", "Cat")], [four("Dan", "Ann=Bob", "Cat")]]
+
+    got = places(stages_podium(stages, ruleset=SHARED))
+
+    assert got == "1 Dan, 2 Ann, 2 Bob"
+
+
 @pytest.mark.parametrize(
     ("name", "missed", "want"),
     [
@@ -175,7 +230,8 @@ def row(series, *seats, group=1, day=date(2024, 1, 1)):
             "players": [n for n, _, _ in seats], "player_ids": [IDS[n] for n, _, _ in seats],
             "places": [x for _, x, _ in seats], "cultures": [100] * len(seats),
             "outcomes": ["finished"] * len(seats), "game_points": [x for _, _, x in seats],
-            "tiebreak_2p": None, "tiebreak_3p_plus": None, "winner_score_minimum": None}  # fmt: skip
+            "tiebreak_2p": None, "tiebreak_3p_plus": None, "winner_score_minimum": None,
+            "rank_by": "points", "level_places": "open", "cge_ties": True}  # fmt: skip
 
 
 def test_a_final_in_several_groups_gives_no_podium():
@@ -202,12 +258,13 @@ def test_a_podium_finishes_on_its_last_day_and_leaves_out_an_unknown_player():
     ]
 
 
-def series(conn, slug, source, *, cge_state=None, results_rules=None):
-    """Adds series slug with its podium source, points per place, and its stages' CGE tournament where a state is
-    given ("old" for one CGE keeps no state of)."""
+def series(conn, slug, podium, *, cge_state=None, results_rules=None, **ruleset):
+    """Adds series slug with a ruleset of its own that takes its podium from podium and leaves level places open
+    unless ruleset's columns say otherwise, points per place, and its stages' CGE tournament where a state is given
+    ("old" for one CGE keeps no state of)."""
     conn.execute(
-        "INSERT INTO series (slug, name, podium_source, results_rules) VALUES (%s, %s, %s, %s)",
-        (slug, slug, source, results_rules),
+        "INSERT INTO series (slug, name, ruleset_id, results_rules) VALUES (%s, %s, %s, %s)",
+        (slug, slug, add_ruleset(conn, slug, podium, **ruleset), results_rules),
     )
     conn.execute(
         "INSERT INTO settings (series_id, points_2p, points_3p, points_4p) SELECT series_id, '{1,0}', '{2,1,0}', "
@@ -476,3 +533,73 @@ def test_a_run_works_out_the_podium_of_each_finished_tournament(conn, add_match)
         ("tower", 2, "Cat", date(2024, 4, 3), "top_group"),
         ("tower", 3, "Bob", date(2024, 4, 3), "top_group"),
     ]
+
+
+def podiums(conn, run_id):
+    """The run's worked-out podiums, by series and season, as places writes them."""
+    rows = conn.execute(
+        "SELECT d.series || ' ' || d.season AS season, string_agg(d.place || ' ' || p.name, ', ' ORDER BY d.place, "
+        "p.name) AS podium FROM tournament_derived_podiums d JOIN players p USING (player_id) WHERE d.run_id = %s "
+        "GROUP BY 1",
+        (run_id,),
+    ).fetchall()
+    return {r["season"]: r["podium"] for r in rows}
+
+
+def test_each_season_is_worked_out_by_its_own_ruleset_or_else_its_tournaments(
+    conn, add_match
+):
+    def drawn_second(slug, season):
+        """Dan beats Ann and Bob, who draw: level on points and on matches."""
+        if season != "1":
+            _season(conn, slug, season, "Final")
+        for a, b in ((("Dan", 90), ("Ann", 80)), (("Dan", 90), ("Bob", 80)), (("Ann", 70), ("Bob", 70))):  # fmt: skip
+            game_id = add_match(a, b, placed=slug, stage="Final")
+            if season != "1":
+                move_last_game(conn, slug, label=season, stage="Final")
+            cge_group(conn, game_id, 6_000_000 + 10 * len(slug) + int(season))
+
+    series(conn, "open", "top_group")
+    series(conn, "shared", "top_group", level_places="shared")
+    # The stage's tiebreaker finds nobody ahead, so only the ruleset's own can: it has none, and they share.
+    series(conn, "matches", "top_group", level_places="shared", rank_by="matches", tiebreak_2p="", tiebreak_3p_plus="")  # fmt: skip
+    for slug in ("open", "shared", "matches"):
+        drawn_second(slug, "1")
+    drawn_second("open", "2")
+    conn.execute(
+        "UPDATE tournaments SET ruleset_id = (SELECT ruleset_id FROM rulesets WHERE name = 'shared') "
+        "WHERE label = '2' AND series_id = (SELECT series_id FROM series WHERE slug = 'open')"
+    )
+    conn.commit()
+    run_id = new_run(conn)
+
+    derive_podiums(conn=conn, run_id=run_id)
+
+    assert podiums(conn, run_id) == {
+        "open 1": "1 Dan",
+        "open 2": "1 Dan, 2 Ann, 2 Bob",
+        "shared 1": "1 Dan, 2 Ann, 2 Bob",
+        "matches 1": "1 Dan, 2 Ann, 2 Bob",
+    }
+
+
+def test_a_rulesets_tiebreakers_replace_the_stages(conn, add_match):
+    # Ann and Bob won a game each off the other. By CGE's tiebreakers Bob's winner score puts Bob first.
+    for slug, ruleset in (
+        ("cges", {}),
+        ("none", {"tiebreak_2p": "", "tiebreak_3p_plus": ""}),
+    ):
+        series(conn, slug, "top_group", level_places="shared", **ruleset)
+        split_level_players(conn, slug)
+        for a, b in ((("Ann", 90), ("Bob", 80)), (("Bob", 90), ("Ann", 45))):
+            game_id = add_match(a, b, placed=slug, stage="Final")
+            cge_group(conn, game_id, 6_500_000 + ord(slug[0]))
+    conn.commit()
+    run_id = new_run(conn)
+
+    derive_podiums(conn=conn, run_id=run_id)
+
+    assert podiums(conn, run_id) == {
+        "cges 1": "1 Bob, 2 Ann",
+        "none 1": "1 Ann, 1 Bob",
+    }

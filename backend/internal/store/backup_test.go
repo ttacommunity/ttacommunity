@@ -58,8 +58,10 @@ func TestRestoreGivesBackExactlyWhatWasBackedUp(t *testing.T) {
 	t.Parallel()
 	t.Run("restore gives back exactly what was backed up", func(t *testing.T) {
 		ctx := context.Background()
+		pool := withPeople(t, filled(t))
+		exec(t, pool, "ordering the cards by hand, last first", "UPDATE series SET card_place = 1000 - card_place")
 		first := filepath.Join(t.TempDir(), "first")
-		if _, err := Backup(ctx, withPeople(t, filled(t)), first); err != nil {
+		if _, err := Backup(ctx, pool, first); err != nil {
 			t.Fatalf("Backup: %v", err)
 		}
 

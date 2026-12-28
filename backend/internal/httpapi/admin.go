@@ -32,6 +32,7 @@ type Admins interface {
 	DataAdmin
 	GameChangeAdmin
 	BadgeAdmin
+	RulesetAdmin
 	RunAdmin
 	CommunityAdmin
 	BlitzAdmin
@@ -201,6 +202,14 @@ type BadgeAdmin interface {
 	TitleOverrides(ctx context.Context) ([]store.TitleOverride, error)
 	SetTitle(ctx context.Context, o store.TitleOverride) error
 	ClearTitle(ctx context.Context, name string) error
+}
+
+// RulesetAdmin is the rulesets podiums are worked out by.
+type RulesetAdmin interface {
+	Rulesets(ctx context.Context) ([]store.Ruleset, error)
+	AddRuleset(ctx context.Context, r store.Ruleset) (int64, error)
+	SetRuleset(ctx context.Context, r store.Ruleset) error
+	RemoveRuleset(ctx context.Context, id int64) error
 }
 
 // RunAdmin is the rating runs and the engine that makes them.

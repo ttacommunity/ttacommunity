@@ -3910,6 +3910,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/rulesets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every ruleset, by name, with what uses it */
+        get: operations["getAdminRulesets"];
+        put?: never;
+        /**
+         * Make a ruleset (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminRuleset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/rulesets/{ruleset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a ruleset, for every tournament that uses it, from the next run (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        put: operations["putAdminRuleset"];
+        post?: never;
+        /**
+         * Remove a ruleset nothing uses (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        delete: operations["deleteAdminRuleset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/badges": {
         parameters: {
             query?: never;
@@ -5675,6 +5720,34 @@ export interface components {
             /** @description Shown on hover; may be empty */
             description: string;
         };
+        /** @description A ruleset as admin writes it. Only one whose podium is final_stage or top_group ranks by matches or names tiebreakers */
+        RulesetSetting: {
+            name: string;
+            description: string;
+            podium: components["schemas"]["PodiumSource"];
+            rank_by: components["schemas"]["RankBy"];
+            /** @description Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage */
+            tiebreak_2p?: string | null;
+            /** @description Tiebreakers for three or more players level, as tiebreak_2p */
+            tiebreak_3p_plus?: string | null;
+            level_places: components["schemas"]["LevelPlaces"];
+        };
+        /** @description How the engine works out a podium, with the tournaments and seasons that use it */
+        AdminRuleset: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            description: string;
+            podium: components["schemas"]["PodiumSource"];
+            rank_by: components["schemas"]["RankBy"];
+            /** @description Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage */
+            tiebreak_2p: string | null;
+            /** @description Tiebreakers for three or more players level, as tiebreak_2p */
+            tiebreak_3p_plus: string | null;
+            level_places: components["schemas"]["LevelPlaces"];
+            /** @description The tournaments that use it, by name, and the seasons that use it instead of their tournament's, such as "Autumn Cup 2023" */
+            used_by: string[];
+        };
         AdminBadge: {
             /** Format: int64 */
             id: number;
@@ -6086,8 +6159,11 @@ export interface components {
             points_3p: components["schemas"]["PlacePoints"];
             points_4p: components["schemas"]["PlacePoints"];
             kind: components["schemas"]["TournamentKind"];
-            /** @description How its podium is chosen: top_divisions, final_stage, top_group, all_stages, recorded, or none */
-            podium_source?: components["schemas"]["PodiumSource"] | null;
+            /**
+             * Format: int64
+             * @description The ruleset its podiums are worked out by; null for none
+             */
+            ruleset_id?: number | null;
             /** @description A league's divisions whose final standings make its podium; empty for none */
             top_divisions: string[];
             /** @description A league's divisions, highest first, each with its title tier; empty for none */
@@ -6127,6 +6203,11 @@ export interface components {
             seasons: components["schemas"]["AdminSeason"][];
         };
         AdminSeason: {
+            /**
+             * Format: int64
+             * @description Its own ruleset, where its rules differ from the tournament's; null for the tournament's
+             */
+            ruleset_id: number | null;
             /**
              * Format: date
              * @description The date it is placed by among the tournament's seasons, as admin set it; null for its first game's
@@ -6371,6 +6452,11 @@ export interface components {
             sort_date?: string;
             /** @description Removes its sort date, so its first game places it again */
             clear_sort_date?: boolean;
+            /**
+             * Format: int64
+             * @description Its own ruleset, from the next run; 0 for the tournament's
+             */
+            ruleset_id?: number;
             /** @description Move the season into another tournament (its slug) */
             move_to_tournament?: string;
             /**
@@ -6423,8 +6509,11 @@ export interface components {
             name?: string;
             description?: string;
             kind?: components["schemas"]["TournamentKind"];
-            /** @description How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), all_stages (its points over every stage), recorded (organisers' placements), or none */
-            podium_source?: components["schemas"]["PodiumSource"] | null;
+            /**
+             * Format: int64
+             * @description The ruleset its podiums are worked out by, from the next run; 0 for none
+             */
+            ruleset_id?: number;
             /** @description A league's divisions whose final standings make its podium on the site; empty for none */
             top_divisions?: string[];
             /** @description The player counts whose games count towards ratings, from the next run */
@@ -7753,10 +7842,20 @@ export interface components {
          */
         RanksFixedBy: "rating" | "lot";
         /**
-         * @description How a tournament's podium is chosen
+         * @description Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none
          * @enum {string}
          */
         PodiumSource: "top_divisions" | "final_stage" | "top_group" | "all_stages" | "recorded" | "none";
+        /**
+         * @description What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
+         * @enum {string}
+         */
+        RankBy: "points" | "matches";
+        /**
+         * @description Whether players still level after the tiebreakers share the place, or leave it open for a ruling
+         * @enum {string}
+         */
+        LevelPlaces: "shared" | "open";
         /**
          * @description A game's state. Removed and replaced games are kept in admin and never rated
          * @enum {string}
@@ -11105,6 +11204,7 @@ export interface components {
         AccountId: number;
         MemberId: number;
         AdminGameChangeId: number;
+        AdminRulesetId: number;
         AdminBadgeId: number;
         NewsId: number;
         AdminNotificationEndpointId: number;
@@ -16464,6 +16564,110 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    getAdminRulesets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rulesets, by name */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuleset"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    postAdminRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulesetSetting"];
+            };
+        };
+        responses: {
+            /** @description Made */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRuleset"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    putAdminRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleset: components["parameters"]["AdminRulesetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulesetSetting"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteAdminRuleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleset: components["parameters"]["AdminRulesetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     getAdminBadges: {
         parameters: {
             query?: never;
@@ -19065,6 +19269,8 @@ export const entrantStatusValues: ReadonlyArray<FlattenedDeepRequired<components
 export const roundKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RoundKind"]> = ["swiss", "knockout"];
 export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RanksFixedBy"]> = ["rating", "lot"];
 export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "top_group", "all_stages", "recorded", "none"];
+export const rankByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankBy"]> = ["points", "matches"];
+export const levelPlacesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LevelPlaces"]> = ["shared", "open"];
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];
 export const matchSideValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MatchSide"]> = ["a", "b"];
 export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkedHow"]> = ["match", "approved", "cge"];

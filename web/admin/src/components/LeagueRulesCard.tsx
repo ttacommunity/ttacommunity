@@ -1,7 +1,7 @@
 /** A league's rules, which admins alone change: its divisions' title tiers, Super GM, and season record games. */
 import { useState } from 'react';
 import * as req from '../lib/admin-requests';
-import type { AdminTournament } from '../lib/admin-api';
+import type { AdminTournament, TournamentSettings } from '../lib/admin-api';
 import { recordGames, tiersChanged, tiersList, tiersText } from '../lib/league-rules';
 import { PlacedRefusal, SaveWord } from './SaveBar';
 import { useSave } from './useSave';
@@ -14,7 +14,7 @@ export default function LeagueRulesCard({ t, onChange }: { t: AdminTournament; o
   const [games, setGames] = useState(String(t.record_min_games));
   const gamesValue = recordGames(games);
   // Shows the change at once, and puts the tournament back if the API refuses it.
-  const patch = async (change: Partial<AdminTournament>, at: string) => {
+  const patch = async (change: Partial<AdminTournament> & TournamentSettings, at: string) => {
     onChange({ ...t, ...change });
     const r = await saving.run(() => req.send(req.setTournament(t.slug, change)), { done: 'Saved', at });
     if (!r?.ok) onChange(t);

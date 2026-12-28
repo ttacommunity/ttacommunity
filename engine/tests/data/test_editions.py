@@ -1,7 +1,7 @@
 from datetime import date
 
 import pytest
-from builders import new_run
+from builders import add_ruleset, new_run
 
 from tta_ratings_engine.data.editions import (
     Round,
@@ -142,8 +142,9 @@ def test_a_run_keeps_the_podium_of_each_finished_edition(conn, add_match):
         "INSERT INTO series (slug, name, is_group, stage_editions) VALUES ('quicks', 'quicks', true, true)"
     )
     conn.execute(
-        "UPDATE series SET podium_source = 'final_stage', parent_id = CASE slug WHEN 'quick' THEN "
-        "(SELECT series_id FROM series WHERE slug = 'quicks') END WHERE slug IN ('quick', 'plain')"
+        "UPDATE series SET ruleset_id = %s, parent_id = CASE slug WHEN 'quick' THEN "
+        "(SELECT series_id FROM series WHERE slug = 'quicks') END WHERE slug IN ('quick', 'plain')",
+        (add_ruleset(conn, "final", "final_stage"),),
     )
     on_cge(conn, "quick", 9601, "between_stages")
     on_cge(conn, "plain", 9602, "between_stages")
