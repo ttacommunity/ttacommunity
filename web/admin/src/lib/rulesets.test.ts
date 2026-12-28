@@ -16,6 +16,9 @@ describe('rulesets', () => {
       "The final · by points · CGE's tiebreakers for the stage · level players wait for a ruling"],
     ['its own tiebreakers', { ...DUEL, rank_by: 'points' as const, tiebreak_2p: 'duelPositionsComparison, winnerScore', tiebreak_3p_plus: 'winnerScore' },
       "The last stage's top group · by points · two level: head-to-head, then winner score; more: winner score · level players share the place"],
+    ['one list of tiebreakers for any number level',
+      { ...DUEL, rank_by: 'points' as const, tiebreak_2p: 'wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel', tiebreak_3p_plus: 'wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel' },
+      "The last stage's top group · by points · wins, wins against each other, fewer time-outs, then culture difference · level players share the place"],
     ['no podium from games', { ...SWISS, podium: 'recorded' as const }, "The organisers' recorded podium"],
   ])('says in a line how it ranks: %s', (_name, r, want) => {
     expect(rulesetSummary(r)).toBe(want);

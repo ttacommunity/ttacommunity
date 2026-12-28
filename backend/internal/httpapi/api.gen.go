@@ -1480,6 +1480,7 @@ const (
 	PodiumSourceFinalStage   PodiumSource = "final_stage"
 	PodiumSourceNone         PodiumSource = "none"
 	PodiumSourceRecorded     PodiumSource = "recorded"
+	PodiumSourceTeams        PodiumSource = "teams"
 	PodiumSourceTopDivisions PodiumSource = "top_divisions"
 	PodiumSourceTopGroup     PodiumSource = "top_group"
 )
@@ -1494,6 +1495,8 @@ func (e PodiumSource) Valid() bool {
 	case PodiumSourceNone:
 		return true
 	case PodiumSourceRecorded:
+		return true
+	case PodiumSourceTeams:
 		return true
 	case PodiumSourceTopDivisions:
 		return true
@@ -3271,13 +3274,13 @@ type AdminRuleset struct {
 	LevelPlaces LevelPlaces `json:"level_places"`
 	Name        string      `json:"name"`
 
-	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none
+	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
 	Podium PodiumSource `json:"podium"`
 
 	// RankBy What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
 	RankBy RankBy `json:"rank_by"`
 
-	// Tiebreak2p Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
+	// Tiebreak2p Tiebreakers for two players level, by CGE's names or ours (wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel) in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
 	Tiebreak2p *string `json:"tiebreak_2p"`
 
 	// Tiebreak3pPlus Tiebreakers for three or more players level, as tiebreak_2p
@@ -7490,7 +7493,7 @@ type PodiumSetting struct {
 	Podium []PodiumEntry `json:"podium"`
 }
 
-// PodiumSource Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none
+// PodiumSource Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
 type PodiumSource string
 
 // PreviousRating The player's rating on the previous year's last period, if they had one
@@ -8006,13 +8009,13 @@ type RulesetSetting struct {
 	LevelPlaces LevelPlaces `json:"level_places"`
 	Name        string      `json:"name"`
 
-	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), recorded (the organisers' placements), or none
+	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
 	Podium PodiumSource `json:"podium"`
 
 	// RankBy What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
 	RankBy RankBy `json:"rank_by"`
 
-	// Tiebreak2p Tiebreakers for two players level, by CGE's names in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
+	// Tiebreak2p Tiebreakers for two players level, by CGE's names or ours (wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel) in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
 	Tiebreak2p *string `json:"tiebreak_2p,omitempty"`
 
 	// Tiebreak3pPlus Tiebreakers for three or more players level, as tiebreak_2p

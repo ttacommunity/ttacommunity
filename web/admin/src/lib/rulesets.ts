@@ -12,6 +12,7 @@ export const PODIUMS: readonly Choice<PodiumFrom>[] = [
   { value: 'top_group', label: "The last stage's top group" },
   { value: 'all_stages', label: 'Points over every stage' },
   { value: 'top_divisions', label: "A league's top divisions" },
+  { value: 'teams', label: "The teams' final" },
   { value: 'recorded', label: "The organisers' recorded podium" },
   { value: 'none', label: 'No podium' },
 ];
@@ -37,16 +38,23 @@ export const TIES: readonly Choice<Ties>[] = [
   { value: 'own', label: 'Its own tiebreakers' },
 ];
 
-/** TWO_LEVEL and MORE_LEVEL are the tiebreakers for two level players and for more, by CGE's names as the API takes them. */
+const BY_WINS: Choice<string> = {
+  value: 'wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel',
+  label: 'Wins, wins against each other, fewer time-outs, then culture difference',
+};
+
+/** TWO_LEVEL and MORE_LEVEL are the tiebreakers for two level players and for more, as the API takes them. */
 export const TWO_LEVEL: readonly Choice<string>[] = [
   { value: 'duelPositionsComparison, winnerScore', label: 'Head-to-head, then winner score' },
   { value: 'duelPositionsComparison', label: 'Head-to-head' },
   { value: 'winnerScore, duelPositionsComparison', label: 'Winner score, then head-to-head' },
   { value: 'winnerScore', label: 'Winner score' },
+  BY_WINS,
   { value: '', label: 'Nothing' },
 ];
 export const MORE_LEVEL: readonly Choice<string>[] = [
   { value: 'winnerScore', label: 'Winner score' },
+  BY_WINS,
   { value: '', label: 'Nothing' },
 ];
 
@@ -99,7 +107,10 @@ export function rulesetSummary(r: Pick<Ruleset, 'podium' | 'rank_by' | 'tiebreak
     const ties = {
       cge: "CGE's tiebreakers for the stage",
       none: 'no tiebreakers',
-      own: `two level: ${labelIn(TWO_LEVEL, r.tiebreak_2p ?? '').toLowerCase()}; more: ${labelIn(MORE_LEVEL, r.tiebreak_3p_plus ?? '').toLowerCase()}`,
+      own:
+        r.tiebreak_2p === r.tiebreak_3p_plus
+          ? labelIn(TWO_LEVEL, r.tiebreak_2p ?? '').toLowerCase()
+          : `two level: ${labelIn(TWO_LEVEL, r.tiebreak_2p ?? '').toLowerCase()}; more: ${labelIn(MORE_LEVEL, r.tiebreak_3p_plus ?? '').toLowerCase()}`,
     };
     parts.push(r.rank_by === 'matches' ? 'by matches won' : 'by points', ties[tiesOf(r)]);
   }
