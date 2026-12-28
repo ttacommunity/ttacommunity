@@ -1023,3 +1023,137 @@ func TestPlacementCountsFor3pAnd4p(t *testing.T) {
 		})
 	}
 }
+
+func TestRangeDependsOn(t *testing.T) {
+	base := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	now := base.Add(24 * time.Hour)
+	pl := func(id int64, name string, standing int) FinishedPlayer {
+		st := standing
+		return FinishedPlayer{PlayerID: id, Name: name, Result: "finished", Standing: &st}
+	}
+	duel := func(id int64, aID int64, aName string, bID int64, bName string, aWon bool) FinishedMatch {
+		aSt, bSt := 1, 2
+		if !aWon {
+			aSt, bSt = 2, 1
+		}
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match1v1,
+			FinishedAt: base.Add(time.Duration(id) * time.Minute),
+			Players:    []FinishedPlayer{pl(aID, aName, aSt), pl(bID, bName, bSt)},
+		}
+	}
+	match3p := func(id int64, ids [3]int64, names [3]string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match3p,
+			FinishedAt: base.Add(time.Duration(id) * time.Minute),
+			Players:    []FinishedPlayer{pl(ids[0], names[0], 1), pl(ids[1], names[1], 2), pl(ids[2], names[2], 3)},
+		}
+	}
+	findRow := func(out SeasonStandings, id int64) StandingRow {
+		t.Helper()
+		for _, r := range out.Individual {
+			if r.PlayerID == id {
+				return r
+			}
+		}
+		t.Fatalf("player %d missing from standings", id)
+		return StandingRow{}
+	}
+
+	coreMatches := []FinishedMatch{}
+	mid := int64(1)
+	coreIDs := []int64{10, 11, 12, 13, 14}
+	coreNames := []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon"}
+	for i := 0; i < len(coreIDs); i++ {
+		for j := i + 1; j < len(coreIDs); j++ {
+			coreMatches = append(coreMatches, duel(mid, coreIDs[i], coreNames[i], coreIDs[j], coreNames[j], (i+j)%2 == 0))
+			mid++
+			coreMatches = append(coreMatches, duel(mid, coreIDs[i], coreNames[i], coreIDs[j], coreNames[j], (i+j)%2 == 1))
+			mid++
+		}
+	}
+
+	matches1v1 := append([]FinishedMatch{}, coreMatches...)
+	matches1v1 = append(matches1v1,
+		duel(mid, 10, "Alpha", 20, "Zeta", true),
+		duel(mid+1, 11, "Beta", 20, "Zeta", true),
+		duel(mid+2, 10, "Alpha", 21, "cob", true),
+	)
+	mid += 3
+
+	eng := NewRatingEngine()
+
+	t.Run("1v1 lists uncalibrated opponents sorted case-insensitively with capped=true", func(t *testing.T) {
+		out := eng.RateMode(Match1v1, matches1v1, now, false)
+		alpha := findRow(out, 10)
+		wantAlpha := []BandDependency{
+			{Player: "cob", CalibrationGames: 1, CalibrationTarget: CalibrationThreshold, Capped: true},
+			{Player: "Zeta", CalibrationGames: 2, CalibrationTarget: CalibrationThreshold, Capped: true},
+		}
+		if !slices.Equal(alpha.RangeDependsOn, wantAlpha) {
+			t.Errorf("Alpha RangeDependsOn = %+v, want %+v", alpha.RangeDependsOn, wantAlpha)
+		}
+		beta := findRow(out, 11)
+		wantBeta := []BandDependency{
+			{Player: "Zeta", CalibrationGames: 2, CalibrationTarget: CalibrationThreshold, Capped: true},
+		}
+		if !slices.Equal(beta.RangeDependsOn, wantBeta) {
+			t.Errorf("Beta RangeDependsOn = %+v, want %+v", beta.RangeDependsOn, wantBeta)
+		}
+		gamma := findRow(out, 12)
+		if len(gamma.RangeDependsOn) != 0 {
+			t.Errorf("Gamma RangeDependsOn = %+v, want empty", gamma.RangeDependsOn)
+		}
+	})
+
+	t.Run("sealed standings clear RangeDependsOn", func(t *testing.T) {
+		sealAt := base.Add(2 * time.Hour)
+		out := eng.RateModeAtSeal(Match1v1, matches1v1, sealAt.Add(time.Minute), sealAt)
+		for _, r := range out.Individual {
+			if len(r.RangeDependsOn) != 0 {
+				t.Errorf("%s sealed RangeDependsOn = %+v, want empty", r.Name, r.RangeDependsOn)
+			}
+		}
+	})
+
+	t.Run("3p marks dependencies uncapped", func(t *testing.T) {
+		matches3p := []FinishedMatch{
+			match3p(1, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Gamma"}),
+			match3p(2, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Gamma"}),
+			match3p(3, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Gamma"}),
+			match3p(4, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Gamma"}),
+			match3p(5, [3]int64{10, 11, 20}, [3]string{"Alpha", "Beta", "Zeta"}),
+		}
+		out := eng.RateMode(Match3p, matches3p, now, false)
+		alpha := findRow(out, 10)
+		want := []BandDependency{
+			{Player: "Zeta", CalibrationGames: 1, CalibrationTarget: CalibrationThreshold3p, Capped: false},
+		}
+		if !slices.Equal(alpha.RangeDependsOn, want) {
+			t.Errorf("Alpha 3p RangeDependsOn = %+v, want %+v", alpha.RangeDependsOn, want)
+		}
+	})
+
+	t.Run("overall merges and deduplicates by lowest progress ratio", func(t *testing.T) {
+		combined := append([]FinishedMatch{}, matches1v1...)
+		combined = append(combined,
+			match3p(mid, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Gamma"}),
+			match3p(mid+1, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Gamma"}),
+			match3p(mid+2, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Gamma"}),
+			match3p(mid+3, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Gamma"}),
+			match3p(mid+4, [3]int64{10, 20, 22}, [3]string{"Alpha", "Zeta", "Nova"}),
+		)
+		out := eng.RateMode(MatchOverall, combined, now, false)
+		alpha := findRow(out, 10)
+		want := []BandDependency{
+			{Player: "cob", CalibrationGames: 1, CalibrationTarget: CalibrationThreshold, Capped: true},
+			{Player: "Nova", CalibrationGames: 1, CalibrationTarget: CalibrationThreshold3p, Capped: false},
+			{Player: "Zeta", CalibrationGames: 1, CalibrationTarget: CalibrationThreshold3p, Capped: false},
+		}
+		if !slices.Equal(alpha.RangeDependsOn, want) {
+			t.Errorf("Alpha overall RangeDependsOn = %+v, want %+v", alpha.RangeDependsOn, want)
+		}
+	})
+}

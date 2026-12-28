@@ -11133,6 +11133,13 @@ export interface components {
         PulseSeasonList: {
             seasons: components["schemas"]["PulseSeasonInfo"][];
         };
+        PulseBandDependency: {
+            player: string;
+            calibration_games: number;
+            calibration_target: number;
+            /** @description True when a per-opponent calibration cap applies in this dependency's mode. */
+            capped?: boolean;
+        };
         PulseStandingRow: {
             rank: number;
             player: string;
@@ -11160,6 +11167,7 @@ export interface components {
             range_high?: number | null;
             raw_range_low?: number | null;
             raw_range_high?: number | null;
+            range_depends_on?: components["schemas"]["PulseBandDependency"][];
             games: number;
             wins: number;
             draws: number;

@@ -18763,6 +18763,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PulseSeasonInfo"
+    PulseBandDependency:
+      type: object
+      additionalProperties: false
+      required: [player, calibration_games, calibration_target]
+      properties:
+        player:
+          type: string
+        calibration_games:
+          type: integer
+          minimum: 0
+        calibration_target:
+          type: integer
+          minimum: 1
+        capped:
+          type: boolean
+          description: True when a per-opponent calibration cap applies in this dependency's mode.
     PulseStandingRow:
       type: object
       additionalProperties: false
@@ -18834,6 +18850,10 @@ components:
         raw_range_high:
           type: number
           nullable: true
+        range_depends_on:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseBandDependency"
         games:
           type: integer
         wins:

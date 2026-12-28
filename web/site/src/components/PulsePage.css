@@ -240,6 +240,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pulse-record-draws {
+  font-size: 0.7em;
+  line-height: 0;
+  vertical-align: -0.35em;
+  margin-left: 0.12em;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-transform: none;
+}
+
+.pulse-standings-table td .pulse-record-draws {
+  display: inline-block;
+  min-width: 1ch;
+  text-align: left;
+}
+
 .pulse-row-divider td {
   border-top: 2px dashed var(--border-subtle);
 }
@@ -252,9 +268,19 @@
   font-family: var(--font-stats);
 }
 
+.pulse-active-quiet {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.pulse-decay-mark {
+  color: var(--status-warn);
+  margin-left: 0.08em;
+}
 
 .pulse-range-band {
   gap: 0.35rem;
+  cursor: help;
 }
 
 .pulse-range-track {

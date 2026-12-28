@@ -1,6 +1,7 @@
 /** Client helpers and pure logic for the TTA Pulse half-hour matchmaking lobby. */
 import { tr } from '@ttac/shared/i18n';
-import { suggest } from './leaderboard-view';
+import type { SortColumns } from '@ttac/shared/sort';
+import { parseSearch, suggest } from './leaderboard-view';
 import { clockOrUtc } from '@ttac/shared/time';
 import type { components } from '@ttac/shared/api';
 import type { LoadState } from './waiting';
@@ -15,6 +16,9 @@ export type PulseMatch = components['schemas']['PulseMatch'];
 export type PulseMatchPlayer = components['schemas']['PulseMatchPlayer'];
 export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
 export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
+export type PulseBandDependency = components['schemas']['PulseBandDependency'];
+export type PulseStandingRow = components['schemas']['PulseStandingRow'];
+export type PulsePairStandingRow = components['schemas']['PulsePairStandingRow'];
 export type MyPulsePreferences = components['schemas']['MyPulsePreferences'];
 export type PulseDiscordStatus = components['schemas']['PulseDiscordStatus'];
 export type MyPulseTeam = components['schemas']['MyPulseTeam'];
@@ -1024,10 +1028,10 @@ export function calibrationTooltip(
 }
 
 function formatSigned(v: number): string {
-  const fixed = Math.abs(v).toFixed(1);
-  if (v > 0) return `+${fixed}`;
-  if (v < 0) return `−${fixed}`;
-  return '0.0';
+  const rounded = Math.round(v);
+  if (rounded > 0) return `+${rounded}`;
+  if (rounded < 0) return `−${Math.abs(rounded)}`;
+  return '0';
 }
 
 interface OverallModeFields {
@@ -1058,8 +1062,8 @@ function formatOverallPart(
   uplift: number | null | undefined,
 ): string {
   if (score == null) return '—';
-  if (primary === mode) return `${score.toFixed(1)} (base)`;
-  return `${score.toFixed(1)} [${formatSigned(uplift ?? 0)}]`;
+  if (primary === mode) return `${score.toFixed(0)} (base)`;
+  return `${score.toFixed(0)} [${formatSigned(uplift ?? 0)}]`;
 }
 
 /** overallModesTooltip explains a player's independent-stream Overall adjustment across 1v1, 3p, and 4p. */
@@ -1075,25 +1079,153 @@ export function overallModesTooltip(row: OverallModeFields): string {
   );
 }
 
-/** recordColumnLabel returns the standings record column heading for mode (placements for 3p/4p, W–D–L otherwise). */
-export function recordColumnLabel(mode: PulseLeaderboardMode): string {
-  if (mode === '3p') return '1st–2nd–3rd';
-  if (mode === '4p') return '1st–2nd–3rd–4th';
-  return 'W–D–L';
+export interface RecordColumnHeading {
+  main: string;
+  sub?: string;
 }
 
-/** formatStandingRecord formats finishing placements for 3p/4p when present, or W–D–L otherwise. */
+/** recordColumnHeading returns the standings record column heading parts (placements for 3p/4p, W–L with subscript d otherwise). */
+export function recordColumnHeading(mode: PulseLeaderboardMode): RecordColumnHeading {
+  if (mode === '3p') return { main: '1st–2nd–3rd' };
+  if (mode === '4p') return { main: '1st–2nd–3rd–4th' };
+  return { main: 'W–L', sub: 'd' };
+}
+
+export type StandingRecord =
+  | { kind: 'placements'; counts: readonly number[] }
+  | { kind: 'wld'; wins: number; losses: number; draws: number };
+
+/** standingRecord extracts structured placements for 3p/4p when present, or W–L plus draws otherwise. */
+export function standingRecord(
+  mode: PulseLeaderboardMode,
+  row: { wins: number; draws: number; losses: number; placements?: readonly number[] },
+): StandingRecord {
+  if (mode === '3p' && row.placements?.length === 3) {
+    return { kind: 'placements', counts: row.placements };
+  }
+  if (mode === '4p' && row.placements?.length === 4) {
+    return { kind: 'placements', counts: row.placements };
+  }
+  return { kind: 'wld', wins: row.wins, losses: row.losses, draws: row.draws };
+}
+
+/** formatStandingRecord formats finishing placements for 3p/4p when present, or W–L with optional (Nd) draws otherwise. */
 export function formatStandingRecord(
   mode: PulseLeaderboardMode,
   row: { wins: number; draws: number; losses: number; placements?: readonly number[] },
 ): string {
-  if (mode === '3p' && row.placements?.length === 3) {
-    return row.placements.join('–');
+  const rec = standingRecord(mode, row);
+  if (rec.kind === 'placements') return rec.counts.join('–');
+  return rec.draws > 0 ? `${rec.wins}–${rec.losses} (${rec.draws}d)` : `${rec.wins}–${rec.losses}`;
+}
+
+/** standingWinRateValue returns effective win percentage ((W + 0.5·D) / games * 100), or null when zero games. */
+export function standingWinRateValue(row: { wins: number; draws: number; games: number }): number | null {
+  if (row.games <= 0) return null;
+  return ((row.wins + 0.5 * row.draws) / row.games) * 100;
+}
+
+/** formatWinRate returns effective win percentage ((W + 0.5·D) / games) to one decimal, or — when zero games. */
+export function formatWinRate(row: { wins: number; draws: number; games: number }): string {
+  const value = standingWinRateValue(row);
+  return value === null ? '—' : `${value.toFixed(1)}%`;
+}
+
+/** decayTooltip describes how much inactivity decay is included in a player's conservative rating, or undefined if none. */
+export function decayTooltip(tier: number, penalty: number): string | undefined {
+  if (tier <= 0 || penalty <= 0) return undefined;
+  return tr('Includes −{penalty} inactivity decay (Tier {tier}).', {
+    penalty: Math.round(penalty),
+    tier,
+  });
+}
+
+/** ratingBandTooltip summarizes current score, projected delta bounds, and any uncalibrated opponents the band depends on. */
+export function ratingBandTooltip(
+  score: number,
+  lo: number,
+  hi: number,
+  deps?: readonly PulseBandDependency[] | null,
+): string {
+  const summary = tr('Now {now} ({lo} / {hi})', {
+    now: Math.round(score),
+    lo: formatSigned(lo - score),
+    hi: formatSigned(hi - score),
+  });
+  if (!deps || deps.length === 0) return summary;
+  const players = deps
+    .map((d) => `${d.player} (${calibrationBadge(d.calibration_games, d.calibration_target, d.capped ? 1 : 0)})`)
+    .join(', ');
+  return `${summary} · ${tr('Depends on: {players}', { players })}`;
+}
+
+/** matchesPlayerFilter reports whether any of names matches a comma-separated search term supporting -/! exclusions. */
+export function matchesPlayerFilter(names: readonly (string | null | undefined)[], term: string): boolean {
+  const { positive, negative } = parseSearch(term);
+  const hay = names.filter((n): n is string => typeof n === 'string' && n.length > 0).map((n) => n.toLowerCase());
+  if (negative.some((neg) => hay.some((h) => h.includes(neg.toLowerCase())))) {
+    return false;
   }
-  if (mode === '4p' && row.placements?.length === 4) {
-    return row.placements.join('–');
-  }
-  return `${row.wins}–${row.draws}–${row.losses}`;
+  if (positive.length === 0) return true;
+  return positive.some((pos) => hay.some((h) => h.includes(pos.toLowerCase())));
+}
+
+export type PulseStandingSortCol =
+  | 'rank'
+  | 'player'
+  | 'conservative'
+  | 'modeBonus'
+  | 'raw'
+  | 'activity'
+  | 'games'
+  | 'record'
+  | 'winRate';
+
+export const PULSE_STANDING_SORT: SortColumns<PulseStandingRow, PulseStandingSortCol> = {
+  rank: { value: (r) => (r.provisional || r.rank <= 0 ? null : r.rank), first: 'asc' },
+  player: { value: (r) => r.player, first: 'asc' },
+  conservative: { value: (r) => r.conservative_rating, first: 'desc' },
+  modeBonus: { value: (r) => r.mode_bonus, first: 'desc' },
+  raw: { value: (r) => r.rating, first: 'desc' },
+  activity: { value: (r) => r.inactivity_tier, first: 'asc' },
+  games: { value: (r) => r.games, first: 'desc' },
+  record: { value: (r) => [r.wins, -r.losses], first: 'desc' },
+  winRate: { value: (r) => standingWinRateValue(r), first: 'desc' },
+};
+
+export type PulsePairSortCol =
+  | 'rank'
+  | 'player'
+  | 'conservative'
+  | 'raw'
+  | 'activity'
+  | 'games'
+  | 'record'
+  | 'winRate';
+
+export const PULSE_PAIR_SORT: SortColumns<PulsePairStandingRow, PulsePairSortCol> = {
+  rank: { value: (p) => (p.provisional || p.rank <= 0 ? null : p.rank), first: 'asc' },
+  player: { value: (p) => p.team_name ?? `${p.player_a} & ${p.player_b}`, first: 'asc' },
+  conservative: { value: (p) => p.conservative_rating, first: 'desc' },
+  raw: { value: (p) => p.rating, first: 'desc' },
+  activity: { value: (p) => p.inactivity_tier, first: 'asc' },
+  games: { value: (p) => p.games, first: 'desc' },
+  record: { value: (p) => [p.wins, -p.losses], first: 'desc' },
+  winRate: { value: (p) => standingWinRateValue(p), first: 'desc' },
+};
+
+const INACTIVITY_PENALTIES = [0, 15, 55, 120, 215, 350] as const;
+
+/** inactivityNote explains the inactivity tier rule and rating penalty per tier up to maxTier. */
+export function inactivityNote(maxTier: number): string {
+  const capped = Math.max(0, Math.min(INACTIVITY_PENALTIES.length - 1, maxTier));
+  const penalties = INACTIVITY_PENALTIES.slice(0, capped + 1)
+    .map((p) => (p === 0 ? '0' : `−${p}`))
+    .join(' / ');
+  return tr('Inactivity tier (0–{count}): +1 per idle week, −1 per game. Penalty: {penalties}.', {
+    count: capped,
+    penalties,
+  });
 }
 
 type SeasonSealFields = Pick<PulseSeasonInfo, 'starts_at' | 'ends_at' | 'seal_lead_days'>;
@@ -1112,24 +1244,24 @@ export function ratingBandNote(calTarget: number, season?: SeasonSealFields | nu
   const lead = effectiveSealLeadDays(season);
   if (lead === null || lead === 14) {
     return tr(
-      "Estimated range the score can move to once past opponents finish their {count}-game calibration (or at the 2-week pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.",
+      'Projected score range once uncalibrated opponents finish {count} games (seals 2 weeks before season end). Dot = current score.',
       { count: calTarget },
     );
   }
   if (lead === 0) {
     return tr(
-      "Estimated range the score can move to once past opponents finish their {count}-game calibration (or when the season ends). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.",
+      'Projected score range once uncalibrated opponents finish {count} games (seals at season end). Dot = current score.',
       { count: calTarget },
     );
   }
   if (lead === 1) {
     return tr(
-      "Estimated range the score can move to once past opponents finish their {count}-game calibration (or at the 1-day pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.",
+      'Projected score range once uncalibrated opponents finish {count} games (seals 1 day before season end). Dot = current score.',
       { count: calTarget },
     );
   }
   return tr(
-    "Estimated range the score can move to once past opponents finish their {count}-game calibration (or at the {days}-day pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.",
+    'Projected score range once uncalibrated opponents finish {count} games (seals {days} days before season end). Dot = current score.',
     { count: calTarget, days: lead },
   );
 }

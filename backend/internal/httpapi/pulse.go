@@ -621,6 +621,20 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			v := PulseStandingRowModePrimary(*r.ModePrimary)
 			modePrimary = &v
 		}
+		var rangeDependsOn *[]PulseBandDependency
+		if len(r.RangeDependsOn) > 0 {
+			deps := make([]PulseBandDependency, len(r.RangeDependsOn))
+			for j, d := range r.RangeDependsOn {
+				capped := d.Capped
+				deps[j] = PulseBandDependency{
+					Player:            d.Player,
+					CalibrationGames:  d.CalibrationGames,
+					CalibrationTarget: d.CalibrationTarget,
+					Capped:            &capped,
+				}
+			}
+			rangeDependsOn = &deps
+		}
 		entries[i] = PulseStandingRow{
 			Rank:                 r.Rank,
 			Player:               r.Name,
@@ -647,6 +661,7 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			RangeHigh:            floatPtr32(r.RangeHigh),
 			RawRangeLow:          floatPtr32(r.RawRangeLow),
 			RawRangeHigh:         floatPtr32(r.RawRangeHigh),
+			RangeDependsOn:       rangeDependsOn,
 			Games:                r.Games,
 			Wins:                 r.Wins,
 			Draws:                r.Draws,

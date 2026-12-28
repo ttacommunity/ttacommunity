@@ -567,6 +567,7 @@ export default function PulsePage({ apiUrl }: Props) {
           apiUrl={apiUrl}
           initialSeasonSlug={state?.season?.slug}
           refreshKey={finishedCount}
+          myPlayerName={me?.member ? me.member.player || me.member.name : null}
           onPlayersChange={mergeKnownPlayers}
         />
 
