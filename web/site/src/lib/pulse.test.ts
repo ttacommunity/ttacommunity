@@ -13,6 +13,7 @@ import {
   pulseQueueStatus,
   seatOutcomeTone,
   setModeTier,
+  sitoutInlineNotice,
   slotCountdown,
   summarizePulseOptions,
   type PulseMatch,
@@ -478,6 +479,27 @@ describe('sit-out condolence notice', () => {
     dismissSitoutNotice('2026-12-23T18:30:00Z', true, storage);
     expect(storage.getItem(SITOUT_NOTICE_MUTED_KEY)).toBe('1');
     expect(shouldShowSitoutNotice({ sitout_priority: 3, last_sitout_at: '2026-12-23T19:00:00Z' }, storage)).toBe(false);
+  });
+});
+
+describe('sitoutInlineNotice', () => {
+  const body = "We couldn't fit everyone into a game last slot, so you automatically have priority for your next slot once you confirm ready.";
+  it.each([
+    { name: 'no queue data', mine: null, want: null },
+    { name: 'no active sit-out priority', mine: { sitout_priority: 0, last_sitout_at: null }, want: null },
+    { name: 'priority without timestamp', mine: { sitout_priority: 1, last_sitout_at: null }, want: null },
+    {
+      name: 'single missed slot',
+      mine: { sitout_priority: 1, last_sitout_at: '2026-12-23T18:00:00Z' },
+      want: { title: 'Missed the last slot — priority active', body },
+    },
+    {
+      name: 'multiple missed slots in a row',
+      mine: { sitout_priority: 3, last_sitout_at: '2026-12-23T19:00:00Z' },
+      want: { title: 'Missed 3 slots in a row — priority active', body },
+    },
+  ])('$name', ({ mine, want }) => {
+    expect(sitoutInlineNotice(mine)).toEqual(want);
   });
 });
 

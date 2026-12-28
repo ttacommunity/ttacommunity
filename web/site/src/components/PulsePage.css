@@ -441,6 +441,7 @@
 }
 
 .pulse-queue {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -449,6 +450,36 @@
 
 .pulse-queue h3 {
   margin: 0;
+}
+
+.pulse-queue-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pulse-queue-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+
+.pulse-sitout-aside {
+  min-inline-size: 0;
+}
+
+.pulse-sitout-aside .page-note {
+  margin: 0;
+}
+
+@container (inline-size >= 46rem) {
+  .pulse-queue-body:has(> .pulse-sitout-aside) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+    gap: 1rem 1.75rem;
+    align-items: start;
+  }
 }
 
 .pulse-mode-divider {

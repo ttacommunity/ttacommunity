@@ -1171,3 +1171,6 @@
 "Tournaments FAQ","How our tournaments run, and the rules they share.",""
 "Tournaments FAQ","Loading the FAQ…",""
 "Tournaments FAQ","The FAQ could not be loaded. Try again in a moment.",""
+"TTA Pulse","Missed the last slot — priority active",""
+"TTA Pulse","Missed {count} slots in a row — priority active",""
+"TTA Pulse","We couldn't fit everyone into a game last slot, so you automatically have priority for your next slot once you confirm ready.",""
