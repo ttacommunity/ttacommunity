@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSeasonDraft, seasonStatus, slugifySeason } from './pulse-admin';
+import {
+  defaultSeasonDraft,
+  formatSealLeadDays,
+  parseSealLeadDays,
+  sealLeadOptionsFor,
+  seasonStatus,
+  slugifySeason,
+} from './pulse-admin';
 
 describe('pulse admin helpers', () => {
   it.each([
@@ -25,5 +32,44 @@ describe('pulse admin helpers', () => {
     expect(d.cardSet).toBe('mix');
     expect(d.rules).toBe('digital');
     expect(d.seating2v2).toBe('random');
+    expect(d.sealLeadDays).toBe('14');
+  });
+
+  it.each([
+    [0, 'At season end'],
+    [1, '1 day'],
+    [2, '2 days'],
+    [7, '7 days (1 week)'],
+    [14, '14 days (2 weeks)'],
+    [21, '21 days (3 weeks)'],
+    [28, '28 days (4 weeks)'],
+    [10, '10 days'],
+  ])('formatSealLeadDays(%i) = %s', (days, want) => {
+    expect(formatSealLeadDays(days)).toBe(want);
+  });
+
+  it('inserts custom seal lead days in sorted order', () => {
+    const preset = sealLeadOptionsFor(14);
+    expect(preset.filter((o) => o.value === 14)).toHaveLength(1);
+
+    const custom = sealLeadOptionsFor(10);
+    const values = custom.map((o) => o.value);
+    expect(values).toContain(10);
+    expect(values).toEqual([...values].sort((a, b) => a - b));
+    expect(custom.find((o) => o.value === 10)?.label).toBe('10 days');
+  });
+
+  it.each([
+    ['0', 0],
+    [' 2 ', 2],
+    ['14', 14],
+    ['90', 90],
+    ['', null],
+    ['-1', null],
+    ['91', null],
+    ['2.5', null],
+    ['abc', null],
+  ])('parseSealLeadDays(%j) = %j', (raw, want) => {
+    expect(parseSealLeadDays(raw)).toBe(want);
   });
 });

@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,24 @@ var (
 	ErrPulseNotReadyWindow = errors.New("ready-check is not open yet")
 	ErrPulseNotQueued      = errors.New("not in the queue for this slot")
 )
+
+// PulseSeasonClosingError is a refused queue join during a season's final cutoff; it is an ErrPulseSeasonClosing.
+type PulseSeasonClosingError struct{ Why string }
+
+func (e PulseSeasonClosingError) Error() string { return e.Why }
+
+func (e PulseSeasonClosingError) Unwrap() error { return ErrPulseSeasonClosing }
+
+func pulseSeasonClosingMessage(days int) string {
+	switch days {
+	case 14:
+		return "new entries for this season are closed during the final 2 weeks — join next season"
+	case 1:
+		return "new entries for this season are closed during the final day — join next season"
+	default:
+		return fmt.Sprintf("new entries for this season are closed during the final %d days — join next season", days)
+	}
+}
 
 // PulsePartnerError is a refused partner list, saying what is wrong; it is an ErrPulseBadPartner.
 type PulsePartnerError struct{ Why string }
@@ -77,6 +96,7 @@ type PulsePublicState struct {
 	CustomReserveSeconds *int
 	Seating2v2           string
 	SlotIntervalMinutes  int
+	SealLeadDays         int
 	SlotStartsAt         time.Time
 	ReadyCheckAt         time.Time
 	LockAt               time.Time
@@ -113,7 +133,7 @@ func (r *RatingsReader) PulseState(ctx context.Context, at time.Time) (PulsePubl
 	err := r.pool.QueryRow(ctx, `
 		SELECT season_slug, season_name, season_starts_at, season_ends_at,
 		       speed, card_set, rules, custom_reserve_seconds, seating_2v2,
-		       slot_interval_minutes,
+		       slot_interval_minutes, seal_lead_days,
 		       slot_starts_at, ready_check_at, lock_at, phase,
 		       queued_total, ready_total,
 		       count_1v1, count_3p, count_4p, count_2v2_fixed, count_2v2_random
@@ -121,7 +141,7 @@ func (r *RatingsReader) PulseState(ctx context.Context, at time.Time) (PulsePubl
 	).Scan(
 		&st.SeasonSlug, &st.SeasonName, &st.SeasonStartsAt, &st.SeasonEndsAt,
 		&st.Speed, &st.CardSet, &st.Rules, &st.CustomReserveSeconds, &st.Seating2v2,
-		&st.SlotIntervalMinutes,
+		&st.SlotIntervalMinutes, &st.SealLeadDays,
 		&st.SlotStartsAt, &st.ReadyCheckAt, &st.LockAt, &st.Phase,
 		&st.QueuedTotal, &st.ReadyTotal,
 		&st.Count1v1, &st.Count3p, &st.Count4p, &st.Count2v2Fixed, &st.Count2v2Random,
@@ -225,6 +245,12 @@ func (s *PlayerStore) MarkPulseReady(ctx context.Context, sessionHash []byte, at
 func pulseRefusalError(code string) error {
 	if err := pulsePartnerRefusal(code); err != nil {
 		return err
+	}
+	if after, ok := strings.CutPrefix(code, "season-closing:"); ok {
+		if days, err := strconv.Atoi(after); err == nil && days > 0 {
+			return PulseSeasonClosingError{Why: pulseSeasonClosingMessage(days)}
+		}
+		return ErrPulseSeasonClosing
 	}
 	switch code {
 	case "ok", "":
@@ -980,10 +1006,11 @@ func (a *AdminStore) ResetAdminPulseTeamName(ctx context.Context, playerA, playe
 // calibrated Pulse season rating (Overall for FFA modes; 2v2 Individual -> Overall for 2v2-only entries).
 func (a *AdminStore) applyPulsePairingRatings(ctx context.Context, seasonID int64, entries []pulse.Entry, playerIDs []int64, now time.Time) error {
 	var startsAt, endsAt time.Time
-	if err := a.pool.QueryRow(ctx, `SELECT starts_at, ends_at FROM pulse_seasons WHERE season_id = $1`, seasonID).Scan(&startsAt, &endsAt); err != nil {
+	var sealLeadDays int
+	if err := a.pool.QueryRow(ctx, `SELECT starts_at, ends_at, seal_lead_days FROM pulse_seasons WHERE season_id = $1`, seasonID).Scan(&startsAt, &endsAt, &sealLeadDays); err != nil {
 		return fmt.Errorf("load the pulse season to pair in: %w", err)
 	}
-	asOf, sealAt := pulseSealTimes(now, startsAt, endsAt)
+	asOf, sealAt := pulseSealTimes(now, startsAt, endsAt, sealLeadDays)
 	calOverall, err := a.calibratedSeasonRatings(ctx, seasonID, pulse.MatchOverall, asOf, sealAt)
 	if err != nil {
 		return err

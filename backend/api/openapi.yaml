@@ -17920,7 +17920,7 @@ components:
     PulseSeasonSummary:
       type: object
       additionalProperties: false
-      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, slot_interval_minutes]
+      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, slot_interval_minutes, seal_lead_days]
       properties:
         slug:
           type: string
@@ -17948,6 +17948,10 @@ components:
           type: integer
           minimum: 5
           maximum: 60
+        seal_lead_days:
+          type: integer
+          minimum: 0
+          maximum: 90
     PulseModeCounts:
       type: object
       additionalProperties: false
@@ -18607,6 +18611,10 @@ components:
           type: integer
           minimum: 5
           maximum: 60
+        seal_lead_days:
+          type: integer
+          minimum: 0
+          maximum: 90
     AdminPulseSeasonPatch:
       type: object
       additionalProperties: false
@@ -18635,10 +18643,14 @@ components:
           type: integer
           minimum: 5
           maximum: 60
+        seal_lead_days:
+          type: integer
+          minimum: 0
+          maximum: 90
     PulseSeasonInfo:
       type: object
       additionalProperties: false
-      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, slot_interval_minutes]
+      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, slot_interval_minutes, seal_lead_days]
       properties:
         slug:
           type: string
@@ -18666,6 +18678,10 @@ components:
           type: integer
           minimum: 5
           maximum: 60
+        seal_lead_days:
+          type: integer
+          minimum: 0
+          maximum: 90
     PulseStats:
       type: object
       additionalProperties: false

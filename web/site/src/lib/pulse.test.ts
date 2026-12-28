@@ -32,8 +32,11 @@ import {
   calibrationTooltip,
   formatModeBonus,
   formatStandingRecord,
+  effectiveSealLeadDays,
   overallModesTooltip,
+  ratingBandNote,
   recordColumnLabel,
+  seasonSealNotice,
   seasonTerms,
   slotIsOver,
   discordChoice,
@@ -746,5 +749,48 @@ describe('recordColumnLabel and formatStandingRecord', () => {
     { name: 'overall uses W-D-L', mode: 'overall' as const, row: { wins: 5, draws: 1, losses: 2 }, want: '5–1–2' },
   ])('$name', ({ mode, row, want }) => {
     expect(formatStandingRecord(mode, row)).toBe(want);
+  });
+});
+
+describe('effectiveSealLeadDays, ratingBandNote, and seasonSealNotice', () => {
+  const short8d = (seal_lead_days: number) => ({
+    starts_at: '2026-12-24T00:00:00Z',
+    ends_at: '2027-01-01T00:00:00Z',
+    seal_lead_days,
+  });
+  const long90d = (seal_lead_days: number) => ({
+    starts_at: '2027-01-01T00:00:00Z',
+    ends_at: '2027-04-01T00:00:00Z',
+    seal_lead_days,
+  });
+
+  it.each([
+    { name: 'missing season', season: undefined, want: null },
+    { name: '8-day season with 2-day cutoff', season: short8d(2), want: 2 },
+    { name: '8-day season with default 14-day cutoff', season: short8d(14), want: 0 },
+    { name: '90-day season with default 14-day cutoff', season: long90d(14), want: 14 },
+    { name: '90-day season with cutoff disabled', season: long90d(0), want: 0 },
+    { name: '90-day season with 1-day cutoff', season: long90d(1), want: 1 },
+  ])('effectiveSealLeadDays: $name', ({ season, want }) => {
+    expect(effectiveSealLeadDays(season)).toBe(want);
+  });
+
+  it.each([
+    { name: 'default 14 days', season: long90d(14), wantPart: '2-week pre-end cutoff' },
+    { name: 'disabled (0 days)', season: long90d(0), wantPart: 'when the season ends' },
+    { name: 'short season with 14-day default', season: short8d(14), wantPart: 'when the season ends' },
+    { name: '1 day', season: long90d(1), wantPart: '1-day pre-end cutoff' },
+    { name: '2 days', season: short8d(2), wantPart: '2-day pre-end cutoff' },
+  ])('ratingBandNote: $name', ({ season, wantPart }) => {
+    expect(ratingBandNote(5, season)).toContain(wantPart);
+  });
+
+  it.each([
+    { name: 'default 14 days omits notice', season: long90d(14), want: null },
+    { name: 'disabled (0 days)', season: long90d(0), want: 'This season has no pre-end entry cutoff — calibration seals when the season ends.' },
+    { name: '1 day', season: long90d(1), want: 'For this season, calibration seals and new entries close 1 day before the end.' },
+    { name: '2 days', season: short8d(2), want: 'For this season, calibration seals and new entries close 2 days before the end.' },
+  ])('seasonSealNotice: $name', ({ season, want }) => {
+    expect(seasonSealNotice(season)).toBe(want);
   });
 });

@@ -2,7 +2,7 @@
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import { useEffect, useState } from 'react';
-import { cardSetName, fetchPulseState, rulesName, speedName, type PulseState } from '../lib/pulse';
+import { cardSetName, fetchPulseState, rulesName, seasonSealNotice, speedName, type PulseState } from '../lib/pulse';
 
 interface Props {
   apiUrl: string;
@@ -34,7 +34,12 @@ export default function PulseGuideSchedule({ apiUrl }: Props) {
       ? tr('every hour')
       : tr('every {minutes} minutes', { minutes: season.slot_interval_minutes });
 
+  const sealNotice = seasonSealNotice(season);
+
   return (
-    <p><Tr text="This season, <1>{name}</1>, launches games <2>{interval}</2> ({speed} · {cards} · {rules})." parts={[(words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>]} values={{ name: season.name, interval: intervalText, speed, cards: cardSet, rules }} /></p>
+    <>
+      <p><Tr text="This season, <1>{name}</1>, launches games <2>{interval}</2> ({speed} · {cards} · {rules})." parts={[(words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>]} values={{ name: season.name, interval: intervalText, speed, cards: cardSet, rules }} /></p>
+      {sealNotice && <p>{sealNotice}</p>}
+    </>
   );
 }

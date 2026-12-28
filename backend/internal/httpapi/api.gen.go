@@ -3205,6 +3205,7 @@ type AdminPulseSeasonCreate struct {
 	EndsAt               time.Time                         `json:"ends_at"`
 	Name                 string                            `json:"name"`
 	Rules                *AdminPulseSeasonCreateRules      `json:"rules,omitempty"`
+	SealLeadDays         *int                              `json:"seal_lead_days,omitempty"`
 	Seating2v2           *AdminPulseSeasonCreateSeating2v2 `json:"seating_2v2,omitempty"`
 	SlotIntervalMinutes  *int                              `json:"slot_interval_minutes,omitempty"`
 	Slug                 string                            `json:"slug"`
@@ -3230,6 +3231,7 @@ type AdminPulseSeasonPatch struct {
 	CustomReserveSeconds *int                             `json:"custom_reserve_seconds,omitempty"`
 	EndsAt               *time.Time                       `json:"ends_at,omitempty"`
 	Name                 *string                          `json:"name,omitempty"`
+	SealLeadDays         *int                             `json:"seal_lead_days,omitempty"`
 	Seating2v2           *AdminPulseSeasonPatchSeating2v2 `json:"seating_2v2,omitempty"`
 	SlotIntervalMinutes  *int                             `json:"slot_interval_minutes,omitempty"`
 	StartsAt             *time.Time                       `json:"starts_at,omitempty"`
@@ -7738,6 +7740,7 @@ type PulseSeasonInfo struct {
 	EndsAt               time.Time                 `json:"ends_at"`
 	Name                 string                    `json:"name"`
 	Rules                string                    `json:"rules"`
+	SealLeadDays         int                       `json:"seal_lead_days"`
 	Seating2v2           PulseSeasonInfoSeating2v2 `json:"seating_2v2"`
 	SlotIntervalMinutes  int                       `json:"slot_interval_minutes"`
 	Slug                 string                    `json:"slug"`
@@ -7760,6 +7763,7 @@ type PulseSeasonSummary struct {
 	EndsAt               time.Time                    `json:"ends_at"`
 	Name                 string                       `json:"name"`
 	Rules                string                       `json:"rules"`
+	SealLeadDays         int                          `json:"seal_lead_days"`
 	Seating2v2           PulseSeasonSummarySeating2v2 `json:"seating_2v2"`
 	SlotIntervalMinutes  int                          `json:"slot_interval_minutes"`
 	Slug                 string                       `json:"slug"`

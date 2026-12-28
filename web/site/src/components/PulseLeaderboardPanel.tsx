@@ -23,6 +23,7 @@ import {
   formatModeBonus,
   formatStandingRecord,
   overallModesTooltip,
+  ratingBandNote,
   recordColumnLabel,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
@@ -159,6 +160,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   ];
 
   const scope: StandingsScope = scopeOverride ?? defaultStandingsScope(board?.calibrated_count ?? 0);
+  const activeSeason = seasons.find((s) => s.slug === season);
   const showPairs = mode === '2v2' && teamView === 'pairs';
   const showModes = mode === 'overall';
   const visiblePairs = (board?.pairs ?? []).filter((p) => scope === 'all' || !p.provisional);
@@ -273,7 +275,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                 <th className="col-center cell-nowrap">
                   {tr('Rating Band')}
                   <ColumnNote
-                    note={tr("Estimated range the score can move to once past opponents finish their {count}-game calibration (or at the 2-week pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.", { count: calTarget })}
+                    note={ratingBandNote(calTarget, activeSeason)}
                   />
                 </th>
               )}

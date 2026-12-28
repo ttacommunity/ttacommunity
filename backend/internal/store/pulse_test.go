@@ -331,3 +331,143 @@ func TestPulseSeasonSlotInterval(t *testing.T) {
 		t.Fatalf("PulseState(5) slot=%v interval=%d, want %v / 5", st.SlotStartsAt, st.SlotIntervalMinutes, want5)
 	}
 }
+
+func TestPulseSeasonSealLeadDays(t *testing.T) {
+	ctx := context.Background()
+	pool := alone(t) // touches pulse_seasons globally via pulse_public_state
+	admins := NewAdminStore(asAdminLogin(t, pool))
+	reader := NewRatingsReader(asReader(t, pool))
+	players := NewPlayerStore(asPlayerLogin(t, pool))
+
+	start := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC) // 8-day season
+
+	neg := -1
+	over := 91
+	for _, bad := range []*int{&neg, &over} {
+		if _, err := admins.CreatePulseSeason(ctx, PulseSeasonInput{
+			Slug: "bad-seal", Name: "Bad Seal", StartsAt: start, EndsAt: end, SealLeadDays: bad,
+		}); !errors.Is(err, ErrPulseBadSeason) {
+			t.Fatalf("CreatePulseSeason(seal=%d) err = %v, want ErrPulseBadSeason", *bad, err)
+		}
+	}
+
+	two := 2
+	created, err := admins.CreatePulseSeason(ctx, PulseSeasonInput{
+		Slug: "seal-test", Name: "Seal Test", StartsAt: start, EndsAt: end, SealLeadDays: &two,
+	})
+	if err != nil {
+		t.Fatalf("CreatePulseSeason(seal=2): %v", err)
+	}
+	if created.SealLeadDays != 2 {
+		t.Fatalf("created.SealLeadDays = %d, want 2", created.SealLeadDays)
+	}
+
+	atOpen := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC) // 3 days before end
+	st, ok, err := reader.PulseState(ctx, atOpen)
+	if err != nil || !ok || st.SealLeadDays != 2 {
+		t.Fatalf("PulseState = (%+v, %v, %v), want active with SealLeadDays=2", st, ok, err)
+	}
+
+	// Seed an established player (with 1 finished game) and a newcomer.
+	var seasonID int64
+	if err := pool.QueryRow(ctx, `SELECT season_id FROM pulse_seasons WHERE slug = 'seal-test'`).Scan(&seasonID); err != nil {
+		t.Fatalf("read season_id: %v", err)
+	}
+	tokEst := tokenHash("seal-est")
+	tokNew := tokenHash("seal-new")
+	if _, err := players.SignIn(ctx, discordID("100000000000000201", "seal_est", "SealEst"), tokEst, atOpen); err != nil {
+		t.Fatalf("SignIn est: %v", err)
+	}
+	if _, err := players.SignIn(ctx, discordID("100000000000000202", "seal_new", "SealNew"), tokNew, atOpen); err != nil {
+		t.Fatalf("SignIn new: %v", err)
+	}
+	for _, pair := range []struct{ id, name string }{
+		{"100000000000000201", "SealAlpha"},
+		{"100000000000000202", "SealBeta"},
+	} {
+		if _, err := pool.Exec(ctx, `
+			WITH p AS (INSERT INTO players (name) VALUES ($2) RETURNING player_id),
+			m AS (INSERT INTO members (tta_name, player_id) SELECT $2, player_id FROM p RETURNING member_id)
+			UPDATE accounts a SET member_id = m.member_id, linked_at = now(), linked_how = 'approved'
+			FROM logins l, m WHERE l.account_id = a.account_id AND l.subject = $1`, pair.id, pair.name); err != nil {
+			t.Fatalf("link %s: %v", pair.name, err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH opp AS (INSERT INTO players (name) VALUES ('SealOpp') RETURNING player_id),
+		sl AS (
+			INSERT INTO pulse_slots (season_id, starts_at, state, launched_at)
+			VALUES ($1, '2026-12-25T10:00:00Z', 'launched', '2026-12-25T10:00:00Z')
+			RETURNING slot_id
+		),
+		mt AS (
+			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, created_at, finished_at)
+			SELECT $1, sl.slot_id, '1v1', 'seal-ref-1', 'Seal Game', 'finished', '2026-12-25T10:00:00Z', '2026-12-25T10:30:00Z'
+			FROM sl
+			RETURNING match_id
+		)
+		INSERT INTO pulse_match_players (match_id, seat, player_id, result, standing, score)
+		SELECT mt.match_id, 1, p.player_id, 'finished', 1, 180 FROM mt, players p WHERE p.name = 'SealAlpha'
+		UNION ALL
+		SELECT mt.match_id, 2, opp.player_id, 'finished', 2, 140 FROM mt, opp`, seasonID); err != nil {
+		t.Fatalf("seed finished match: %v", err)
+	}
+
+	// Newcomer can join 3 days before end.
+	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, atOpen); err != nil {
+		t.Fatalf("newcomer join 3 days before end err = %v, want nil", err)
+	}
+
+	// Newcomer is refused 1 day before end with a 2-day cutoff message; established player may still join.
+	atClosing := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, atClosing); !errors.Is(err, ErrPulseSeasonClosing) || err.Error() != "new entries for this season are closed during the final 2 days — join next season" {
+		t.Fatalf("newcomer join 1 day before end err = %v, want ErrPulseSeasonClosing(final 2 days)", err)
+	}
+	if err := players.JoinPulseQueue(ctx, tokEst, []string{"1v1"}, nil, nil, false, atClosing); err != nil {
+		t.Fatalf("established join 1 day before end err = %v, want nil", err)
+	}
+
+	// Leaderboard is sealed with seal_lead_days=2 at 1 day before end: match deltas are finalized and no rating band is open.
+	sealedBoard, err := reader.PulseLeaderboard(ctx, "seal-test", "1v1", atClosing)
+	if err != nil {
+		t.Fatalf("PulseLeaderboard(seal=2): %v", err)
+	}
+	if len(sealedBoard.Individual) == 0 || sealedBoard.Individual[0].RangeLow != nil {
+		t.Fatalf("expected sealed leaderboard with no open rating band for seal=2, got %+v", sealedBoard.Individual)
+	}
+	for k, d := range sealedBoard.MatchDeltas {
+		if d.Provisional {
+			t.Fatalf("expected finalized match delta for %+v with seal=2, got provisional", k)
+		}
+	}
+
+	// Update seal_lead_days to 0: PulseState updates, newcomer can join, and cached leaderboard invalidates immediately.
+	zero := 0
+	updated, err := admins.UpdatePulseSeason(ctx, "seal-test", PulseSeasonPatch{SealLeadDays: &zero})
+	if err != nil || updated.SealLeadDays != 0 {
+		t.Fatalf("UpdatePulseSeason(0) = (%+v, %v), want SealLeadDays=0", updated, err)
+	}
+	st, ok, err = reader.PulseState(ctx, atClosing)
+	if err != nil || !ok || st.SealLeadDays != 0 {
+		t.Fatalf("PulseState(0) = (%+v, %v, %v), want SealLeadDays=0", st, ok, err)
+	}
+	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, atClosing); err != nil {
+		t.Fatalf("newcomer join with seal=0 err = %v, want nil", err)
+	}
+	openBoard, err := reader.PulseLeaderboard(ctx, "seal-test", "1v1", atClosing)
+	if err != nil {
+		t.Fatalf("PulseLeaderboard(seal=0): %v", err)
+	}
+	if len(openBoard.Individual) == 0 || openBoard.Individual[0].RangeLow == nil {
+		t.Fatalf("expected unsealed leaderboard with open rating band after changing seal to 0, got %+v", openBoard.Individual)
+	}
+	if len(openBoard.MatchDeltas) == 0 {
+		t.Fatalf("expected match deltas in unsealed leaderboard")
+	}
+	for k, d := range openBoard.MatchDeltas {
+		if !d.Provisional {
+			t.Fatalf("expected provisional match delta for %+v after changing seal to 0", k)
+		}
+	}
+}

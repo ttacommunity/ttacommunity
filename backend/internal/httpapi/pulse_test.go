@@ -201,19 +201,27 @@ func (f *fakeAdmins) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, er
 }
 
 func (f *fakeAdmins) CreatePulseSeason(_ context.Context, in store.PulseSeasonInput) (store.PulseSeasonRow, error) {
+	seal := 14
+	if in.SealLeadDays != nil {
+		seal = *in.SealLeadDays
+	}
 	return store.PulseSeasonRow{
 		Slug: in.Slug, Name: in.Name, StartsAt: in.StartsAt, EndsAt: in.EndsAt,
 		Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random",
+		SealLeadDays: seal,
 	}, nil
 }
 
 func (f *fakeAdmins) UpdatePulseSeason(_ context.Context, slug string, p store.PulseSeasonPatch) (store.PulseSeasonRow, error) {
-	row := store.PulseSeasonRow{Slug: slug, Name: "Updated", Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random"}
+	row := store.PulseSeasonRow{Slug: slug, Name: "Updated", Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", SealLeadDays: 14}
 	if p.Name != nil {
 		row.Name = *p.Name
 	}
 	if p.EndsAt != nil {
 		row.EndsAt = *p.EndsAt
+	}
+	if p.SealLeadDays != nil {
+		row.SealLeadDays = *p.SealLeadDays
 	}
 	return row, nil
 }
@@ -314,6 +322,7 @@ func TestGetPulseState(t *testing.T) {
 				CardSet:        "mix",
 				Rules:          "digital",
 				Seating2v2:     "random",
+				SealLeadDays:   2,
 				SlotStartsAt:   time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC),
 				ReadyCheckAt:   time.Date(2026, 12, 10, 12, 27, 30, 0, time.UTC),
 				LockAt:         time.Date(2026, 12, 10, 12, 29, 30, 0, time.UTC),
@@ -334,8 +343,8 @@ func TestGetPulseState(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatalf("decode: %v", err)
 		}
-		if !got.Active || got.Season == nil || got.Slot == nil || got.Slot.QueuedTotal != 6 || got.Slot.ModeCounts.N2v2Fixed != 2 {
-			t.Errorf("got = %+v, want active with queued=6 and 2v2_fixed=2", got)
+		if !got.Active || got.Season == nil || got.Season.SealLeadDays != 2 || got.Slot == nil || got.Slot.QueuedTotal != 6 || got.Slot.ModeCounts.N2v2Fixed != 2 {
+			t.Errorf("got = %+v, want active with seal_lead_days=2, queued=6 and 2v2_fixed=2", got)
 		}
 	})
 }
@@ -544,7 +553,7 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
 	r := &fakeRatings{
 		pulseSeasons: []store.PulseSeasonRow{
-			{Slug: "s1-2026", Name: "Season 1", StartsAt: now, EndsAt: now.Add(90 * 24 * time.Hour), Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random"},
+			{Slug: "s1-2026", Name: "Season 1", StartsAt: now, EndsAt: now.Add(90 * 24 * time.Hour), Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", SealLeadDays: 2},
 		},
 		pulseLeaderboard: store.PulseLeaderboard{
 			SeasonSlug: "s1-2026",
@@ -569,6 +578,13 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/seasons", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/pulse/seasons status = %d, want 200", rec.Code)
+	}
+	var seasonList PulseSeasonList
+	if err := json.Unmarshal(rec.Body.Bytes(), &seasonList); err != nil {
+		t.Fatalf("unmarshal seasons: %v", err)
+	}
+	if len(seasonList.Seasons) != 1 || seasonList.Seasons[0].SealLeadDays != 2 {
+		t.Errorf("seasons = %+v, want one season with seal_lead_days=2", seasonList.Seasons)
 	}
 
 	rec = httptest.NewRecorder()

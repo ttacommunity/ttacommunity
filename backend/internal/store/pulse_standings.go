@@ -34,6 +34,7 @@ type PulseSeasonRow struct {
 	CustomReserveSeconds *int
 	Seating2v2           string
 	SlotIntervalMinutes  int
+	SealLeadDays         int
 }
 
 // PulseLeaderboard holds one season and mode's computed standings.
@@ -56,7 +57,7 @@ type PulseLeaderboard struct {
 func (r *RatingsReader) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT slug, name, starts_at, ends_at, speed, card_set, rules,
-		       custom_reserve_seconds, seating_2v2, slot_interval_minutes
+		       custom_reserve_seconds, seating_2v2, slot_interval_minutes, seal_lead_days
 		FROM pulse_seasons
 		ORDER BY starts_at DESC`)
 	if err != nil {
@@ -70,7 +71,7 @@ func (r *RatingsReader) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, err
 		if err := rows.Scan(
 			&s.Slug, &s.Name, &s.StartsAt, &s.EndsAt,
 			&s.Speed, &s.CardSet, &s.Rules,
-			&s.CustomReserveSeconds, &s.Seating2v2, &s.SlotIntervalMinutes,
+			&s.CustomReserveSeconds, &s.Seating2v2, &s.SlotIntervalMinutes, &s.SealLeadDays,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse season: %w", err)
 		}
@@ -80,30 +81,32 @@ func (r *RatingsReader) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, err
 }
 
 // pulseBoard is a season's board for one mode as it was rated, with what it was rated from: how many matches had
-// finished, when the last finished or was ruled on, when a team was last renamed, and the hour.
+// finished, when the last finished or was ruled on, when a team was last renamed, the season's window and seal cutoff, and the hour.
 type pulseBoard struct {
 	finished             int64
 	changed, teams, hour int64
+	startsAt, endsAt     int64
+	sealLeadDays         int
 	board                PulseLeaderboard
 }
 
 // PulseLeaderboard returns the standings of seasonSlug (the latest season when empty) for mode as of asOf. A
 // board is rated once and kept: it is rated again when a match of the season finishes or is ruled on, a team that played in it is
-// renamed, or the hour changes, since the inactivity penalty moves with time. The board returned is shared: read it only.
+// renamed, the season's window or seal cutoff changes, or the hour changes, since the inactivity penalty moves with time. The board returned is shared: read it only.
 func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (PulseLeaderboard, error) {
 	slug := strings.TrimSpace(seasonSlug)
 	var season int64
 	stamp := pulseBoard{hour: asOf.Truncate(time.Hour).Unix()}
-	var changed, teams time.Time
+	var changed, teams, startsAt, endsAt time.Time
 	err := r.pool.QueryRow(ctx, `
-		SELECT se.season_id,
+		SELECT se.season_id, se.starts_at, se.ends_at, se.seal_lead_days,
 		       (SELECT count(*) FROM pulse_matches m WHERE m.season_id = se.season_id AND m.state = 'finished'),
 		       (SELECT coalesce(max(greatest(m.finished_at, m.ruled_at)), 'epoch') FROM pulse_matches m WHERE m.season_id = se.season_id),
 		       (SELECT coalesce(max(t.updated_at), 'epoch') FROM pulse_teams t
 		        WHERE EXISTS (SELECT FROM pulse_matches m JOIN pulse_match_players a USING (match_id) JOIN pulse_match_players b USING (match_id)
 		                      WHERE m.season_id = se.season_id AND a.player_id = t.player_a_id AND b.player_id = t.player_b_id))
 		FROM pulse_seasons se WHERE $1 = '' OR se.slug = $1
-		ORDER BY se.starts_at DESC LIMIT 1`, slug).Scan(&season, &stamp.finished, &changed, &teams)
+		ORDER BY se.starts_at DESC LIMIT 1`, slug).Scan(&season, &startsAt, &endsAt, &stamp.sealLeadDays, &stamp.finished, &changed, &teams)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseLeaderboard{}, ErrPulseSeasonNotFound
 	}
@@ -111,9 +114,12 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		return PulseLeaderboard{}, fmt.Errorf("reading what a pulse board is rated from: %w", err)
 	}
 	stamp.changed, stamp.teams = changed.UnixNano(), teams.UnixNano()
+	stamp.startsAt, stamp.endsAt = startsAt.UnixNano(), endsAt.UnixNano()
 	kept, err := r.pulseBoards.GetFresh(season, mode,
 		func(b pulseBoard) bool {
-			return b.finished == stamp.finished && b.changed == stamp.changed && b.teams == stamp.teams && b.hour == stamp.hour
+			return b.finished == stamp.finished && b.changed == stamp.changed && b.teams == stamp.teams &&
+				b.startsAt == stamp.startsAt && b.endsAt == stamp.endsAt && b.sealLeadDays == stamp.sealLeadDays &&
+				b.hour == stamp.hour
 		},
 		func() (pulseBoard, error) {
 			r.pulseRated.Add(1)
@@ -133,26 +139,27 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode string, asOf time.Time) (PulseLeaderboard, error) {
 	slug := strings.TrimSpace(seasonSlug)
 	var (
-		seasonID  int64
-		foundSlug string
-		foundName string
-		startsAt  time.Time
-		endsAt    time.Time
+		seasonID     int64
+		foundSlug    string
+		foundName    string
+		startsAt     time.Time
+		endsAt       time.Time
+		sealLeadDays int
 	)
 	var err error
 	if slug == "" {
 		err = r.pool.QueryRow(ctx, `
-			SELECT season_id, slug, name, starts_at, ends_at
+			SELECT season_id, slug, name, starts_at, ends_at, seal_lead_days
 			FROM pulse_seasons
 			ORDER BY starts_at DESC
 			LIMIT 1`,
-		).Scan(&seasonID, &foundSlug, &foundName, &startsAt, &endsAt)
+		).Scan(&seasonID, &foundSlug, &foundName, &startsAt, &endsAt, &sealLeadDays)
 	} else {
 		err = r.pool.QueryRow(ctx, `
-			SELECT season_id, slug, name, starts_at, ends_at
+			SELECT season_id, slug, name, starts_at, ends_at, seal_lead_days
 			FROM pulse_seasons
 			WHERE slug = $1`, slug,
-		).Scan(&seasonID, &foundSlug, &foundName, &startsAt, &endsAt)
+		).Scan(&seasonID, &foundSlug, &foundName, &startsAt, &endsAt, &sealLeadDays)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseLeaderboard{}, ErrPulseSeasonNotFound
@@ -165,7 +172,7 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 	if err != nil {
 		return PulseLeaderboard{}, err
 	}
-	effectiveAsOf, sealAt := pulseSealTimes(asOf, startsAt, endsAt)
+	effectiveAsOf, sealAt := pulseSealTimes(asOf, startsAt, endsAt, sealLeadDays)
 	standings := pulse.NewRatingEngine().RateModeAtSeal(pulse.MatchMode(mode), matches, effectiveAsOf, sealAt)
 	if !standings.Settled {
 		slog.Warn("pulse: the standings' calibration did not settle", "season", foundSlug, "mode", mode, "matches", len(matches))
@@ -225,6 +232,7 @@ type PulseSeasonInput struct {
 	CustomReserveSeconds *int
 	Seating2v2           string
 	SlotIntervalMinutes  int
+	SealLeadDays         *int
 }
 
 // PulseSeasonPatch holds optional fields for updating a Pulse season in admin.
@@ -236,13 +244,14 @@ type PulseSeasonPatch struct {
 	ClearCustomReserve   bool
 	Seating2v2           *string
 	SlotIntervalMinutes  *int
+	SealLeadDays         *int
 }
 
 // PulseSeasons lists all Pulse seasons for admin, newest first.
 func (a *AdminStore) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, error) {
 	rows, err := a.pool.Query(ctx, `
 		SELECT slug, name, starts_at, ends_at, speed, card_set, rules,
-		       custom_reserve_seconds, seating_2v2, slot_interval_minutes
+		       custom_reserve_seconds, seating_2v2, slot_interval_minutes, seal_lead_days
 		FROM pulse_seasons
 		ORDER BY starts_at DESC`)
 	if err != nil {
@@ -256,7 +265,7 @@ func (a *AdminStore) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, error)
 		if err := rows.Scan(
 			&s.Slug, &s.Name, &s.StartsAt, &s.EndsAt,
 			&s.Speed, &s.CardSet, &s.Rules,
-			&s.CustomReserveSeconds, &s.Seating2v2, &s.SlotIntervalMinutes,
+			&s.CustomReserveSeconds, &s.Seating2v2, &s.SlotIntervalMinutes, &s.SealLeadDays,
 		); err != nil {
 			return nil, fmt.Errorf("scan admin pulse season: %w", err)
 		}
@@ -287,17 +296,21 @@ func (a *AdminStore) CreatePulseSeason(ctx context.Context, in PulseSeasonInput)
 	if in.SlotIntervalMinutes == 0 {
 		in.SlotIntervalMinutes = 30
 	}
+	sealLeadDays := pulse.DefaultSeasonSealLeadDays
+	if in.SealLeadDays != nil {
+		sealLeadDays = *in.SealLeadDays
+	}
 	var out PulseSeasonRow
 	err := a.pool.QueryRow(ctx, `
-		INSERT INTO pulse_seasons (slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes`,
+		INSERT INTO pulse_seasons (slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes, seal_lead_days)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes, seal_lead_days`,
 		slug, name, in.StartsAt.UTC(), in.EndsAt.UTC(),
-		in.Speed, in.CardSet, in.Rules, in.CustomReserveSeconds, in.Seating2v2, in.SlotIntervalMinutes,
+		in.Speed, in.CardSet, in.Rules, in.CustomReserveSeconds, in.Seating2v2, in.SlotIntervalMinutes, sealLeadDays,
 	).Scan(
 		&out.Slug, &out.Name, &out.StartsAt, &out.EndsAt,
 		&out.Speed, &out.CardSet, &out.Rules,
-		&out.CustomReserveSeconds, &out.Seating2v2, &out.SlotIntervalMinutes,
+		&out.CustomReserveSeconds, &out.Seating2v2, &out.SlotIntervalMinutes, &out.SealLeadDays,
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -321,15 +334,16 @@ func (a *AdminStore) UpdatePulseSeason(ctx context.Context, slug string, p Pulse
 		    ends_at = coalesce($4, ends_at),
 		    custom_reserve_seconds = CASE WHEN $5 THEN NULL ELSE coalesce($6, custom_reserve_seconds) END,
 		    seating_2v2 = coalesce($7, seating_2v2),
-		    slot_interval_minutes = coalesce($8, slot_interval_minutes)
+		    slot_interval_minutes = coalesce($8, slot_interval_minutes),
+		    seal_lead_days = coalesce($9, seal_lead_days)
 		WHERE slug = $1
-		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes`,
+		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes, seal_lead_days`,
 		strings.TrimSpace(slug), p.Name, p.StartsAt, p.EndsAt,
-		p.ClearCustomReserve, p.CustomReserveSeconds, p.Seating2v2, p.SlotIntervalMinutes,
+		p.ClearCustomReserve, p.CustomReserveSeconds, p.Seating2v2, p.SlotIntervalMinutes, p.SealLeadDays,
 	).Scan(
 		&out.Slug, &out.Name, &out.StartsAt, &out.EndsAt,
 		&out.Speed, &out.CardSet, &out.Rules,
-		&out.CustomReserveSeconds, &out.Seating2v2, &out.SlotIntervalMinutes,
+		&out.CustomReserveSeconds, &out.Seating2v2, &out.SlotIntervalMinutes, &out.SealLeadDays,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseSeasonRow{}, ErrPulseSeasonNotFound
@@ -473,9 +487,9 @@ func pulseSeasonMatches(ctx context.Context, db conn, seasonID int64, mode pulse
 }
 
 // pulseSealTimes returns the time a season running from startsAt to endsAt is rated as of, which is asOf but never
-// after its end, and when its ratings seal: SeasonSealLeadTime before the end, or at the end of a season shorter
-// than that. Both are zero-safe: with no asOf or no end nothing seals.
-func pulseSealTimes(asOf, startsAt, endsAt time.Time) (ratedAsOf, sealAt time.Time) {
+// after its end, and when its ratings seal: sealLeadDays before the end, or at the end when sealLeadDays is 0 or
+// the season is not longer than that. Both are zero-safe: with no asOf or no end nothing seals.
+func pulseSealTimes(asOf, startsAt, endsAt time.Time, sealLeadDays int) (ratedAsOf, sealAt time.Time) {
 	if asOf.IsZero() || endsAt.IsZero() {
 		return asOf, time.Time{}
 	}
@@ -483,8 +497,9 @@ func pulseSealTimes(asOf, startsAt, endsAt time.Time) (ratedAsOf, sealAt time.Ti
 		asOf = endsAt
 	}
 	sealAt = endsAt
-	if !startsAt.IsZero() && endsAt.Sub(startsAt) > pulse.SeasonSealLeadTime {
-		sealAt = endsAt.Add(-pulse.SeasonSealLeadTime)
+	lead := time.Duration(sealLeadDays) * 24 * time.Hour
+	if !startsAt.IsZero() && lead > 0 && endsAt.Sub(startsAt) > lead {
+		sealAt = endsAt.Add(-lead)
 	}
 	return asOf, sealAt
 }

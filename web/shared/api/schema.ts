@@ -10757,6 +10757,7 @@ export interface components {
             /** @enum {string} */
             seating_2v2: "random" | "abab" | "abba";
             slot_interval_minutes: number;
+            seal_lead_days: number;
         };
         PulseModeCounts: {
             "1v1": number;
@@ -11057,6 +11058,7 @@ export interface components {
             /** @enum {string} */
             seating_2v2?: "random" | "abab" | "abba";
             slot_interval_minutes?: number;
+            seal_lead_days?: number;
         };
         AdminPulseSeasonPatch: {
             name?: string;
@@ -11069,6 +11071,7 @@ export interface components {
             /** @enum {string} */
             seating_2v2?: "random" | "abab" | "abba";
             slot_interval_minutes?: number;
+            seal_lead_days?: number;
         };
         PulseSeasonInfo: {
             slug: string;
@@ -11084,6 +11087,7 @@ export interface components {
             /** @enum {string} */
             seating_2v2: "random" | "abab" | "abba";
             slot_interval_minutes: number;
+            seal_lead_days: number;
         };
         PulseStats: {
             /** @description Games Pulse started, running or finished */

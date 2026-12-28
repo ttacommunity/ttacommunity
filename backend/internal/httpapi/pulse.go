@@ -28,6 +28,7 @@ func (s *server) GetPulseState(ctx context.Context, _ GetPulseStateRequestObject
 			CustomReserveSeconds: st.CustomReserveSeconds,
 			Seating2v2:           PulseSeasonSummarySeating2v2(st.Seating2v2),
 			SlotIntervalMinutes:  st.SlotIntervalMinutes,
+			SealLeadDays:         st.SealLeadDays,
 		}
 		body.Slot = &PulseSlotSummary{
 			StartsAt:     st.SlotStartsAt,
@@ -541,18 +542,7 @@ func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestOb
 	}
 	out := make([]PulseSeasonInfo, len(rows))
 	for i, r := range rows {
-		out[i] = PulseSeasonInfo{
-			Slug:                 r.Slug,
-			Name:                 r.Name,
-			StartsAt:             r.StartsAt,
-			EndsAt:               r.EndsAt,
-			Speed:                r.Speed,
-			CardSet:              r.CardSet,
-			Rules:                r.Rules,
-			CustomReserveSeconds: r.CustomReserveSeconds,
-			Seating2v2:           PulseSeasonInfoSeating2v2(r.Seating2v2),
-			SlotIntervalMinutes:  r.SlotIntervalMinutes,
-		}
+		out[i] = toPulseSeasonInfo(r)
 	}
 	return GetPulseSeasons200JSONResponse{
 		Body:    PulseSeasonList{Seasons: out},

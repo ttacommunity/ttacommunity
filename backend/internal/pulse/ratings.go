@@ -19,8 +19,10 @@ const (
 	CalibrationThreshold3p = 4
 	// CalibrationThreshold4p is the calibration game count for 4p tables.
 	CalibrationThreshold4p = 3
-	// SeasonSealLeadTime is how long before season end remaining uncalibrated players are finalized.
-	SeasonSealLeadTime = 14 * 24 * time.Hour
+	// DefaultSeasonSealLeadDays is how many days before season end remaining uncalibrated players are finalized by default.
+	DefaultSeasonSealLeadDays = 14
+	// SeasonSealLeadTime is the default duration before season end remaining uncalibrated players are finalized.
+	SeasonSealLeadTime = DefaultSeasonSealLeadDays * 24 * time.Hour
 	// ConservativeMultiplier is the RD penalty factor for leaderboard ranking (r - 3*RD).
 	ConservativeMultiplier = 3.0
 	// MaxInactivityTier is the default maximum inactivity penalty tier (Overall, 1v1, 2v2).
@@ -344,7 +346,7 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 	// (preventing double valuation) and update chronologically once calibrated.
 	pass2 := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, nil, false, false, maxTier, calTarget, maxPerOpp)
 
-	// Identify players still uncalibrated (< calTarget credits before the 2-week cutoff).
+	// Identify players still uncalibrated (< calTarget credits before the season seal cutoff).
 	uncalPlayers := make(map[int64]*ratingState)
 	for id, st := range pass2.indiv {
 		if st.calCredits < calTarget {
