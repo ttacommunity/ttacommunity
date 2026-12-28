@@ -74,6 +74,17 @@ func (f *fakeAdmins) ReplaceGame(_ context.Context, game int64, g store.GameEntr
 	return 13, nil
 }
 
+func (f *fakeAdmins) RuleOnGame(_ context.Context, game int64, points []store.RulingPoints, reason string) (int64, error) {
+	if err := gameToChange(game); err != nil {
+		return 0, err
+	}
+	if points[0].Player == "Nobody" {
+		return 0, store.ErrBadRuling
+	}
+	f.notes = append(f.notes, fmt.Sprintf("rule on %d: %v (%s)", game, points, reason))
+	return 14, nil
+}
+
 func (f *fakeAdmins) EditGameChange(ctx context.Context, id int64, c store.NewGameChange) error {
 	if err := f.UndoGameChange(ctx, id); err != nil {
 		return err
@@ -87,6 +98,8 @@ func (f *fakeAdmins) EditGameChange(ctx context.Context, id int64, c store.NewGa
 		_, err = f.RemoveGame(ctx, c.Game, c.Reason)
 	case "replace":
 		_, err = f.ReplaceGame(ctx, c.Game, c.Entry, c.Reason)
+	case "ruling":
+		_, err = f.RuleOnGame(ctx, c.Game, c.Points, c.Reason)
 	}
 	if err != nil {
 		return err
@@ -164,6 +177,22 @@ func TestAdminGameChanges(t *testing.T) {
 		"game": {"code": "AAAAAAAA", "state": "replaced", "date": "2024-09-16"}, "added": {"id": 9, "code": "NEWGAME1"}}`)
 }
 
+func TestAdminRulesOnAGame(t *testing.T) {
+	const site = "https://ttac-admin.example"
+	f := &fakeAdmins{}
+	rec := adminDo(t, f, http.MethodPost, "/v1/admin/game-changes", site,
+		`{"action": "ruling", "game": 3, "reason": "The last move did not count", "points": [{"player": "Player Two", "points": 5}, {"player": "Player One", "points": 1.5}]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST a ruling = %d %s, want 201", rec.Code, rec.Body)
+	}
+	if got, want := strings.Join(f.notes, "|"), "rule on 3: [{Player Two 5} {Player One 1.5}] (The last move did not count)"; got != want {
+		t.Errorf("ruling = %q, want %q", got, want)
+	}
+	if got, want := strings.Join(f.audits, "|"), "222222222222222222 game.ruling 14"; got != want {
+		t.Errorf("audits = %q, want %q", got, want)
+	}
+}
+
 func TestAdminFindsAGameAndGroupsToChange(t *testing.T) {
 	f := &fakeAdmins{}
 	rec := adminDo(t, f, http.MethodGet, "/v1/admin/games/AAAAAAAA", "", "")
@@ -183,6 +212,7 @@ func TestAdminFindsAGameAndGroupsToChange(t *testing.T) {
 func TestAdminRefusesAGameChangeItCannotMake(t *testing.T) {
 	const site = "https://ttac-admin.example"
 	const entry = `"entry": {"code": "%s", "date": "2024-09-20", "seats": [{"player": "%s", "place": 1, "outcome": "finished", "score": 1}, {"player": "Player Two", "place": 2, "outcome": "finished", "score": 0}]}`
+	const ruled = `"points": [{"player": "Player One", "points": 5}, {"player": "Player Two", "points": 2}]`
 	good := fmt.Sprintf(entry, "NEWGAME1", "Player One")
 	tests := []struct {
 		name, method, path, origin, body string
@@ -207,6 +237,11 @@ func TestAdminRefusesAGameChangeItCannotMake(t *testing.T) {
 		{"undo an addition an extract matched", http.MethodDelete, "/v1/admin/game-changes/409", site, "", http.StatusConflict},
 		{"undo an addition changed since", http.MethodDelete, "/v1/admin/game-changes/410", site, "", http.StatusConflict},
 		{"undo from another site", http.MethodDelete, "/v1/admin/game-changes/12", "https://evil.example", "", http.StatusForbidden},
+		{"a ruling without points", http.MethodPost, "/v1/admin/game-changes", site, `{"action": "ruling", "game": 3, "reason": "A reason"}`, http.StatusBadRequest},
+		{"a ruling with an entry", http.MethodPost, "/v1/admin/game-changes", site, `{"action": "ruling", "game": 3, "reason": "A reason", ` + ruled + `, ` + good + `}`, http.StatusBadRequest},
+		{"points without a ruling", http.MethodPost, "/v1/admin/game-changes", site, `{"action": "remove", "game": 3, "reason": "A reason", ` + ruled + `}`, http.StatusBadRequest},
+		{"a ruling on a player not in the game", http.MethodPost, "/v1/admin/game-changes", site, `{"action": "ruling", "game": 3, "reason": "A reason", "points": [{"player": "Nobody", "points": 5}, {"player": "Player Two", "points": 2}]}`, http.StatusBadRequest},
+		{"a ruling on a game already changed", http.MethodPost, "/v1/admin/game-changes", site, `{"action": "ruling", "game": 409, "reason": "A reason", ` + ruled + `}`, http.StatusConflict},
 		{"edit an unknown change", http.MethodPut, "/v1/admin/game-changes/404", site, `{"action": "remove", "game": 3, "reason": "A reason"}`, http.StatusNotFound},
 		{"edit an addition an extract matched", http.MethodPut, "/v1/admin/game-changes/409", site, `{"action": "remove", "game": 3, "reason": "A reason"}`, http.StatusConflict},
 		{"edit to what its action does not take", http.MethodPut, "/v1/admin/game-changes/12", site, `{"action": "remove", "reason": "A reason"}`, http.StatusBadRequest},

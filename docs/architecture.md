@@ -548,6 +548,11 @@ a new or renamed tournament needs no code change:
   or leave it open. The engine reads it at each run, so results follow
   from the games. Admin sets a podium by hand only for a ruling the games
   cannot show
+- **What the organisers ruled on a game**: a `ruling` in `game_changes`, with
+  the points each player gets in `game_ruling_points`. `game_lines` gives
+  those points in place of the stage's, so standings and podiums follow at
+  the next run. Scores and places stay as played, so ratings do not move.
+  The site shows the reason beside the game
 - **How it presents itself**: its card (icon, short description,
   information box, page subtitle, cadence), Format & Regulations, and
   stories

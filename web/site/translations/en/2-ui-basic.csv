@@ -958,6 +958,7 @@
 "Tournaments and Hall of Fame","{year} – Present",""
 "Tournaments and Hall of Fame","Top-tier wins",""
 "Tournaments and Hall of Fame","{points} pts","Short for points"
+"Tournaments","Organisers' ruling: {reason}","{reason} is what the organisers wrote, always in English"
 "Tournaments and Hall of Fame","{name} ({score} pts)",""
 "Tournaments and Hall of Fame","Reigning","The current champion"
 "TTA Pulse","Your Current Game · {mode}",""

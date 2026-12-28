@@ -314,6 +314,9 @@ func (s *server) GetCatalogueGames(ctx context.Context, req GetCatalogueGamesReq
 		if g.CGEName != "" {
 			out.CgeName = &g.CGEName
 		}
+		if g.Ruling != nil {
+			out.Ruling = &GameRuling{Reason: g.Ruling.Reason, Points: g.Ruling.Points}
+		}
 		if g.Code != "" {
 			out.ReplayCode = &g.Code
 		}

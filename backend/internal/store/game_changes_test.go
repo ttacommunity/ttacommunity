@@ -185,3 +185,103 @@ func TestApplyCGEExtractKeepsWhatAdminChanged(t *testing.T) {
 		t.Errorf("UndoGameChange of a replacement an extract has matched = %v, want %v", err, ErrAddedGameLoaded)
 	}
 }
+
+// pointsOf returns the tournament points the game coded code gives each player, by name.
+func pointsOf(t *testing.T, pool *pgxpool.Pool, code string) map[string]float64 {
+	t.Helper()
+	var names []string
+	var points []float64
+	if err := pool.QueryRow(context.Background(), "SELECT players, game_points FROM game_lines WHERE share_code = $1", code).Scan(&names, &points); err != nil {
+		t.Fatalf("reading the points of %s: %v", code, err)
+	}
+	got := map[string]float64{}
+	for i, n := range names {
+		got[n] = points[i]
+	}
+	return got
+}
+
+func TestARulingSetsAGamesPointsUntilItIsDeleted(t *testing.T) {
+	ctx := context.Background()
+	pool, a, b := changeFixture(t)
+	code, first, second := b.code("AAAAAAAA"), b.n("Player One"), b.n("Player Two")
+	exec(t, pool, "scoring the series", `INSERT INTO settings (series_id, points_2p) SELECT series_id, '{5,2}' FROM series WHERE slug = $1
+		ON CONFLICT (series_id) DO UPDATE SET points_2p = excluded.points_2p`, b.n("intermezzo"))
+	game := idOf(t, pool, code)
+	exec(t, pool, "emptying the game", "DELETE FROM seats WHERE game_id = $1", game)
+	exec(t, pool, "seating the game", `INSERT INTO seats (game_id, seat, player_id, outcome, culture, place)
+		SELECT $1, x.seat, p.player_id, 'finished', x.culture, x.seat FROM (VALUES ($2, 1, 180), ($3, 2, 179)) AS x (name, seat, culture) JOIN players p ON p.name = x.name`,
+		game, first, second)
+	if got := pointsOf(t, pool, code); got[first] != 5 || got[second] != 2 {
+		t.Fatalf("points before a ruling = %v, want 5 for the winner and 2", got)
+	}
+
+	id, err := a.RuleOnGame(ctx, game, []RulingPoints{{first, 2}, {second, 5}}, "The last move did not count")
+	if err != nil {
+		t.Fatalf("RuleOnGame: %v", err)
+	}
+	if got := pointsOf(t, pool, code); got[first] != 2 || got[second] != 5 {
+		t.Errorf("points under the ruling = %v, want 2 for the winner and 5", got)
+	}
+	changes, err := a.GameChanges(ctx)
+	if err != nil {
+		t.Fatalf("GameChanges: %v", err)
+	}
+	i := slices.IndexFunc(changes, func(c GameChange) bool { return c.ID == id })
+	if i < 0 || !slices.Equal(changes[i].Points, []RulingPoints{{second, 5}, {first, 2}}) {
+		t.Errorf("GameChanges = %+v, want the ruling with 5 and 2 points", changes)
+	}
+	found, err := a.GameByCode(ctx, code)
+	if err != nil || len(found.Points) != 2 || *found.Points[0] != 2 || *found.Points[1] != 5 {
+		t.Errorf("GameByCode = %+v, %v; want the points under the ruling, 2 for first place and 5", found, err)
+	}
+	var state string
+	var place int
+	if err := pool.QueryRow(ctx, "SELECT g.state, s.place FROM games g JOIN seats s USING (game_id) JOIN players p USING (player_id) WHERE g.game_id = $1 AND p.name = $2",
+		game, first).Scan(&state, &place); err != nil || state != "played" || place != 1 {
+		t.Errorf("game under the ruling = %s, the winner's place %d, %v; want it as played, place 1", state, place, err)
+	}
+	if err := a.EditGameChange(ctx, id, NewGameChange{Action: "ruling", Game: game, Points: []RulingPoints{{first, 0}, {second, 7}}, Reason: "Ruled again"}); err != nil {
+		t.Fatalf("EditGameChange: %v", err)
+	}
+	if got := pointsOf(t, pool, code); got[first] != 0 || got[second] != 7 {
+		t.Errorf("points once edited = %v, want 0 for the winner and 7", got)
+	}
+	if err := a.UndoGameChange(ctx, id); err != nil {
+		t.Fatalf("UndoGameChange: %v", err)
+	}
+	if got := pointsOf(t, pool, code); got[first] != 5 || got[second] != 2 {
+		t.Errorf("points once deleted = %v, want 5 and 2 again", got)
+	}
+}
+
+func TestARulingNamesEachPlayerOfAPlayedGameOnce(t *testing.T) {
+	ctx := context.Background()
+	pool, a, b := changeFixture(t)
+	one, two, three := b.n("Player One"), b.n("Player Two"), b.n("Player Three")
+	if _, err := a.ReplaceGame(ctx, idOf(t, pool, b.code("AAAAAAAA")), newEntry(b, "RULED00001"), "A game of two known players"); err != nil {
+		t.Fatalf("ReplaceGame: %v", err)
+	}
+	played, unplayed := idOf(t, pool, b.code("RULED00001")), idOf(t, pool, b.code("BBBBBBBB"))
+	setGameState(t, pool, b.n("Intermezzo S24 - Bronze 1 game 2"), "never_played")
+	tests := []struct {
+		name   string
+		game   int64
+		points []RulingPoints
+		want   error
+	}{
+		{"a player left out", played, []RulingPoints{{one, 5}}, ErrBadRuling},
+		{"a player twice", played, []RulingPoints{{one, 5}, {one, 2}}, ErrBadRuling},
+		{"a player of another game", played, []RulingPoints{{one, 5}, {three, 2}}, ErrBadRuling},
+		{"one player too many", played, []RulingPoints{{one, 5}, {two, 2}, {three, 0}}, ErrBadRuling},
+		{"points past the limit", played, []RulingPoints{{one, 500}, {two, 2}}, ErrBadRuling},
+		{"a game never played", unplayed, []RulingPoints{{one, 5}, {two, 2}}, ErrBadRuling},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := a.RuleOnGame(ctx, tt.game, tt.points, "A reason"); !errors.Is(err, tt.want) {
+				t.Errorf("RuleOnGame(%v) = %v, want %v", tt.points, err, tt.want)
+			}
+		})
+	}
+}

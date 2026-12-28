@@ -1,4 +1,4 @@
-// Admin's game changes: adding a game to a group, removing or replacing a game, editing or undoing a change, and finding the
+// Admin's game changes: adding a game to a group, removing, replacing or ruling on a game, editing or undoing a change, and finding the
 // games and groups a change names.
 package httpapi
 
@@ -20,11 +20,15 @@ type GameChangeAdmin interface {
 	AddGame(ctx context.Context, group int64, g store.GameEntry, reason string) (int64, error)
 	RemoveGame(ctx context.Context, game int64, reason string) (int64, error)
 	ReplaceGame(ctx context.Context, game int64, g store.GameEntry, reason string) (int64, error)
+	RuleOnGame(ctx context.Context, game int64, points []store.RulingPoints, reason string) (int64, error)
 	UndoGameChange(ctx context.Context, id int64) error
 	EditGameChange(ctx context.Context, id int64, c store.NewGameChange) error
 	GameByCode(ctx context.Context, code string) (store.ChangeableGame, error)
 	SeasonGroups(ctx context.Context, slug, season string) ([]store.SeasonStage, error)
 }
+
+// incompleteChange says what each action takes.
+const incompleteChange = "add takes a group and an entry, remove a game, replace a game and an entry, ruling a game and points"
 
 func (s *server) GetAdminGameChanges(ctx context.Context, _ GetAdminGameChangesRequestObject) (GetAdminGameChangesResponseObject, error) {
 	list, err := s.admins.GameChanges(ctx)
@@ -40,7 +44,10 @@ func (s *server) GetAdminGameChanges(ctx context.Context, _ GetAdminGameChangesR
 	out := make([]GameChange, len(list))
 	for i, c := range list {
 		out[i] = GameChange{Id: c.ID, Action: GameChangeAction(c.Action), Game: changed(c.Game), Added: changed(c.Added),
-			Reason: c.Reason, At: c.At, By: c.By}
+			Points: make([]RulingPoints, len(c.Points)), Reason: c.Reason, At: c.At, By: c.By}
+		for j, p := range c.Points {
+			out[i].Points[j] = RulingPoints{Player: p.Player, Points: p.Points}
+		}
 	}
 	return GetAdminGameChanges200JSONResponse{Body: out, Headers: GetAdminGameChanges200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
@@ -52,7 +59,7 @@ func (s *server) PostAdminGameChange(ctx context.Context, req PostAdminGameChang
 	}
 	b := req.Body
 	if b == nil || !gameChangeComplete(*b) {
-		return PostAdminGameChange400JSONResponse{badRequest400("add takes a group and an entry, remove a game, replace a game and an entry")}, nil
+		return PostAdminGameChange400JSONResponse{badRequest400(incompleteChange)}, nil
 	}
 	var id int64
 	err := s.admins.Change(ctx, func(tx Admins) error {
@@ -65,6 +72,8 @@ func (s *server) PostAdminGameChange(ctx context.Context, req PostAdminGameChang
 			id, err = tx.RemoveGame(ctx, c.Game, c.Reason)
 		case GameChangeReplace:
 			id, err = tx.ReplaceGame(ctx, c.Game, c.Entry, c.Reason)
+		case GameChangeRuling:
+			id, err = tx.RuleOnGame(ctx, c.Game, c.Points, c.Reason)
 		}
 		if err != nil {
 			return err
@@ -93,7 +102,7 @@ func (s *server) PutAdminGameChange(ctx context.Context, req PutAdminGameChangeR
 	}
 	b := req.Body
 	if b == nil || !gameChangeComplete(*b) {
-		return PutAdminGameChange400JSONResponse{badRequest400("add takes a group and an entry, remove a game, replace a game and an entry")}, nil
+		return PutAdminGameChange400JSONResponse{badRequest400(incompleteChange)}, nil
 	}
 	err := s.admins.Change(ctx, func(tx Admins) error {
 		if err := tx.EditGameChange(ctx, req.Change, newGameChange(*b)); err != nil {
@@ -118,7 +127,7 @@ func (s *server) PutAdminGameChange(ctx context.Context, req PutAdminGameChangeR
 // changeRefusal is the status a refused game change answers with, or 0 for an error that is no refusal (or none).
 func changeRefusal(err error) int {
 	switch {
-	case errors.Is(err, store.ErrBadGameEntry), errors.Is(err, store.ErrUnknownPlayer):
+	case errors.Is(err, store.ErrBadGameEntry), errors.Is(err, store.ErrBadRuling), errors.Is(err, store.ErrUnknownPlayer):
 		return http.StatusBadRequest
 	case errors.Is(err, store.ErrNoGame), errors.Is(err, store.ErrNoGroup), errors.Is(err, store.ErrNoGameChange):
 		return http.StatusNotFound
@@ -141,15 +150,23 @@ func newGameChange(b GameChangeRequest) store.NewGameChange {
 	if b.Entry != nil {
 		c.Entry = gameEntry(*b.Entry)
 	}
+	if b.Points != nil {
+		for _, p := range *b.Points {
+			c.Points = append(c.Points, store.RulingPoints{Player: p.Player, Points: p.Points})
+		}
+	}
 	return c
 }
 
 // gameChangeComplete reports whether the request gives what its action takes, and nothing another action takes.
 func gameChangeComplete(b GameChangeRequest) bool {
+	if (b.Points != nil) != (b.Action == GameChangeRuling) {
+		return false
+	}
 	switch b.Action {
 	case GameChangeAdd:
 		return b.Group != nil && b.Entry != nil && b.Game == nil
-	case GameChangeRemove:
+	case GameChangeRemove, GameChangeRuling:
 		return b.Game != nil && b.Entry == nil && b.Group == nil
 	case GameChangeReplace:
 		return b.Game != nil && b.Entry != nil && b.Group == nil
@@ -207,6 +224,9 @@ func (s *server) GetAdminGame(ctx context.Context, req GetAdminGameRequestObject
 	}
 	for i, st := range g.Seats {
 		out.Seats[i] = ChangeableSeat{Player: st.Player, Place: st.Place, Score: st.Score}
+		if i < len(g.Points) {
+			out.Seats[i].Points = g.Points[i]
+		}
 		if st.Outcome != "" {
 			o := GameOutcome(st.Outcome)
 			out.Seats[i].Outcome = &o

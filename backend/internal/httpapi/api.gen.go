@@ -882,6 +882,7 @@ const (
 	GameChangeAdd     GameChangeAction = "add"
 	GameChangeRemove  GameChangeAction = "remove"
 	GameChangeReplace GameChangeAction = "replace"
+	GameChangeRuling  GameChangeAction = "ruling"
 )
 
 // Valid indicates whether the value is a known member of the GameChangeAction enum.
@@ -892,6 +893,8 @@ func (e GameChangeAction) Valid() bool {
 	case GameChangeRemove:
 		return true
 	case GameChangeReplace:
+		return true
+	case GameChangeRuling:
 		return true
 	default:
 		return false
@@ -4437,7 +4440,10 @@ type CatalogueGame struct {
 	// Rated Counts towards ratings - played, and its tournament, season and player count rated
 	Rated      bool    `json:"rated"`
 	ReplayCode *string `json:"replay_code"`
-	Season     string  `json:"season"`
+
+	// Ruling The organisers' ruling on the game; null for none
+	Ruling *GameRuling `json:"ruling"`
+	Season string      `json:"season"`
 
 	// Seats Highest score first
 	Seats []GameSeat `json:"seats"`
@@ -4881,6 +4887,9 @@ type ChangeableSeat struct {
 	Outcome *GameOutcome `json:"outcome"`
 	Place   int          `json:"place"`
 	Player  string       `json:"player"`
+
+	// Points The tournament points the seat gets now, a ruling's included; null where its stage has none
+	Points *float64 `json:"points"`
 
 	// Score Culture
 	Score float64 `json:"score"`
@@ -5380,17 +5389,20 @@ type GameCandidate struct {
 type GameChange struct {
 	Action GameChangeAction `json:"action"`
 
-	// Added The game added, as it is now; null for remove
+	// Added The game added, as it is now; null for remove and ruling
 	Added *ChangedGame `json:"added"`
 	At    time.Time    `json:"at"`
 
 	// By Who made it, as admin names them; empty when not known
 	By string `json:"by"`
 
-	// Game The game removed or replaced, as it is now; null for add
-	Game   *ChangedGame `json:"game"`
-	Id     int64        `json:"id"`
-	Reason string       `json:"reason"`
+	// Game The game removed, replaced or ruled on, as it is now; null for add
+	Game *ChangedGame `json:"game"`
+	Id   int64        `json:"id"`
+
+	// Points A ruling's points, most first; empty for another change
+	Points []RulingPoints `json:"points"`
+	Reason string         `json:"reason"`
 }
 
 // GameChangeAction defines model for GameChangeAction.
@@ -5403,13 +5415,16 @@ type GameChangeRequest struct {
 	// Entry A game typed in admin, played by players we hold
 	Entry *GameEntry `json:"entry,omitempty"`
 
-	// Game The game to remove or replace, by id
+	// Game The game to remove, replace or rule on, by id
 	Game *int64 `json:"game,omitempty"`
 
 	// Group The group to add the game to, by id
 	Group *int64 `json:"group,omitempty"`
 
-	// Reason Why, shown in admin only
+	// Points For a ruling, every player of the game with the points they get
+	Points *[]RulingPoints `json:"points,omitempty"`
+
+	// Reason Why. The site shows a ruling's; another change's stays in admin
 	Reason string `json:"reason"`
 }
 
@@ -5477,6 +5492,13 @@ type GameRecord struct {
 	// Tournament The game's name as its source gave it; place.name is how the site names it
 	Tournament    string `json:"tournament"`
 	WorldChampion bool   `json:"world_champion"`
+}
+
+// GameRuling The organisers' ruling on a game. It sets the tournament points and leaves the scores and ratings as played
+type GameRuling struct {
+	// Points Each seat's tournament points, in the order of the game's seats
+	Points []float64 `json:"points"`
+	Reason string    `json:"reason"`
 }
 
 // GameSeat One player of a game. A player whose CGE account is deleted or banned
@@ -8022,6 +8044,14 @@ type RulesetSetting struct {
 	Tiebreak3pPlus *string `json:"tiebreak_3p_plus,omitempty"`
 }
 
+// RulingPoints defines model for RulingPoints.
+type RulingPoints struct {
+	Player string `json:"player"`
+
+	// Points The tournament points the player gets for the game
+	Points float64 `json:"points"`
+}
+
 // Run defines model for Run.
 type Run struct {
 	// EngineVersion The commit the engine that computed the run was built from
@@ -10343,10 +10373,10 @@ type ServerInterface interface {
 	// PostAdminFeedbackResolve Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed
 	// (POST /v1/admin/feedback/{feedback_id}/resolve)
 	PostAdminFeedbackResolve(w http.ResponseWriter, r *http.Request, feedbackId int64)
-	// GetAdminGameChanges Every game added, removed or replaced in admin, newest first (admins and organisers)
+	// GetAdminGameChanges Every game added, removed, replaced or ruled on in admin, newest first (admins and organisers)
 	// (GET /v1/admin/game-changes)
 	GetAdminGameChanges(w http.ResponseWriter, r *http.Request)
-	// PostAdminGameChange Add a game to a group, or remove or replace a game (admins and organisers)
+	// PostAdminGameChange Add a game to a group, or remove, replace or rule on a game (admins and organisers)
 	// (POST /v1/admin/game-changes)
 	PostAdminGameChange(w http.ResponseWriter, r *http.Request)
 	// DeleteAdminGameChange Delete a game change, undoing it (admins and organisers)
@@ -40742,10 +40772,10 @@ type StrictServerInterface interface {
 	// PostAdminFeedbackResolve Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed
 	// (POST /v1/admin/feedback/{feedback_id}/resolve)
 	PostAdminFeedbackResolve(ctx context.Context, request PostAdminFeedbackResolveRequestObject) (PostAdminFeedbackResolveResponseObject, error)
-	// GetAdminGameChanges Every game added, removed or replaced in admin, newest first (admins and organisers)
+	// GetAdminGameChanges Every game added, removed, replaced or ruled on in admin, newest first (admins and organisers)
 	// (GET /v1/admin/game-changes)
 	GetAdminGameChanges(ctx context.Context, request GetAdminGameChangesRequestObject) (GetAdminGameChangesResponseObject, error)
-	// PostAdminGameChange Add a game to a group, or remove or replace a game (admins and organisers)
+	// PostAdminGameChange Add a game to a group, or remove, replace or rule on a game (admins and organisers)
 	// (POST /v1/admin/game-changes)
 	PostAdminGameChange(ctx context.Context, request PostAdminGameChangeRequestObject) (PostAdminGameChangeResponseObject, error)
 	// DeleteAdminGameChange Delete a game change, undoing it (admins and organisers)

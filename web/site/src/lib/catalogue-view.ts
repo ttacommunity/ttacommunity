@@ -172,7 +172,7 @@ export function gameWhere(g: { stage: string; group: string; game: number | null
   return [g.stage, g.group, g.game === null ? '' : `game ${g.game}`].filter((part) => part !== '').join(' · ');
 }
 
-/** catalogueGameRow turns a tournament's game into a games-table row: its season, where it was played, each seat linked with its score and how it ended, its state, a link to its videos, and whether it is the chosen game. */
+/** catalogueGameRow turns a tournament's game into a games-table row: its season, where it was played, each seat linked with its score and how it ended, its state, a link to its videos, whether it is the chosen game, and the organisers' ruling with the points it gave each seat. */
 export function catalogueGameRow(g: CatalogueGame, seasonWord: string, chosen: number | null = null): GameRow {
   return {
     key: String(g.match_id),
@@ -181,11 +181,17 @@ export function catalogueGameRow(g: CatalogueGame, seasonWord: string, chosen: n
     where: gameWhere(g),
     tag: gameStateLabel(g.state, g.rated),
     unplayed: g.state !== 'played',
-    seats: g.seats.map((s) => ({ label: s.name, link: s.name, detail: '', score: s.score, note: outcomeNote(s.outcome) })),
+    seats: g.seats.map((s, i) => ({ label: s.name, link: s.name, detail: '', score: s.score, note: seatNote(outcomeNote(s.outcome), g.ruling?.points[i]) })),
     code: g.replay_code,
     video: g.videos === 0 ? undefined : { game: g.match_id, count: g.videos },
     chosen: g.match_id === chosen ? true : undefined,
+    ruling: g.ruling?.reason,
   };
+}
+
+/** seatNote joins how a seat ended with the points a ruling gave it: "resigned, 5 pts", either alone, or "". */
+function seatNote(outcome: string, points: number | undefined): string {
+  return [outcome, points === undefined ? '' : tr('{points} pts', { points: count(points) })].filter((x) => x !== '').join(', ');
 }
 
 /** OUTCOME_NOTES mark a seat that did not finish, or whose game recorded only the order of finish. */
