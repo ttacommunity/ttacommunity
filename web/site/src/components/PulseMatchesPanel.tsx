@@ -148,7 +148,7 @@ export function PulseMatchListView({
                           ) : (
                             `#${p.seat} `
                           )}
-                          <PlayerLink name={p.player} ranking="pulse" />
+                          <PlayerLink name={p.player} ranking="pulse" outcome={tone === 'neutral' ? undefined : tone} />
                           {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
                           {consDeltaText !== null && rawDeltaText !== null ? (
                             <Tip note={tipNote}>
