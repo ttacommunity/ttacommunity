@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   alertsKept,
   connectCGEHref,
+  DEFAULT_PULSE_LEADERBOARD_MODE,
   defaultStandingsScope,
   formatCountdown,
   formatMatchResult,
@@ -333,6 +334,10 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(defaultStandingsScope(0)).toBe('all');
     expect(defaultStandingsScope(9)).toBe('all');
     expect(defaultStandingsScope(10)).toBe('ranked');
+  });
+
+  it('defaults the Pulse leaderboard mode to 1v1', () => {
+    expect(DEFAULT_PULSE_LEADERBOARD_MODE).toBe('1v1');
   });
 
   it('formats signed rating deltas and classifies win/loss/draw seat tones', () => {

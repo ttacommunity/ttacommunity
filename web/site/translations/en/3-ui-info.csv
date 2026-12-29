@@ -1219,3 +1219,4 @@
 "TTA Pulse","Depends on: {players}",""
 "TTA Pulse","No players match that filter.",""
 "TTA Pulse","Pulse recalibration relies on every entrant playing under <1>one account only</1>. Smurf or alternate accounts artificially inject uncalibrated outliers into the rating graph, distort early calibration priors for everyone they meet, and fundamentally undermine the fairness of the system — smurfing is strictly forbidden and may lead to season disqualification or a Pulse ban.",""
+"TTA Pulse","Experimental overall ranking",""

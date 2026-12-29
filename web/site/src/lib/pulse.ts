@@ -774,6 +774,9 @@ export function formatMatchResult(match: PulseMatch, spoilerFree: boolean): stri
   return winner.result === 'finished' && winner.score != null ? tr('{player} won ({score})', { player: winner.player, score: winner.score }) : tr('{player} won', { player: winner.player });
 }
 
+/** DEFAULT_PULSE_LEADERBOARD_MODE is the mode tab shown when the Pulse leaderboard opens. */
+export const DEFAULT_PULSE_LEADERBOARD_MODE: PulseLeaderboardMode = '1v1';
+
 export const AUTO_RANKED_THRESHOLD = 10;
 
 export type StandingsScope = 'all' | 'ranked';
