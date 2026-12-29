@@ -38,8 +38,8 @@ export const BUILT: ReadonlySet<SeriesTab['slug']> = new Set([
 
 /** seriesHref returns the address of a series' page (a major's own tournament page), or of the Hall of Fame for the overview. */
 export function seriesHref(slug: SeriesTab['slug']): string {
-  if (slug === 'overview') return '/ratings/hall_of_fame/';
-  return isCircuit(slug) ? `/ratings/hall_of_fame/${slug}/` : `/ratings/tournaments/?t=${slug}`;
+  if (slug === 'overview') return '/tournaments/hall-of-fame/';
+  return isCircuit(slug) ? `/tournaments/hall-of-fame/${slug}/` : `/tournaments/?t=${slug}`;
 }
 
 /** A major: one tournament, whose page is its own; its card, header, rules and stories are written in admin. */

@@ -9,13 +9,13 @@ import type { GameRow } from './games-table';
 
 /** catalogueHref returns the address of the Tournaments list, or of one tournament. */
 export function catalogueHref(slug?: string): string {
-  return slug === undefined ? '/ratings/tournaments/' : `/ratings/tournaments/?t=${encodeURIComponent(slug)}`;
+  return slug === undefined ? '/tournaments/' : `/tournaments/?t=${encodeURIComponent(slug)}`;
 }
 
 /** tournamentGameHref returns the address of a tournament's page with its games narrowed to where one game sits, that game singled out. */
 export function tournamentGameHref(g: { tournament: string; season: string; stage: string; group: string; match_id: number }): string {
   const q = new URLSearchParams({ t: g.tournament, season: g.season, stage: g.stage, group: g.group, game: String(g.match_id) });
-  return `/ratings/tournaments/?${q}`;
+  return `/tournaments/?${q}`;
 }
 
 /** linkedGames reads the games filter and the game an address from tournamentGameHref names; every game on page 1, and no game, otherwise. */

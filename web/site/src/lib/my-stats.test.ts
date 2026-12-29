@@ -150,7 +150,7 @@ describe('statSections', () => {
   });
 
   it('links a game in a tournament to it on the tournament page', () => {
-    expect(card(played, 'Culture', 'Highest').href).toBe('/ratings/tournaments/?t=world_championship&season=2026&stage=Final&group=A&game=77');
+    expect(card(played, 'Culture', 'Highest').href).toBe('/tournaments/?t=world_championship&season=2026&stage=Final&group=A&game=77');
   });
 
   it('links no game in no tournament', () => {

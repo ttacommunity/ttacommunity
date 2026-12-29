@@ -125,7 +125,7 @@ function GroupDetail({ tree, group }: { tree: Tree; group: CatalogueGroup }) {
         subtitle={
           <>
             {card.subtitle !== null && <>{card.subtitle} · </>}
-            <Trail path={groupPath(tree, group.parent)} /> · <a href="/ratings/hall_of_fame/">{tr('Hall of Fame')}</a>
+            <Trail path={groupPath(tree, group.parent)} /> · <a href="/tournaments/hall-of-fame/">{tr('Hall of Fame')}</a>
           </>
         }
         facts={[
@@ -254,7 +254,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
           <>
             {card.subtitle !== null && <>{card.subtitle} · </>}
             <Trail path={path} /> ·{' '}
-            <a href="/ratings/hall_of_fame/">{tr('Hall of Fame')}</a>
+            <a href="/tournaments/hall-of-fame/">{tr('Hall of Fame')}</a>
             {t.bracket && (
               <>
                 {' · '}

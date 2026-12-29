@@ -397,9 +397,9 @@ describe('groupsMatching', () => {
 
 describe('bracketHref and bracketParams', () => {
   it.each([
-    ['every bracket', undefined, undefined, '/ratings/brackets/'],
-    ["a tournament's latest season", 'australian_open', undefined, '/ratings/brackets/?t=australian_open'],
-    ['a season with a space', 'australian_open', '2020 Play Off', '/ratings/brackets/?t=australian_open&s=2020+Play+Off'],
+    ['every bracket', undefined, undefined, '/tournaments/brackets/'],
+    ["a tournament's latest season", 'australian_open', undefined, '/tournaments/brackets/?t=australian_open'],
+    ['a season with a space', 'australian_open', '2020 Play Off', '/tournaments/brackets/?t=australian_open&s=2020+Play+Off'],
   ])('link to %s', (_name, slug, season, want) => {
     expect(bracketHref(slug, season)).toBe(want);
   });
@@ -574,8 +574,8 @@ describe('bracketCard', () => {
     bracket: true,
   });
   it.each([
-    ['a tournament that is not blitz', 'wimbledon', [row('2026', false)], '/ratings/brackets/?t=wimbledon', 'View the bracket'],
-    ['a blitz edition whose knockout is drawn', 'grand_blitz', [row('2026', true)], '/ratings/brackets/?t=grand_blitz', 'View the bracket'],
+    ['a tournament that is not blitz', 'wimbledon', [row('2026', false)], '/tournaments/brackets/?t=wimbledon', 'View the bracket'],
+    ['a blitz edition whose knockout is drawn', 'grand_blitz', [row('2026', true)], '/tournaments/brackets/?t=grand_blitz', 'View the bracket'],
     ['a blitz edition in its Swiss rounds', 'grand_blitz', [row('2026', false), row('2025', true)], '/blitz/?t=grand_blitz&e=2026', 'Swiss rounds: see the standings'],
   ])('links %s', (_name, slug, editions, href, cta) => {
     expect(bracketCard(slug, editions)).toEqual({ href, cta });

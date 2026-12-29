@@ -321,11 +321,11 @@ export function bracketCard(slug: string, editions: readonly BlitzEditionRow[]):
 
 /** bracketHref is the address of every bracket, of a tournament's (its latest season), or of one season's, with a player's road open when one is named. */
 export function bracketHref(slug?: string, season?: string, player = ''): string {
-  if (slug === undefined) return '/ratings/brackets/';
+  if (slug === undefined) return '/tournaments/brackets/';
   const q = new URLSearchParams({ t: slug });
   if (season !== undefined) q.set('s', season);
   if (player !== '') q.set('player', player);
-  return `/ratings/brackets/?${q}`;
+  return `/tournaments/brackets/?${q}`;
 }
 
 /** bracketParams reads the tournament (?t=) and season (?s=) an address names, null for none or one the API would refuse, and the player (?player=) whose road to open, '' for none. */

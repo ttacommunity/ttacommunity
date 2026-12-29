@@ -1,4 +1,38 @@
-# /tournaments/ has only its FAQ so far: its index goes to the tournaments, in each language.
-/tournaments/ /ratings/tournaments/ 302
-/fr/tournaments/ /fr/ratings/tournaments/ 302
-/zh-hans/tournaments/ /zh-hans/ratings/tournaments/ 302
+# The Tournaments pages moved from /ratings/ to /tournaments/: each old address, in each language, goes to its new one.
+# Static rules first, then the Hall of Fame series by placeholder, as Cloudflare asks.
+/ratings/tournaments/ /tournaments/ 301
+/ratings/tournaments /tournaments/ 301
+/ratings/brackets/ /tournaments/brackets/ 301
+/ratings/brackets /tournaments/brackets/ 301
+/ratings/results/ /tournaments/results/ 301
+/ratings/results /tournaments/results/ 301
+/ratings/community/ /tournaments/community/ 301
+/ratings/community /tournaments/community/ 301
+/ratings/hall_of_fame/ /tournaments/hall-of-fame/ 301
+/ratings/hall_of_fame /tournaments/hall-of-fame/ 301
+/fr/ratings/tournaments/ /fr/tournaments/ 301
+/fr/ratings/tournaments /fr/tournaments/ 301
+/fr/ratings/brackets/ /fr/tournaments/brackets/ 301
+/fr/ratings/brackets /fr/tournaments/brackets/ 301
+/fr/ratings/results/ /fr/tournaments/results/ 301
+/fr/ratings/results /fr/tournaments/results/ 301
+/fr/ratings/community/ /fr/tournaments/community/ 301
+/fr/ratings/community /fr/tournaments/community/ 301
+/fr/ratings/hall_of_fame/ /fr/tournaments/hall-of-fame/ 301
+/fr/ratings/hall_of_fame /fr/tournaments/hall-of-fame/ 301
+/zh-hans/ratings/tournaments/ /zh-hans/tournaments/ 301
+/zh-hans/ratings/tournaments /zh-hans/tournaments/ 301
+/zh-hans/ratings/brackets/ /zh-hans/tournaments/brackets/ 301
+/zh-hans/ratings/brackets /zh-hans/tournaments/brackets/ 301
+/zh-hans/ratings/results/ /zh-hans/tournaments/results/ 301
+/zh-hans/ratings/results /zh-hans/tournaments/results/ 301
+/zh-hans/ratings/community/ /zh-hans/tournaments/community/ 301
+/zh-hans/ratings/community /zh-hans/tournaments/community/ 301
+/zh-hans/ratings/hall_of_fame/ /zh-hans/tournaments/hall-of-fame/ 301
+/zh-hans/ratings/hall_of_fame /zh-hans/tournaments/hall-of-fame/ 301
+/ratings/hall_of_fame/:series/ /tournaments/hall-of-fame/:series/ 301
+/ratings/hall_of_fame/:series /tournaments/hall-of-fame/:series/ 301
+/fr/ratings/hall_of_fame/:series/ /fr/tournaments/hall-of-fame/:series/ 301
+/fr/ratings/hall_of_fame/:series /fr/tournaments/hall-of-fame/:series/ 301
+/zh-hans/ratings/hall_of_fame/:series/ /zh-hans/tournaments/hall-of-fame/:series/ 301
+/zh-hans/ratings/hall_of_fame/:series /zh-hans/tournaments/hall-of-fame/:series/ 301

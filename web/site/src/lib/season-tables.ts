@@ -24,7 +24,7 @@ export function tablesHref(slug: string, { season, group = '', player = '' }: { 
   const params = new URLSearchParams({ t: slug, tables: season });
   if (group !== '') params.set('group', group);
   if (player !== '') params.set('player', player);
-  return `/ratings/tournaments/?${params}`;
+  return `/tournaments/?${params}`;
 }
 
 /** pickable is the seasons to choose from, oldest first: those with tables, and the one the address asks for even without. */

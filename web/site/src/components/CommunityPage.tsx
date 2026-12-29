@@ -51,7 +51,7 @@ function href(view: CommunityView, change: Partial<CommunityView>): string {
   const q = new URLSearchParams({ edition: v.edition, view: v.view });
   if (v.search) q.set('q', v.search);
   if (change.page !== undefined) q.set('page', String(v.page));
-  return `/ratings/community/?${q}`;
+  return `/tournaments/community/?${q}`;
 }
 
 function Score({ value, counting, tip }: { value: number | undefined | null; counting: boolean; tip: string }) {
@@ -157,7 +157,7 @@ function Explainers({ data }: { data: LeaderboardData }) {
 function Controls({ view, slots, names }: { view: CommunityView; slots: number; names: SearchPlayer[] }) {
   return (
     <div className="view-bar comm-controls">
-      <form method="get" action="/ratings/community/" className="comm-search-form">
+      <form method="get" action="/tournaments/community/" className="comm-search-form">
         <input type="hidden" name="view" value={view.view} />
         <input type="hidden" name="edition" value={view.edition} />
         <PlayerSearch players={names} value={view.search} name="q" />

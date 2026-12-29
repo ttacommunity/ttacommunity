@@ -50,7 +50,7 @@ describe('faqTournament', () => {
       group: 'Grand Slams',
       archived: false,
       box: { markdown: '- Knock-out' },
-      href: '/ratings/tournaments/?t=wimbledon',
+      href: '/tournaments/?t=wimbledon',
     });
   });
   it("falls back on CGE's newest description where admin wrote none, and says when it is archived", () => {

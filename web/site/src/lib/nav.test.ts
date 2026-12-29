@@ -35,11 +35,11 @@ describe('placeOf', () => {
     ["a tab of model analysis", '/ratings/analysis/seats/', 'Ratings', 'Model analysis'],
     ['methodology', '/ratings/methodology/', 'Ratings', 'Methodology'],
     ['the FAQ', '/ratings/faq/', 'Ratings', 'FAQ & guide'],
-    ['all tournaments, under the ratings path', '/ratings/tournaments/', 'Tournaments', 'All tournaments'],
-    ['brackets', '/ratings/brackets/', 'Tournaments', 'Brackets'],
-    ['the Hall of Fame, under the ratings path', '/ratings/hall_of_fame/', 'Tournaments', 'Hall of Fame'],
-    ['a Hall of Fame series', '/ratings/hall_of_fame/royal_league/', 'Tournaments', 'Hall of Fame'],
-    ['the community leaderboard', '/ratings/community/', 'Tournaments', 'Community leaderboard'],
+    ['all tournaments', '/tournaments/', 'Tournaments', 'All tournaments'],
+    ['brackets', '/tournaments/brackets/', 'Tournaments', 'Brackets'],
+    ['the Hall of Fame', '/tournaments/hall-of-fame/', 'Tournaments', 'Hall of Fame'],
+    ['a Hall of Fame series', '/tournaments/hall-of-fame/royal_league/', 'Tournaments', 'Hall of Fame'],
+    ['the community leaderboard', '/tournaments/community/', 'Tournaments', 'Community leaderboard'],
     ['blitz', '/blitz/', 'Tournaments', 'Blitz'],
     ['pulse lobby', '/pulse/', 'Pulse', 'Lobby & Standings'],
     ['pulse info', '/pulse/info/', 'Pulse', 'Rules & Rating Guide'],
@@ -75,8 +75,8 @@ describe('breadcrumb', () => {
     ['a page below a menu page', '/ratings/player/', [home, { label: 'Ratings' }, { label: 'Leaderboard', href: '/ratings/' }]],
     [
       'a tab of a menu page',
-      '/ratings/hall_of_fame/royal_league/',
-      [home, { label: 'Tournaments' }, { label: 'Hall of Fame', href: '/ratings/hall_of_fame/' }],
+      '/tournaments/hall-of-fame/royal_league/',
+      [home, { label: 'Tournaments' }, { label: 'Hall of Fame', href: '/tournaments/hall-of-fame/' }],
     ],
   ])('leads from Home to %s', (_name, path, want) => {
     expect(breadcrumb(path)).toEqual(want);

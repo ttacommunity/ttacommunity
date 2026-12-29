@@ -193,7 +193,7 @@ export function resultsParams({ player, tournaments }: ResultsView): URLSearchPa
 
 /** resultsHref links to a player's results, in tournaments when any are named. */
 export function resultsHref(player: string, tournaments: string[] = []): string {
-  return `/ratings/results/?${resultsParams({ player, tournaments })}`;
+  return `/tournaments/results/?${resultsParams({ player, tournaments })}`;
 }
 
 /** ComparedEdition is an edition with each player's result in it, null for one who did not play; edition is any one of those. */

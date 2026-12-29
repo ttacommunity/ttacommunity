@@ -51,7 +51,7 @@ describe('tablesHref', () => {
     ['a player in a group', { season: '10', group: 'Emperor, pl.5-7', player: 'a & b' }, { season: '10', group: 'Emperor, pl.5-7', player: 'a & b' }],
   ])('links to %s, as parseTablesView reads it', (_, asked, want) => {
     const { pathname, searchParams } = new URL(tablesHref('royal_league', asked), 'https://example.org');
-    expect(pathname).toBe('/ratings/tournaments/');
+    expect(pathname).toBe('/tournaments/');
     expect(searchParams.get('t')).toBe('royal_league');
     expect(parseTablesView(searchParams)).toEqual(want);
   });
