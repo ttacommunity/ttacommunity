@@ -43,6 +43,7 @@ import {
   effectiveSealLeadDays,
   inactivityNote,
   matchesPlayerFilter,
+  needsOneAccountConfirmation,
   overallModesTooltip,
   PULSE_PAIR_SORT,
   PULSE_STANDING_SORT,
@@ -1221,5 +1222,16 @@ describe('effectiveSealLeadDays, ratingBandNote, and seasonSealNotice', () => {
     { name: '2 days', season: short8d(2), want: 'For this season, calibration seals and new entries close 2 days before the end.' },
   ])('seasonSealNotice: $name', ({ season, want }) => {
     expect(seasonSealNotice(season)).toBe(want);
+  });
+});
+
+describe('needsOneAccountConfirmation', () => {
+  it.each([
+    { name: 'signed out / unloaded queue', mine: null, want: false },
+    { name: 'not yet confirmed', mine: { one_account_confirmed: false }, want: true },
+    { name: 'missing field defaults to needing confirmation', mine: {}, want: true },
+    { name: 'already confirmed', mine: { one_account_confirmed: true }, want: false },
+  ])('$name', ({ mine, want }) => {
+    expect(needsOneAccountConfirmation(mine)).toBe(want);
   });
 });

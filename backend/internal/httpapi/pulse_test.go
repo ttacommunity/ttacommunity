@@ -264,9 +264,12 @@ func (f *fakeSignIns) MyPulseSeats(_ context.Context, _ []byte, _ time.Time) ([]
 	return f.pulseSeats, nil
 }
 
-func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue bool, _ time.Time) error {
+func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue, confirmOneAccount bool, _ time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
+	}
+	if confirmOneAccount {
+		f.pulseQueue.OneAccountConfirmed = true
 	}
 	f.pulseQueue.Queued = true
 	f.pulseQueue.Modes = append([]string(nil), modes...)
@@ -405,7 +408,7 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	acc.Logins = []store.LoginName{{Provider: "cge", Username: "PulseAlpha"}}
 	signIns.sessions[string(hashToken("live-session"))] = acc
 
-	rec := reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta"}`), origin)
+	rec := reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta","confirm_one_account":true}`), origin)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT queue status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -415,6 +418,9 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	}
 	if !q.Queued || len(q.Modes) != 2 || q.Partner == nil || *q.Partner != "PulseBeta" {
 		t.Errorf("PUT queue response = %+v, want queued with partner PulseBeta", q)
+	}
+	if q.OneAccountConfirmed == nil || !*q.OneAccountConfirmed {
+		t.Errorf("PUT queue OneAccountConfirmed = %v, want true", q.OneAccountConfirmed)
 	}
 
 	// Ready up.
@@ -447,6 +453,13 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["1v1"]}`), origin)
 	if rec.Code != http.StatusConflict {
 		t.Errorf("PUT queue during season closing status = %d, want 409", rec.Code)
+	}
+
+	// First-time entrant who has not confirmed the one-account rule maps to 409 Conflict.
+	signIns.pulseErr = store.ErrPulseOneAccountRequired
+	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["1v1"]}`), origin)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "one-account") {
+		t.Errorf("PUT queue without one-account confirmation = %d %s, want 409 mentioning one-account", rec.Code, rec.Body.String())
 	}
 
 	// A member with no player (no CGE account linked) is refused with 403.

@@ -1113,3 +1113,4 @@
 "Tournaments FAQ","How our tournaments run, and the rules they share.","","我们的赛事如何进行，以及它们共同的规则。","","",""
 "Tournaments FAQ","Loading the FAQ…","","正在加载常见问题…","","",""
 "Tournaments FAQ","The FAQ could not be loaded. Try again in a moment.","","无法加载常见问题。请稍后再试。","","",""
+"TTA Pulse","Pulse recalibration relies on every entrant playing under <1>one account only</1>. Smurf or alternate accounts artificially inject uncalibrated outliers into the rating graph, distort early calibration priors for everyone they meet, and fundamentally undermine the fairness of the system — smurfing is strictly forbidden and may lead to season disqualification or a Pulse ban.","","Pulse 重新校准依赖于每位参赛者<1>仅使用一个账号</1>进行比赛。小号或备用账号会人为地向等级分关系图中引入未校准的异常值，扭曲他们遇到的每位对手的早期校准先验，并从根本上破坏系统的公平性——严禁使用小号，违者可能被取消赛季资格或被 Pulse 封禁。","","",""

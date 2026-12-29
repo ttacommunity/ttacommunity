@@ -39,7 +39,7 @@ func queuedSlot(t *testing.T, queued []string, ready ...string) pulseSlot {
 	exec(t, pool, "a season", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ('s1', 'Season 1', $1, $2)", hour.Add(-24*time.Hour), hour.Add(90*24*time.Hour))
 	for _, name := range queued {
 		_, s.sessions[name] = pulseMember(t, a, p, b, name)
-		if err := p.JoinPulseQueue(context.Background(), s.sessions[name], []string{"1v1"}, nil, nil, name == "stayer", s.atOpen); err != nil {
+		if err := p.JoinPulseQueue(context.Background(), s.sessions[name], []string{"1v1"}, nil, nil, name == "stayer", true, s.atOpen); err != nil {
 			t.Fatalf("JoinPulseQueue(%s): %v", name, err)
 		}
 	}
@@ -108,7 +108,7 @@ func TestAMemberWithNoPlayerCannotJoinPulse(t *testing.T) {
 		t.Fatalf("AddMember: %v", err)
 	}
 	signedIn(t, p, discordID(b.id("100000000000000001"), b.n("ann_discord"), ""), b.n("token"))
-	err := p.JoinPulseQueue(context.Background(), tokenHash(b.n("token")), []string{"1v1"}, nil, nil, false, hour.Add(10*time.Minute))
+	err := p.JoinPulseQueue(context.Background(), tokenHash(b.n("token")), []string{"1v1"}, nil, nil, false, false, hour.Add(10*time.Minute))
 	if !errors.Is(err, ErrPulseNoPlayer) {
 		t.Errorf("JoinPulseQueue for a member with no player = %v, want ErrPulseNoPlayer", err)
 	}
@@ -128,7 +128,7 @@ func TestASlotOverTenMinutesLateIsSkipped(t *testing.T) {
 func TestAJoinStampedBeforeALaunchDoesNotReopenTheSlot(t *testing.T) {
 	s := queuedSlot(t, []string{"ann", "benny", "cat"}, "ann", "benny")
 	s.launch(t, s.atLaunch)
-	if err := s.p.JoinPulseQueue(context.Background(), s.sessions["cat"], []string{"1v1"}, nil, nil, false, s.atOpen); !errors.Is(err, ErrPulseSlotLocked) {
+	if err := s.p.JoinPulseQueue(context.Background(), s.sessions["cat"], []string{"1v1"}, nil, nil, false, true, s.atOpen); !errors.Is(err, ErrPulseSlotLocked) {
 		t.Errorf("joining the launched slot = %v, want ErrPulseSlotLocked", err)
 	}
 	if again := s.launch(t, s.atLaunch.Add(10*time.Second)); again != 0 {
@@ -138,7 +138,7 @@ func TestAJoinStampedBeforeALaunchDoesNotReopenTheSlot(t *testing.T) {
 
 func TestOnlyAReadyMemberWhoAskedToStayIsCarriedToTheNextSlot(t *testing.T) {
 	s := queuedSlot(t, []string{"stayer", "benny"}, "stayer")
-	if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, true, s.atOpen); err != nil {
+	if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, true, true, s.atOpen); err != nil {
 		t.Fatalf("benny asking to stay: %v", err)
 	}
 	if made := s.launch(t, s.atLaunch); made != 0 {
@@ -205,7 +205,7 @@ func TestRunPulseGamesRecordsFailureCodeAndBarsRefusedPlayer(t *testing.T) {
 		s.launch(t, s.atLaunch)
 		// Re-queue benny for the next slot before CGE refuses their launch so we verify removal.
 		nextOpen := s.atLaunch.Add(5 * time.Minute)
-		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, nextOpen); err != nil {
+		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, true, nextOpen); err != nil {
 			t.Fatalf("JoinPulseQueue next slot: %v", err)
 		}
 		mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
@@ -240,7 +240,7 @@ func TestRunPulseGamesRecordsFailureCodeAndBarsRefusedPlayer(t *testing.T) {
 		if annQ.CGEBlockReason != nil {
 			t.Errorf("ann CGEBlockReason = %v, want nil", annQ.CGEBlockReason)
 		}
-		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, nextOpen); !errors.Is(err, ErrPulseCGEBlocked) {
+		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, true, nextOpen); !errors.Is(err, ErrPulseCGEBlocked) {
 			t.Errorf("JoinPulseQueue(benny) in mix season = %v, want ErrPulseCGEBlocked", err)
 		}
 		// Switching the active season to original should allow the player again.
@@ -248,7 +248,7 @@ func TestRunPulseGamesRecordsFailureCodeAndBarsRefusedPlayer(t *testing.T) {
 		if qOrig, err := s.p.MyPulseQueue(context.Background(), s.sessions["benny"], nextOpen); err != nil || qOrig.CGEBlockReason != nil {
 			t.Errorf("MyPulseQueue(benny) in original season = %v, %v; want nil block", qOrig.CGEBlockReason, err)
 		}
-		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, nextOpen); err != nil {
+		if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, false, true, nextOpen); err != nil {
 			t.Errorf("JoinPulseQueue(benny) in original season = %v, want nil", err)
 		}
 		// Public match reader must surface FailureCode.
@@ -390,7 +390,7 @@ func TestRunPulseGamesRematchesDisplacedPlayerWithOddOneOut(t *testing.T) {
 			break
 		}
 	}
-	if err := s.p.JoinPulseQueue(context.Background(), blockedSession, []string{"1v1"}, nil, nil, false, s.atLaunch.Add(5*time.Minute)); err != nil {
+	if err := s.p.JoinPulseQueue(context.Background(), blockedSession, []string{"1v1"}, nil, nil, false, true, s.atLaunch.Add(5*time.Minute)); err != nil {
 		t.Errorf("JoinPulseQueue after unblock = %v, want nil", err)
 	}
 }
@@ -580,7 +580,7 @@ func TestLaunchingAnOddSlotGivesTheLeftOutPlayerPriorityNextTime(t *testing.T) {
 	nextReady := s.atReady.Add(30 * time.Minute)
 	nextLaunch := s.atLaunch.Add(30 * time.Minute)
 	for _, name := range []string{"ann", "benny", "cora"} {
-		if err := s.p.JoinPulseQueue(ctx, s.sessions[name], []string{"1v1"}, nil, nil, false, nextOpen); err != nil {
+		if err := s.p.JoinPulseQueue(ctx, s.sessions[name], []string{"1v1"}, nil, nil, false, true, nextOpen); err != nil {
 			t.Fatalf("JoinPulseQueue(%s): %v", name, err)
 		}
 		if err := s.p.MarkPulseReady(ctx, s.sessions[name], nextReady); err != nil {

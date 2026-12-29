@@ -21,6 +21,7 @@ import {
   leaveMyPulseQueue,
   matchesAreStale,
   nextLoadOnError,
+  needsOneAccountConfirmation,
   shouldPopUpReadyCheck,
   shouldRefreshLobby,
   shouldShowSitoutNotice,
@@ -75,6 +76,7 @@ import PulseOnboardingCard from './PulseOnboardingCard';
 import ReadyBar from './ReadyBar';
 import PulseQueueBanner from './PulseQueueBanner';
 import PulseLaunchFailureSheet from './PulseLaunchFailureSheet';
+import PulseOneAccountSheet from './PulseOneAccountSheet';
 import PulseSitoutSheet from './PulseSitoutSheet';
 import Waiting from './Waiting';
 import './PulsePage.css';
@@ -129,6 +131,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [askFrom, setAskFrom] = useState<HTMLElement | null>(null);
   const [sitoutNotice, setSitoutNotice] = useState<{ count: number; at: string } | null>(null);
   const [launchModal, setLaunchModal] = useState<PulseLaunchModal | null>(null);
+  const [askOneAccount, setAskOneAccount] = useState<HTMLElement | null>(null);
   const joinButton = useRef<HTMLButtonElement>(null);
   const notifiedSlotRef = useRef<string | null>(null);
   const refreshing = useRef(false);
@@ -271,13 +274,12 @@ export default function PulsePage({ apiUrl }: Props) {
     }
   };
 
-  const handleSave = async () => {
-    if (blockReason !== null) return;
+  const doSave = async (confirmOneAccount: boolean) => {
     if (readySound) unlockReadySound();
     setBusy(true);
     setFeedback(null);
     try {
-      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partners, autoRequeue);
+      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partners, autoRequeue, confirmOneAccount);
       if (countdown?.phase === 'ready_check' && saved.ready_at == null) {
         saved = await confirmPulseReady(apiUrl);
         setMyPulse({ kind: 'ok', queue: saved });
@@ -296,6 +298,15 @@ export default function PulsePage({ apiUrl }: Props) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleSave = () => {
+    if (blockReason !== null) return;
+    if (needsOneAccountConfirmation(mine)) {
+      setAskOneAccount(joinButton.current ?? document.body);
+      return;
+    }
+    void doSave(false);
   };
 
   const handleLeave = async () => {
@@ -556,6 +567,18 @@ export default function PulsePage({ apiUrl }: Props) {
             )}
 
           </>
+        )}
+
+        {askOneAccount !== null && (
+          <PulseOneAccountSheet
+            opener={askOneAccount}
+            busy={busy}
+            onCancel={() => setAskOneAccount(null)}
+            onConfirm={() => {
+              setAskOneAccount(null);
+              void doSave(true);
+            }}
+          />
         )}
 
         {askFrom !== null && (
