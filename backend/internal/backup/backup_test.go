@@ -23,17 +23,13 @@ func newIdentity(t *testing.T) *age.HybridIdentity {
 }
 
 func TestRecipientFromRefusesAMissingOrWrongKey(t *testing.T) {
-	x25519, err := age.GenerateX25519Identity()
-	if err != nil {
-		t.Fatal(err)
-	}
 	tests := []struct {
 		name, value string
 	}{
 		{"no recipient", ""},
 		{"a recipient that is not an age key", "age1notakey"},
 		{"a private key as the recipient", newIdentity(t).String()},
-		{"a key that is not post-quantum", x25519.Recipient().String()},
+		{"a key that is not post-quantum", "age17lqqwwgjwuvhhexd0zlzxm4hyjzmttwpdq4cjwzryl3flv86tfjskzztt5"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
