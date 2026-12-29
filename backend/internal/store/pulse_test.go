@@ -62,10 +62,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	}
 
 	// Both players join the 12:30 slot.
-	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, []string{"3p"}, nil, false, atOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, []string{"3p"}, nil, false, true, atOpen); err != nil {
 		t.Fatalf("JoinPulseQueue A: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, nil, nil, false, atOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, nil, nil, false, true, atOpen); err != nil {
 		t.Fatalf("JoinPulseQueue B: %v", err)
 	}
 
@@ -229,14 +229,14 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		FROM logins l, m WHERE l.account_id = a.account_id AND l.subject = '100000000000000103'`); err != nil {
 		t.Fatalf("link PulseGamma: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, nil, false, atClosing); !errors.Is(err, ErrPulseSeasonClosing) {
+	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, nil, false, true, atClosing); !errors.Is(err, ErrPulseSeasonClosing) {
 		t.Errorf("newcomer JoinPulseQueue during final 2 weeks err = %v, want ErrPulseSeasonClosing", err)
 	}
 	tokA2 := tokenHash("pulse-tok-a-closing")
 	if _, err := players.SignIn(ctx, discordID("100000000000000101", "pulse_a", "PulseA"), tokA2, atClosing); err != nil {
 		t.Fatalf("SignIn A at closing: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokA2, []string{"1v1"}, nil, nil, false, atClosing); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokA2, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
 		t.Errorf("established player JoinPulseQueue during final 2 weeks err = %v, want nil", err)
 	}
 
@@ -415,16 +415,16 @@ func TestPulseSeasonSealLeadDays(t *testing.T) {
 	}
 
 	// Newcomer can join 3 days before end.
-	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, atOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, true, atOpen); err != nil {
 		t.Fatalf("newcomer join 3 days before end err = %v, want nil", err)
 	}
 
 	// Newcomer is refused 1 day before end with a 2-day cutoff message; established player may still join.
 	atClosing := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
-	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, atClosing); !errors.Is(err, ErrPulseSeasonClosing) || err.Error() != "new entries for this season are closed during the final 2 days — join next season" {
+	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, true, atClosing); !errors.Is(err, ErrPulseSeasonClosing) || err.Error() != "new entries for this season are closed during the final 2 days — join next season" {
 		t.Fatalf("newcomer join 1 day before end err = %v, want ErrPulseSeasonClosing(final 2 days)", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokEst, []string{"1v1"}, nil, nil, false, atClosing); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokEst, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
 		t.Fatalf("established join 1 day before end err = %v, want nil", err)
 	}
 
@@ -452,7 +452,7 @@ func TestPulseSeasonSealLeadDays(t *testing.T) {
 	if err != nil || !ok || st.SealLeadDays != 0 {
 		t.Fatalf("PulseState(0) = (%+v, %v, %v), want SealLeadDays=0", st, ok, err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, atClosing); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
 		t.Fatalf("newcomer join with seal=0 err = %v, want nil", err)
 	}
 	openBoard, err := reader.PulseLeaderboard(ctx, "seal-test", "1v1", atClosing)
@@ -469,5 +469,84 @@ func TestPulseSeasonSealLeadDays(t *testing.T) {
 		if !d.Provisional {
 			t.Fatalf("expected provisional match delta for %+v after changing seal to 0", k)
 		}
+	}
+}
+
+func TestPulseOneAccountConfirmation(t *testing.T) {
+	alone(t) // inserts seasons covering signInAt
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	hour := signInAt.Truncate(time.Hour).Add(time.Hour)
+	atS1 := hour.Add(10 * time.Minute)
+	nextS1 := hour.Add(40 * time.Minute)
+	s2Start := hour.Add(48 * time.Hour)
+	atS2 := s2Start.Add(10 * time.Minute)
+
+	var s1ID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, 'Season 1', $2, $3) RETURNING season_id`,
+		b.n("one-acct-s1"), hour.Add(-time.Hour), s2Start).Scan(&s1ID); err != nil {
+		t.Fatalf("insert season 1: %v", err)
+	}
+	exec(t, pool, "season 2", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, 'Season 2', $2, $3)",
+		b.n("one-acct-s2"), s2Start, s2Start.Add(48*time.Hour))
+
+	playerID, tok := pulseMember(t, a, p, b, "veteran")
+	var slotID, matchID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO pulse_slots (season_id, starts_at, state) VALUES ($1, $2, 'launched') RETURNING slot_id`,
+		s1ID, hour.Add(-30*time.Minute)).Scan(&slotID); err != nil {
+		t.Fatalf("insert slot: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, created_at, finished_at) VALUES ($1, $2, '1v1', $3, 'Test Match', 'finished', $4, $4) RETURNING match_id`,
+		s1ID, slotID, b.n("pulse-ref"), hour.Add(-20*time.Minute)).Scan(&matchID); err != nil {
+		t.Fatalf("insert match: %v", err)
+	}
+	exec(t, pool, "match player", "INSERT INTO pulse_match_players (match_id, player_id, seat, result, standing) VALUES ($1, $2, 1, 'finished', 1)", matchID, playerID)
+
+	// Even a player with an existing finished match in Season 1 must confirm once for Season 1.
+	q, err := p.MyPulseQueue(ctx, tok, atS1)
+	if err != nil {
+		t.Fatalf("MyPulseQueue before confirm: %v", err)
+	}
+	if q.OneAccountConfirmed {
+		t.Errorf("existing player before Season 1 confirm: OneAccountConfirmed = true, want false")
+	}
+
+	if err := p.JoinPulseQueue(ctx, tok, []string{"1v1"}, nil, nil, false, false, atS1); !errors.Is(err, ErrPulseOneAccountRequired) {
+		t.Fatalf("Season 1 join without confirmation err = %v, want ErrPulseOneAccountRequired", err)
+	}
+	q, err = p.MyPulseQueue(ctx, tok, atS1)
+	if err != nil || q.Queued || q.OneAccountConfirmed {
+		t.Fatalf("after refused Season 1 join: q=(queued=%v confirmed=%v) err=%v, want (false, false, nil)", q.Queued, q.OneAccountConfirmed, err)
+	}
+
+	if err := p.JoinPulseQueue(ctx, tok, []string{"1v1"}, nil, nil, false, true, atS1); err != nil {
+		t.Fatalf("Season 1 join with confirmation err = %v, want nil", err)
+	}
+	q, err = p.MyPulseQueue(ctx, tok, atS1)
+	if err != nil || !q.Queued || !q.OneAccountConfirmed {
+		t.Fatalf("after confirmed Season 1 join: q=(queued=%v confirmed=%v) err=%v, want (true, true, nil)", q.Queued, q.OneAccountConfirmed, err)
+	}
+
+	if err := p.JoinPulseQueue(ctx, tok, []string{"1v1"}, nil, nil, false, false, nextS1); err != nil {
+		t.Errorf("subsequent Season 1 join without re-confirming err = %v, want nil", err)
+	}
+
+	// Entering Season 2 resets confirmation: the player must confirm again.
+	q, err = p.MyPulseQueue(ctx, tok, atS2)
+	if err != nil {
+		t.Fatalf("MyPulseQueue in Season 2 before confirm: %v", err)
+	}
+	if q.OneAccountConfirmed {
+		t.Errorf("Season 2 before confirm: OneAccountConfirmed = true, want false")
+	}
+	if err := p.JoinPulseQueue(ctx, tok, []string{"1v1"}, nil, nil, false, false, atS2); !errors.Is(err, ErrPulseOneAccountRequired) {
+		t.Fatalf("Season 2 join without confirmation err = %v, want ErrPulseOneAccountRequired", err)
+	}
+	if err := p.JoinPulseQueue(ctx, tok, []string{"1v1"}, nil, nil, false, true, atS2); err != nil {
+		t.Fatalf("Season 2 join with confirmation err = %v, want nil", err)
+	}
+	q, err = p.MyPulseQueue(ctx, tok, atS2)
+	if err != nil || !q.Queued || !q.OneAccountConfirmed {
+		t.Fatalf("after confirmed Season 2 join: q=(queued=%v confirmed=%v) err=%v, want (true, true, nil)", q.Queued, q.OneAccountConfirmed, err)
 	}
 }

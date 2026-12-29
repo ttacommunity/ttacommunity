@@ -281,6 +281,7 @@ export async function saveMyPulseQueue(
   fallbackModes: readonly PulsePreferenceMode[],
   partners: string | readonly string[],
   autoRequeue = false,
+  confirmOneAccount = false,
 ): Promise<MyPulseQueue> {
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
   const list = hasFixed ? normalizePartners(partners) : [];
@@ -294,6 +295,7 @@ export async function saveMyPulseQueue(
       partner: list[0] ?? null,
       partners: list,
       auto_requeue: autoRequeue,
+      ...(confirmOneAccount ? { confirm_one_account: true } : {}),
     }),
   });
   if (!res.ok) throw new Error(await readError(res));
@@ -965,6 +967,13 @@ export function dismissLaunchFailureModal(key: string, storage: NoticeStorage | 
 export interface NoticeStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+}
+
+/** needsOneAccountConfirmation reports whether a signed-in player must confirm the one-account rule before queuing. */
+export function needsOneAccountConfirmation(
+  mine: Pick<MyPulseQueue, 'one_account_confirmed'> | null,
+): boolean {
+  return mine !== null && mine.one_account_confirmed !== true;
 }
 
 /** shouldShowSitoutNotice returns true when a member has recent sit-out priority not yet dismissed or muted. */

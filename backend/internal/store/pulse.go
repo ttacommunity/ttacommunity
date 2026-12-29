@@ -22,16 +22,17 @@ import (
 
 // Pulse sentinel errors returned by PlayerStore queue methods.
 var (
-	ErrPulseNoSeason       = errors.New("no active Pulse season")
-	ErrPulseSlotLocked     = errors.New("this slot is already launching")
-	ErrPulseSeasonClosing  = errors.New("new entries for this season are closed during the final 2 weeks — join next season")
-	ErrPulseBadModes       = errors.New("invalid or duplicate mode preferences")
-	ErrPulseBadPartner     = errors.New("invalid fixed 2v2 partner")
-	ErrPulseNoPlayer       = errors.New("connect your CGE account first: Pulse plays as your CGE account")
-	ErrPulseNotReadyWindow = errors.New("ready-check is not open yet")
-	ErrPulseNotQueued      = errors.New("not in the queue for this slot")
-	ErrPulseCGEBlocked     = errors.New("CGE could not seat your account in TTA Pulse")
-	ErrPulseBlockNotFound  = errors.New("pulse CGE block not found")
+	ErrPulseNoSeason           = errors.New("no active Pulse season")
+	ErrPulseSlotLocked         = errors.New("this slot is already launching")
+	ErrPulseSeasonClosing      = errors.New("new entries for this season are closed during the final 2 weeks — join next season")
+	ErrPulseOneAccountRequired = errors.New("confirm the one-account rule before joining TTA Pulse")
+	ErrPulseBadModes           = errors.New("invalid or duplicate mode preferences")
+	ErrPulseBadPartner         = errors.New("invalid fixed 2v2 partner")
+	ErrPulseNoPlayer           = errors.New("connect your CGE account first: Pulse plays as your CGE account")
+	ErrPulseNotReadyWindow     = errors.New("ready-check is not open yet")
+	ErrPulseNotQueued          = errors.New("not in the queue for this slot")
+	ErrPulseCGEBlocked         = errors.New("CGE could not seat your account in TTA Pulse")
+	ErrPulseBlockNotFound      = errors.New("pulse CGE block not found")
 )
 
 // PulseCGEBlockedError is a refused queue join for a member barred after a CGE launch refusal.
@@ -131,19 +132,20 @@ type PulsePublicState struct {
 
 // PulseMyQueue describes the signed-in player's queue entry for the upcoming slot.
 type PulseMyQueue struct {
-	CGELogin       string
-	SlotStartsAt   time.Time
-	Queued         bool
-	Modes          []string
-	FallbackModes  []string
-	PartnerName    *string
-	PartnerNames   []string
-	PartnerMutual  bool
-	ReadyAt        *time.Time
-	AutoRequeue    bool
-	SitoutPriority int
-	LastSitoutAt   *time.Time
-	CGEBlockReason *string
+	CGELogin            string
+	SlotStartsAt        time.Time
+	Queued              bool
+	Modes               []string
+	FallbackModes       []string
+	PartnerName         *string
+	PartnerNames        []string
+	PartnerMutual       bool
+	ReadyAt             *time.Time
+	AutoRequeue         bool
+	SitoutPriority      int
+	LastSitoutAt        *time.Time
+	CGEBlockReason      *string
+	OneAccountConfirmed bool
 }
 
 // PulseState returns the active season and aggregate queue counts for the next :00/:30 slot.
@@ -181,11 +183,11 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 	var cgeLogin *string
 	var out PulseMyQueue
 	err := s.pool.QueryRow(ctx, `
-		SELECT refusal, cge_login, slot_starts_at, queued, modes, fallback_modes, partner_name, partner_names, partner_mutual, ready_at, auto_requeue, cge_block_reason
+		SELECT refusal, cge_login, slot_starts_at, queued, modes, fallback_modes, partner_name, partner_names, partner_mutual, ready_at, auto_requeue, cge_block_reason, one_account_confirmed
 		FROM pulse_my_queue($1, $2)`, sessionHash, at.UTC(),
 	).Scan(
 		&refusal, &cgeLogin, &out.SlotStartsAt, &out.Queued,
-		&out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerNames, &out.PartnerMutual, &out.ReadyAt, &out.AutoRequeue, &out.CGEBlockReason,
+		&out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerNames, &out.PartnerMutual, &out.ReadyAt, &out.AutoRequeue, &out.CGEBlockReason, &out.OneAccountConfirmed,
 	)
 	if err != nil {
 		return PulseMyQueue{}, fmt.Errorf("pulse_my_queue: %w", err)
@@ -230,11 +232,11 @@ func (s *PlayerStore) MyPulseSeats(ctx context.Context, sessionHash []byte, at t
 
 // JoinPulseQueue adds or updates the signed-in player's Preferred and Fallback mode preferences for the upcoming slot. A member
 // with no player (no recorded game and no CGE link) is refused with ErrPulseNoPlayer.
-func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, at time.Time) error {
+func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue, confirmOneAccount bool, at time.Time) error {
 	cleaned := cleanPartnerNames(partnerNames)
 	var res string
-	err := s.pool.QueryRow(ctx, `SELECT pulse_join_queue_tiered($1, $2, $3, $4, $5, $6)`,
-		sessionHash, at.UTC(), modes, fallbackModes, cleaned, autoRequeue,
+	err := s.pool.QueryRow(ctx, `SELECT pulse_join_queue_tiered($1, $2, $3, $4, $5, $6, $7)`,
+		sessionHash, at.UTC(), modes, fallbackModes, cleaned, autoRequeue, confirmOneAccount,
 	).Scan(&res)
 	if err != nil {
 		return fmt.Errorf("pulse_join_queue_tiered: %w", err)
@@ -292,6 +294,8 @@ func pulseRefusalError(code string) error {
 		return ErrPulseSlotLocked
 	case "season-closing":
 		return ErrPulseSeasonClosing
+	case "one-account-required":
+		return ErrPulseOneAccountRequired
 	case "bad-modes":
 		return ErrPulseBadModes
 	case "bad-partner":

@@ -95,9 +95,10 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 		return PutMyPulseQueue400JSONResponse{badRequest400(pulseTooLong)}, nil
 	}
 	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
+	confirmOneAccount := req.Body.ConfirmOneAccount != nil && *req.Body.ConfirmOneAccount
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.JoinPulseQueue(ctx, hash, modes, fallback, partners, autoRequeue, now)
+	err := s.signIns.JoinPulseQueue(ctx, hash, modes, fallback, partners, autoRequeue, confirmOneAccount, now)
 	switch {
 	case err == nil:
 		q, err := s.signIns.MyPulseQueue(ctx, hash, now)
@@ -114,7 +115,7 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 		return PutMyPulseQueue401JSONResponse{signedOut401("not signed in")}, nil
 	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrPulseNoPlayer), errors.Is(err, store.ErrPulseCGEBlocked):
 		return PutMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
-	case errors.Is(err, store.ErrPulseNoSeason), errors.Is(err, store.ErrPulseSlotLocked), errors.Is(err, store.ErrPulseSeasonClosing):
+	case errors.Is(err, store.ErrPulseNoSeason), errors.Is(err, store.ErrPulseSlotLocked), errors.Is(err, store.ErrPulseSeasonClosing), errors.Is(err, store.ErrPulseOneAccountRequired):
 		return PutMyPulseQueue409JSONResponse{conflict409(err.Error())}, nil
 	}
 	return nil, err
@@ -218,23 +219,25 @@ func extractPartners(list *[]string, single *string) []string {
 
 func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 	ar := q.AutoRequeue
+	oac := q.OneAccountConfirmed
 	partners := q.PartnerNames
 	if partners == nil {
 		partners = []string{}
 	}
 	body := MyPulseQueue{
-		CgeLogin:       q.CGELogin,
-		SlotStartsAt:   q.SlotStartsAt,
-		Queued:         q.Queued,
-		Modes:          toPrefModes(q.Modes),
-		FallbackModes:  toPrefModes(q.FallbackModes),
-		Partner:        q.PartnerName,
-		Partners:       &partners,
-		PartnerMutual:  q.PartnerMutual,
-		ReadyAt:        q.ReadyAt,
-		AutoRequeue:    &ar,
-		LastSitoutAt:   q.LastSitoutAt,
-		CgeBlockReason: q.CGEBlockReason,
+		CgeLogin:            q.CGELogin,
+		SlotStartsAt:        q.SlotStartsAt,
+		Queued:              q.Queued,
+		Modes:               toPrefModes(q.Modes),
+		FallbackModes:       toPrefModes(q.FallbackModes),
+		Partner:             q.PartnerName,
+		Partners:            &partners,
+		PartnerMutual:       q.PartnerMutual,
+		ReadyAt:             q.ReadyAt,
+		AutoRequeue:         &ar,
+		LastSitoutAt:        q.LastSitoutAt,
+		CgeBlockReason:      q.CGEBlockReason,
+		OneAccountConfirmed: &oac,
 	}
 	if q.SitoutPriority > 0 {
 		p := q.SitoutPriority

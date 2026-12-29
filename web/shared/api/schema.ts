@@ -10925,6 +10925,8 @@ export interface components {
             last_sitout_at?: string | null;
             /** @description CGE refusal code barring the member from the active Pulse season, or null when allowed. */
             cge_block_reason?: string | null;
+            /** @description Whether the member has confirmed the one-account-per-player rule for the active season */
+            one_account_confirmed?: boolean;
             /** @description The member's newest Pulse match, whatever its state; absent when they have played none. */
             latest_match?: components["schemas"]["PulseMatch"];
             /** @description The member's seats in their hundred newest matches, newest first. */
@@ -10944,6 +10946,8 @@ export interface components {
             notify_discord?: boolean;
             /** @description Whether the ready check is also pushed to the member's registered devices */
             notify_push?: boolean;
+            /** @description Confirms that this is the member's first and only account in TTA Pulse (required once per season before queuing) */
+            confirm_one_account?: boolean;
         };
         MyPulsePreferences: {
             modes: components["schemas"]["PulsePreferenceMode"][];

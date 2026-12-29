@@ -6686,12 +6686,15 @@ type MyPulseQueue struct {
 	Modes       []PulsePreferenceMode `json:"modes"`
 
 	// MySeats The member's seats in their hundred newest matches, newest first.
-	MySeats       *[]PulseSeat `json:"my_seats,omitempty"`
-	Partner       *string      `json:"partner,omitempty"`
-	PartnerMutual bool         `json:"partner_mutual"`
-	Partners      *[]string    `json:"partners,omitempty"`
-	Queued        bool         `json:"queued"`
-	ReadyAt       *time.Time   `json:"ready_at,omitempty"`
+	MySeats *[]PulseSeat `json:"my_seats,omitempty"`
+
+	// OneAccountConfirmed Whether the member has confirmed the one-account-per-player rule for the active season
+	OneAccountConfirmed *bool      `json:"one_account_confirmed,omitempty"`
+	Partner             *string    `json:"partner,omitempty"`
+	PartnerMutual       bool       `json:"partner_mutual"`
+	Partners            *[]string  `json:"partners,omitempty"`
+	Queued              bool       `json:"queued"`
+	ReadyAt             *time.Time `json:"ready_at,omitempty"`
 
 	// SitoutPriority Number of recent slots where the member was ready and left unmatched while games launched.
 	SitoutPriority *int      `json:"sitout_priority,omitempty"`
@@ -7845,10 +7848,13 @@ type PulsePreferenceMode string
 
 // PulseQueueRequest defines model for PulseQueueRequest.
 type PulseQueueRequest struct {
-	AutoRequeue   *bool                  `json:"auto_requeue,omitempty"`
-	FallbackModes *[]PulsePreferenceMode `json:"fallback_modes,omitempty"`
-	Modes         []PulsePreferenceMode  `json:"modes"`
-	NotifyDiscord *bool                  `json:"notify_discord,omitempty"`
+	AutoRequeue *bool `json:"auto_requeue,omitempty"`
+
+	// ConfirmOneAccount Confirms that this is the member's first and only account in TTA Pulse (required once per season before queuing)
+	ConfirmOneAccount *bool                  `json:"confirm_one_account,omitempty"`
+	FallbackModes     *[]PulsePreferenceMode `json:"fallback_modes,omitempty"`
+	Modes             []PulsePreferenceMode  `json:"modes"`
+	NotifyDiscord     *bool                  `json:"notify_discord,omitempty"`
 
 	// NotifyPush Whether the ready check is also pushed to the member's registered devices
 	NotifyPush *bool     `json:"notify_push,omitempty"`
