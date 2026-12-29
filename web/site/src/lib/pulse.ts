@@ -275,6 +275,24 @@ export async function fetchMyPulseQueue(apiUrl: string): Promise<MyPulseResult> 
   return { kind: 'ok', queue: (await res.json()) as MyPulseQueue };
 }
 
+/** PulseQueueError carries the HTTP status from joining the Pulse queue so the UI can handle confirmation refusals. */
+export class PulseQueueError extends Error {
+  readonly status: number;
+  readonly oneAccountRequired: boolean;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'PulseQueueError';
+    this.status = status;
+    this.oneAccountRequired = status === 409 && /one-account rule/i.test(message);
+  }
+}
+
+/** isOneAccountRequiredError reports whether a queue error means the player must confirm the one-account rule. */
+export function isOneAccountRequiredError(err: unknown): boolean {
+  return err instanceof PulseQueueError && err.oneAccountRequired;
+}
+
 export async function saveMyPulseQueue(
   apiUrl: string,
   modes: readonly PulsePreferenceMode[],
@@ -298,7 +316,7 @@ export async function saveMyPulseQueue(
       ...(confirmOneAccount ? { confirm_one_account: true } : {}),
     }),
   });
-  if (!res.ok) throw new Error(await readError(res));
+  if (!res.ok) throw new PulseQueueError(await readError(res), res.status);
   return (await res.json()) as MyPulseQueue;
 }
 
@@ -716,9 +734,37 @@ export function pulseFailureNotice(match: Pick<PulseMatch, 'mode' | 'failure_cod
   return tr('CGE could not start your {mode} game, so it does not count for anyone. You can join the next slot.', { mode: match.mode });
 }
 
-/** seasonExpansionNotice returns true when a season requires the New Leaders & Wonders expansion. */
-export function seasonExpansionNotice(season: Pick<PulseSeasonInfo, 'card_set'> | null | undefined): boolean {
-  return season?.card_set === 'mix' || season?.card_set === 'expansion';
+/** seasonExpansionNotice returns true when the season needs the expansion and the player has not already queued, confirmed, or played a match in it. */
+export function seasonExpansionNotice(
+  season: Pick<PulseSeasonInfo, 'card_set'> & Partial<Pick<PulseSeasonInfo, 'slug'>> | null | undefined,
+  mine?: Pick<MyPulseQueue, 'queued' | 'one_account_confirmed' | 'latest_match' | 'my_seats'> | null,
+  matches?: readonly Pick<PulseMatch, 'match_id' | 'season_slug' | 'state'>[],
+): boolean {
+  if (season?.card_set !== 'mix' && season?.card_set !== 'expansion') return false;
+  if (!mine) return true;
+  if (mine.queued || mine.one_account_confirmed === true) return false;
+  const latest = mine.latest_match;
+  if (
+    latest &&
+    (season.slug == null || latest.season_slug === season.slug) &&
+    (latest.state === 'running' || latest.state === 'finished')
+  ) {
+    return false;
+  }
+  if (mine.my_seats && mine.my_seats.length > 0 && matches && matches.length > 0) {
+    const myIds = new Set(mine.my_seats.map((s) => s.match_id));
+    if (
+      matches.some(
+        (m) =>
+          myIds.has(m.match_id) &&
+          (season.slug == null || m.season_slug === season.slug) &&
+          (m.state === 'running' || m.state === 'finished'),
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** pulseCGEBlockMessage explains why a member's queue is paused for the active Pulse season, or null when allowed. */
