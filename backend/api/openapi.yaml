@@ -18992,6 +18992,14 @@ components:
         raw_range_high:
           type: number
           nullable: true
+        range_sealed_now:
+          type: number
+          nullable: true
+          description: Projected conservative score if the season sealed right now (absent once sealed or when no uncalibrated impact applies)
+        raw_range_sealed_now:
+          type: number
+          nullable: true
+          description: Projected raw rating if the season sealed right now (absent once sealed or when no uncalibrated impact applies)
         range_depends_on:
           type: array
           items:

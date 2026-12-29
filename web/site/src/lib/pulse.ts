@@ -1214,23 +1214,36 @@ export function decayTooltip(tier: number, penalty: number): string | undefined 
   });
 }
 
-/** ratingBandTooltip summarizes current score, projected delta bounds, and any uncalibrated opponents the band depends on. */
+/** ratingBandTooltip summarizes current score, projected delta bounds, seal-now preview, and any uncalibrated opponents the band depends on. */
 export function ratingBandTooltip(
   score: number,
   lo: number,
   hi: number,
   deps?: readonly PulseBandDependency[] | null,
+  sealedNow?: number | null,
 ): string {
-  const summary = tr('Now {now} ({lo} / {hi})', {
-    now: Math.round(score),
-    lo: formatSigned(lo - score),
-    hi: formatSigned(hi - score),
-  });
-  if (!deps || deps.length === 0) return summary;
-  const players = deps
-    .map((d) => `${d.player} (${calibrationBadge(d.calibration_games, d.calibration_target, d.capped ? 1 : 0)})`)
-    .join(', ');
-  return `${summary} · ${tr('Depends on: {players}', { players })}`;
+  const parts = [
+    tr('Now {now} ({lo} / {hi})', {
+      now: Math.round(score),
+      lo: formatSigned(lo - score),
+      hi: formatSigned(hi - score),
+    }),
+  ];
+  if (sealedNow != null) {
+    parts.push(
+      tr('If sealed now: {score} ({delta})', {
+        score: Math.round(sealedNow),
+        delta: formatSigned(sealedNow - score),
+      }),
+    );
+  }
+  if (deps && deps.length > 0) {
+    const players = deps
+      .map((d) => `${d.player} (${calibrationBadge(d.calibration_games, d.calibration_target, d.capped ? 1 : 0)})`)
+      .join(', ');
+    parts.push(tr('Depends on: {players}', { players }));
+  }
+  return parts.join(' · ');
 }
 
 /** matchesPlayerFilter reports whether any of names matches a comma-separated search term supporting -/! exclusions. */
@@ -1318,24 +1331,24 @@ export function ratingBandNote(calTarget: number, season?: SeasonSealFields | nu
   const lead = effectiveSealLeadDays(season);
   if (lead === null || lead === 14) {
     return tr(
-      'Projected score range once uncalibrated opponents finish {count} games (seals 2 weeks before season end). Dot = current score.',
+      'Projected score range once uncalibrated opponents finish {count} games (seals 2 weeks before season end). Dot = current score, tick = if sealed now.',
       { count: calTarget },
     );
   }
   if (lead === 0) {
     return tr(
-      'Projected score range once uncalibrated opponents finish {count} games (seals at season end). Dot = current score.',
+      'Projected score range once uncalibrated opponents finish {count} games (seals at season end). Dot = current score, tick = if sealed now.',
       { count: calTarget },
     );
   }
   if (lead === 1) {
     return tr(
-      'Projected score range once uncalibrated opponents finish {count} games (seals 1 day before season end). Dot = current score.',
+      'Projected score range once uncalibrated opponents finish {count} games (seals 1 day before season end). Dot = current score, tick = if sealed now.',
       { count: calTarget },
     );
   }
   return tr(
-    'Projected score range once uncalibrated opponents finish {count} games (seals {days} days before season end). Dot = current score.',
+    'Projected score range once uncalibrated opponents finish {count} games (seals {days} days before season end). Dot = current score, tick = if sealed now.',
     { count: calTarget, days: lead },
   );
 }
