@@ -22,8 +22,10 @@ type Ruleset struct {
 	Name, Description          string
 	Podium, RankBy             string
 	Tiebreak2p, Tiebreak3pPlus *string
-	LevelPlaces                string
-	UsedBy                     []string
+	// TeamTiebreaks split teams level on points, nil unless the podium comes from them.
+	TeamTiebreaks *string
+	LevelPlaces   string
+	UsedBy        []string
 }
 
 var (
@@ -34,7 +36,7 @@ var (
 	// ErrRulesetUsed means a tournament or season still uses the ruleset.
 	ErrRulesetUsed = errors.New("a tournament or season still uses that ruleset")
 	// ErrBadRuleset means a ruleset the database's checks refuse.
-	ErrBadRuleset = errors.New("a ruleset has a name of up to 60 characters and a description of up to 600; only one for a final or a top group ranks by matches or names tiebreakers")
+	ErrBadRuleset = errors.New("a ruleset has a name of up to 60 characters and a description of up to 600; only one for a final or a top group ranks by matches or names tiebreakers, and only one for teams' points splits teams")
 	// ErrLeagueRuleset means a season of a league with results rules, whose seasons all go by the league's ruleset.
 	ErrLeagueRuleset = errors.New("this league's seasons all use the league's own ruleset")
 )
@@ -46,7 +48,7 @@ func (a *AdminStore) Rulesets(ctx context.Context) ([]Ruleset, error) {
 			SELECT ruleset_id, name AS by FROM series WHERE ruleset_id IS NOT NULL
 			UNION ALL SELECT t.ruleset_id, s.name || ' ' || t.label FROM tournaments t JOIN series s USING (series_id)
 			          WHERE t.ruleset_id IS NOT NULL)
-		SELECT r.ruleset_id, r.name, r.description, r.podium, r.rank_by, r.tiebreak_2p, r.tiebreak_3p_plus, r.level_places,
+		SELECT r.ruleset_id, r.name, r.description, r.podium, r.rank_by, r.tiebreak_2p, r.tiebreak_3p_plus, r.team_tiebreaks, r.level_places,
 		       coalesce(array_agg(u.by ORDER BY lower(u.by)) FILTER (WHERE u.by IS NOT NULL), '{}')
 		FROM rulesets r LEFT JOIN used u USING (ruleset_id) GROUP BY r.ruleset_id ORDER BY lower(r.name)`)
 	if err != nil {
@@ -80,9 +82,9 @@ func rulesetRefused(err error) error {
 func (a *AdminStore) AddRuleset(ctx context.Context, r Ruleset) (int64, error) {
 	var id int64
 	err := a.pool.QueryRow(ctx, `
-		INSERT INTO rulesets (name, description, podium, rank_by, tiebreak_2p, tiebreak_3p_plus, level_places)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ruleset_id`,
-		strings.TrimSpace(r.Name), strings.TrimSpace(r.Description), r.Podium, r.RankBy, r.Tiebreak2p, r.Tiebreak3pPlus, r.LevelPlaces).Scan(&id)
+		INSERT INTO rulesets (name, description, podium, rank_by, tiebreak_2p, tiebreak_3p_plus, team_tiebreaks, level_places)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ruleset_id`,
+		strings.TrimSpace(r.Name), strings.TrimSpace(r.Description), r.Podium, r.RankBy, r.Tiebreak2p, r.Tiebreak3pPlus, r.TeamTiebreaks, r.LevelPlaces).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("adding a ruleset: %w", rulesetRefused(err))
 	}
@@ -94,8 +96,8 @@ func (a *AdminStore) AddRuleset(ctx context.Context, r Ruleset) (int64, error) {
 func (a *AdminStore) SetRuleset(ctx context.Context, r Ruleset) error {
 	tag, err := a.pool.Exec(ctx, `
 		UPDATE rulesets SET name = $2, description = $3, podium = $4, rank_by = $5, tiebreak_2p = $6, tiebreak_3p_plus = $7,
-		       level_places = $8 WHERE ruleset_id = $1`,
-		r.ID, strings.TrimSpace(r.Name), strings.TrimSpace(r.Description), r.Podium, r.RankBy, r.Tiebreak2p, r.Tiebreak3pPlus, r.LevelPlaces)
+		       team_tiebreaks = $8, level_places = $9 WHERE ruleset_id = $1`,
+		r.ID, strings.TrimSpace(r.Name), strings.TrimSpace(r.Description), r.Podium, r.RankBy, r.Tiebreak2p, r.Tiebreak3pPlus, r.TeamTiebreaks, r.LevelPlaces)
 	if err != nil {
 		return fmt.Errorf("changing a ruleset: %w", rulesetRefused(err))
 	}

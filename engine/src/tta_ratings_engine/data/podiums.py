@@ -1,5 +1,5 @@
 """The podiums a run works out once a tournament finishes, by its ruleset: from its final's games, its top group's or
-its points over every stage, or its teams' final; a blitz cup's from its knockout's final and third-place match."""
+its points over every stage, its teams' final or the points of its teams; a blitz cup's from its knockout's final and third-place match."""
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
@@ -10,6 +10,7 @@ from tta_ratings_engine.data.champions import match_points
 from tta_ratings_engine.data.db import DictConnection, require_running
 from tta_ratings_engine.data.players import Player
 from tta_ratings_engine.data.seats import SEAT_COLUMNS, Seat, seats_of
+from tta_ratings_engine.data.team_tables import Table, team_tables
 from tta_ratings_engine.data.teams import TeamGame, team_games, team_podium
 
 _HEAD_TO_HEAD = "duelPositionsComparison"
@@ -58,7 +59,7 @@ CGE_RANKING = Ruleset()
 
 class Podium(NamedTuple):
     """One worked-out podium place of a series' season: its player, the day it finished and what it came from
-    (final, knockout, top_group, all_stages, teams or edition)."""
+    (final, knockout, top_group, all_stages, teams, team_points or edition)."""
 
     series: str
     season: str
@@ -435,6 +436,34 @@ def team_podiums(rows: Sequence[dict]) -> list[Podium]:
     ]  # fmt: skip
 
 
+def team_points_podiums(conn: DictConnection) -> list[Podium]:
+    """Returns the podium places of each finished season whose ruleset places teams by their points: the players of
+    the first teams of its last stage's first table, each at their team's place."""
+    seasons = {
+        r["tournament_id"]: r
+        for r in conn.execute(
+            f"""
+            SELECT t.tournament_id, se.slug, t.label, (SELECT max(g.date) FROM stages x JOIN groups USING (stage_id)
+                JOIN games g USING (group_id) WHERE x.tournament_id = t.tournament_id AND g.state = 'played') AS day
+            FROM series se JOIN tournaments t USING (series_id) {_RULESET}
+            WHERE r.podium = 'team_points' AND {_FINISHED}
+            """
+        )
+    }
+    last: dict[int, Table] = {}
+    for table in team_tables(conn):
+        held = last.get(table.tournament)
+        if table.tournament in seasons and (held is None or held.stage != table.stage):
+            last[table.tournament] = table
+    return [
+        Podium(seasons[t]["slug"], seasons[t]["label"], line.place, player, seasons[t]["day"], "team_points")
+        for t, table in last.items()
+        for line in table.lines
+        if line.place <= 3
+        for player, _ in line.players
+    ]  # fmt: skip
+
+
 def _player(name, player_id) -> Player | None:
     """Returns the player, or None for a member without one."""
     return None if player_id is None else Player(name, player_id)
@@ -445,12 +474,16 @@ def derive_podiums(*, conn: DictConnection, run_id: int) -> None:
     RunNotRunning unless the run is running."""
     with conn.transaction():
         require_running(conn, run_id)
-        got = worked_out_podiums(
-            _finished_cups(conn),
-            _finished_top_groups(conn),
-            _knockout_rounds(conn),
-            _finished_all_stages(conn),
-        ) + team_podiums(team_games(conn))
+        got = (
+            worked_out_podiums(
+                _finished_cups(conn),
+                _finished_top_groups(conn),
+                _knockout_rounds(conn),
+                _finished_all_stages(conn),
+            )
+            + team_podiums(team_games(conn))
+            + team_points_podiums(conn)
+        )
         conn.execute(
             "DELETE FROM tournament_derived_podiums WHERE run_id = %s AND source <> 'edition'", (run_id,)
         )  # fmt: skip

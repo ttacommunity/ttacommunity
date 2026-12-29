@@ -1,5 +1,5 @@
 /** A season's tables: their address, the groups by division, and the lines a table shows. */
-import type { GroupTable, TableRow } from '@ttac/shared/ratings';
+import type { GroupTable, TableRow, TeamRow, TeamTable } from '@ttac/shared/ratings';
 import { shownRows } from './show-all';
 
 /** The leagues whose results link to their tables. */
@@ -51,6 +51,34 @@ export function byDivision(groups: readonly GroupTable[]): DivisionTables[] {
 /** comparable lists a group's players who can be compared: all but deleted accounts. */
 export function comparable(g: GroupTable): string[] {
   return g.players.map((p) => p.name).filter((name) => name !== 'Deleted player');
+}
+
+/** teamDivisions puts team tables together by division, in the order given; one of a season played in stages has none. */
+export function teamDivisions(tables: readonly TeamTable[]): { division: string; tables: TeamTable[] }[] {
+  const got: { division: string; tables: TeamTable[] }[] = [];
+  for (const t of tables) {
+    const last = got.at(-1);
+    if (last?.division === t.division) last.tables.push(t);
+    else got.push({ division: t.division, tables: [t] });
+  }
+  return got;
+}
+
+/** teamFound says whether a search finds a team: by its name or a player's; none for no search. */
+export function teamFound(team: TeamRow, search: string): boolean {
+  const text = search.trim().toLowerCase();
+  return text !== '' && [team.name, ...team.players.map((p) => p.name)].some((name) => name.toLowerCase().includes(text));
+}
+
+/** teamTablesOf lists the tables with a team the search finds, or all of them for no search. */
+export function teamTablesOf(tables: readonly TeamTable[], search: string): TeamTable[] {
+  return search.trim() === '' ? [...tables] : tables.filter((t) => t.teams.some((team) => teamFound(team, search)));
+}
+
+/** teamPlayers lists every player in the tables once, but for deleted accounts. */
+export function teamPlayers(tables: readonly TeamTable[]): string[] {
+  const names = tables.flatMap((t) => t.teams.flatMap((team) => team.players.map((p) => p.name)));
+  return [...new Set(names)].filter((name) => name !== 'Deleted player');
 }
 
 /** LONG is how many players a table shows whole; a longer one is cut to its first rows. */

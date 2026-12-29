@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// SeasonTables is a season's tables. Stages are the stages to choose from, in the order played, a stage's parts
+// SeasonTables is a season's tables: Groups', or Teams' where it is played by named teams. Stages are the stages to choose from, in the order played, a stage's parts
 // before it and "" for the whole season last, and Stage the one Groups are of; a league's season has none.
 type SeasonTables struct {
 	Groups []GroupTable
@@ -21,6 +21,7 @@ type SeasonTables struct {
 	// ByMatches is whether Points are matches won, and Places how many of a pool get through, 0 for no pool.
 	ByMatches bool
 	Places    int
+	Teams     []TeamTable
 }
 
 // GroupTable is the standings of one group of a season.
@@ -56,6 +57,9 @@ func (r *RatingsReader) SeasonTables(ctx context.Context, run int64, slug, seaso
 	if err := r.requirePublished(ctx, run); err != nil {
 		return SeasonTables{}, err
 	}
+	if got, err := r.teamTables(ctx, run, slug, season, stage); err == nil || !errors.Is(err, ErrTournamentNotFound) {
+		return got, err
+	}
 	var points bool
 	if err := r.pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM series WHERE slug = $1 AND points_tables IS NOT NULL)", slug).Scan(&points); err != nil {
 		return SeasonTables{}, fmt.Errorf("reading %s's tables: %w", slug, err)
@@ -75,9 +79,11 @@ func (r *RatingsReader) seasonsWithTables(ctx context.Context, run int64, slugs 
 	rows, err := r.pool.Query(ctx, `
 		WITH league AS MATERIALIZED (
 			SELECT DISTINCT series, season::text AS season FROM tournament_standings WHERE run_id = $1 AND series = ANY($2)),
-		pointed AS MATERIALIZED (SELECT DISTINCT tournament_id FROM points_tables WHERE run_id = $1)
+		pointed AS MATERIALIZED (SELECT DISTINCT tournament_id FROM points_tables WHERE run_id = $1),
+		teamed AS MATERIALIZED (SELECT DISTINCT tournament_id FROM team_tables WHERE run_id = $1)
 		SELECT t.slug, se.label FROM series t JOIN tournaments se USING (series_id)
-		WHERE t.slug = ANY($2) AND CASE WHEN t.points_tables IS NOT NULL THEN se.tournament_id IN (SELECT tournament_id FROM pointed)
+		WHERE t.slug = ANY($2) AND CASE WHEN se.tournament_id IN (SELECT tournament_id FROM teamed) THEN true
+			WHEN t.points_tables IS NOT NULL THEN se.tournament_id IN (SELECT tournament_id FROM pointed)
 			ELSE t.results_rules IS DISTINCT FROM 'worlds' AND (t.slug, split_part(se.label, ' (', 1)) IN (SELECT series, season FROM league) END`, run, slugs)
 	if err != nil {
 		return nil, fmt.Errorf("reading the seasons with tables: %w", err)

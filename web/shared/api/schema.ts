@@ -806,6 +806,8 @@ export interface paths {
          *     tournament's ruleset, players still level sharing a place. A pool in
          *     two parts lists who is through, then who is playing, then who is out,
          *     and once the second starts each part is a stage to ask for too.
+         *     A season played by named teams gives its teams' tables instead: a
+         *     league's all together, the highest division first, else a stage's.
          *     A player whose CGE account is deleted or banned is named "Deleted
          *     player". A season or stage without tables, and a hidden tournament,
          *     are not found. Cached for five minutes.
@@ -5848,7 +5850,7 @@ export interface components {
             /** @description Shown on hover; may be empty */
             description: string;
         };
-        /** @description A ruleset as admin writes it. Only one whose podium is final_stage or top_group ranks by matches or names tiebreakers */
+        /** @description A ruleset as admin writes it. Only one whose podium is final_stage or top_group ranks by matches or names tiebreakers, and only one whose podium is team_points names team_tiebreaks */
         RulesetSetting: {
             name: string;
             description: string;
@@ -5858,6 +5860,8 @@ export interface components {
             tiebreak_2p?: string | null;
             /** @description Tiebreakers for three or more players level, as tiebreak_2p */
             tiebreak_3p_plus?: string | null;
+            /** @description Tiebreakers for teams level on points (weakerPlayer, lastBoard, headToHead, cultureShare) in order; empty for none, null unless the podium is team_points */
+            team_tiebreaks?: string | null;
             level_places: components["schemas"]["LevelPlaces"];
         };
         /** @description How the engine works out a podium, with the tournaments and seasons that use it */
@@ -5872,6 +5876,8 @@ export interface components {
             tiebreak_2p: string | null;
             /** @description Tiebreakers for three or more players level, as tiebreak_2p */
             tiebreak_3p_plus: string | null;
+            /** @description Tiebreakers for teams level on points (weakerPlayer, lastBoard, headToHead, cultureShare) in order; empty for none, null unless the podium is team_points */
+            team_tiebreaks: string | null;
             level_places: components["schemas"]["LevelPlaces"];
             /** @description The tournaments that use it, by name, and the seasons that use it instead of their tournament's, such as "Autumn Cup 2023" */
             used_by: string[];
@@ -8037,10 +8043,10 @@ export interface components {
          */
         RanksFixedBy: "rating" | "lot";
         /**
-         * @description Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
+         * @description Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), team_points (the last stage's teams by their players' points, each player at their team's place), recorded (the organisers' placements), or none
          * @enum {string}
          */
-        PodiumSource: "top_divisions" | "final_stage" | "top_group" | "all_stages" | "teams" | "recorded" | "none";
+        PodiumSource: "top_divisions" | "final_stage" | "top_group" | "all_stages" | "teams" | "team_points" | "recorded" | "none";
         /**
          * @description What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
          * @enum {string}
@@ -9260,6 +9266,45 @@ export interface components {
             /** @description How many players of a pool get through in all, those already through included; null for no pool */
             places: number | null;
             groups: components["schemas"]["GroupTable"][];
+            /** @description The team tables of a season played by named teams, which has no groups here; empty for any other */
+            teams: components["schemas"]["TeamTable"][];
+        };
+        /** @description The teams of a group, or of the groups they are spread over, in place order */
+        TeamTable: {
+            name: string;
+            /** @description The division of a league's table; "" where the season is played in stages */
+            division: string;
+            /** @description Whether its places are the season's podium */
+            top_division: boolean;
+            finished: boolean;
+            teams: components["schemas"]["TeamRow"][];
+        };
+        /** @description A team's line in a table */
+        TeamRow: {
+            name: string;
+            /** @description Its place, shared by teams still level */
+            place: number;
+            /**
+             * @description The team's medal on the season's podium, null for none
+             * @enum {string|null}
+             */
+            medal: "gold" | "silver" | "bronze" | null;
+            /**
+             * Format: double
+             * @description The points of its players who count
+             */
+            points: number;
+            /** @description Why the organisers put it in this place among teams level with it, null without a ruling */
+            ruling: string | null;
+            /** @description Its players who played, most points first */
+            players: components["schemas"]["TeamPlayer"][];
+        };
+        TeamPlayer: {
+            name: string;
+            /** Format: double */
+            points: number;
+            /** @description Whether the points count for the team; a stage can count only a team's best players */
+            counted: boolean;
         };
         /** @description The standings of one group of a season, or of the whole season, with no name */
         GroupTable: {
@@ -19719,7 +19764,7 @@ export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schema
 export const entrantStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EntrantStatus"]> = ["active", "dropped"];
 export const roundKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RoundKind"]> = ["swiss", "knockout"];
 export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RanksFixedBy"]> = ["rating", "lot"];
-export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "top_group", "all_stages", "teams", "recorded", "none"];
+export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "top_group", "all_stages", "teams", "team_points", "recorded", "none"];
 export const rankByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankBy"]> = ["points", "matches"];
 export const levelPlacesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LevelPlaces"]> = ["shared", "open"];
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];
@@ -19733,6 +19778,7 @@ export const playerResultKindValues: ReadonlyArray<FlattenedDeepRequired<compone
 export const playerResultMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["medal"]> = ["gold", "silver", "bronze"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
 export const seasonTablesRanked_byValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeasonTables"]["ranked_by"]> = ["points", "matches"];
+export const teamRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TeamRow"]["medal"]> = ["gold", "silver", "bronze"];
 export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["medal"]> = ["gold", "silver", "bronze"];
 export const tableRowStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["standing"]> = ["through", "contending", "out", "final", "rounds"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];

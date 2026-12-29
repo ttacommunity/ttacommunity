@@ -553,6 +553,12 @@ a new or renamed tournament needs no code change:
   `points_tables`, every player of a group in its ruleset's order. A stage
   played as one pool in two parts (`stage_pools`) also says who is through,
   still playing for a place, or out, and has a table of each part
+- **Which teams play it**: `teams` and `team_players`, a season's named teams,
+  and `stages.team_scorers`, how many of a team's players count in a stage.
+  Each run adds their points up into `team_tables`, one table for the groups
+  the same teams are spread over, in the order the ruleset's
+  `team_tiebreaks` gives. `team_rulings` hold the organisers' order of level
+  teams, with the reason
 - **What the organisers ruled on a game**: a `ruling` in `game_changes`, with
   the points each player gets in `game_ruling_points`. `game_lines` gives
   those points in place of the stage's, so standings and podiums follow at

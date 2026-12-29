@@ -1102,6 +1102,8 @@
 "Home page","Hide podium",""
 "Home page","Reveal podium",""
 "Tournaments","Reveal player","A button: uncover one line of a season's table"
+"Tournaments","Reveal team","A button: uncover one line of a season's team table"
+"Tournaments","Why this place","A button beside a team's name: why the organisers put it in this place"
 "Player results","Round by round","A button: open the player's way through a cup"
 "Player results","Season table","A button: open the table of the player's group"
 "Several pages","navigate","Beside the arrow keys"

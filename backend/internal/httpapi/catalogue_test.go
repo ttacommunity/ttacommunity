@@ -397,6 +397,16 @@ func TestCatalogueSeasonTables(t *testing.T) {
 		{"name":"Deleted player","place":null,"medal":null,"standing":null,"points":0,"games":0,"placings":[0,0,0,0],"table_size":0}]}]`)
 }
 
+func TestCatalogueSeasonTablesOfTeams(t *testing.T) {
+	f := &fakeCatalogue{tables: store.SeasonTables{Teams: []store.TeamTable{{Name: "Oak 1", Division: "Oak", Top: true, Finished: true, Rows: []store.TeamRow{
+		{Name: "Red", Place: 1, Points: 7, Medal: 1, Ruling: "drew lots", Players: []store.TeamPlayer{{Name: "wren", Points: 7, Counted: true}, {Name: "finch", Points: 1}}}, {Name: "Blue", Place: 2}}}}}}
+	rec, _ := serve(t, f, "/v1/runs/7/catalogue/league/tables?season=3")
+	wantJSON(t, rec.Body.Bytes(), "groups", `[]`)
+	wantJSON(t, rec.Body.Bytes(), "teams", `[{"name":"Oak 1","division":"Oak","top_division":true,"finished":true,"teams":[
+		{"name":"Red","place":1,"medal":"gold","points":7,"ruling":"drew lots","players":[{"name":"wren","points":7,"counted":true},{"name":"finch","points":1,"counted":false}]},
+		{"name":"Blue","place":2,"medal":null,"points":0,"ruling":null,"players":[]}]}]`)
+}
+
 func TestCatalogueSeasonTablesOfAPool(t *testing.T) {
 	f := &fakeCatalogue{tables: store.SeasonTables{Stages: []string{"Pool", "Final"}, Stage: "Pool", ByMatches: true, Places: 2,
 		Groups: []store.GroupTable{{Rows: []store.TableRow{{Name: "wren", Standing: "through"}}}}}}
