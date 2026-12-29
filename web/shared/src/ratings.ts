@@ -450,9 +450,9 @@ export async function stageGroups(base: string, run: number, slug: string, seaso
   return get<StageGroups>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/groups?${new URLSearchParams({ season, stage })}`);
 }
 
-/** Returns a league season's tables: the standings of every group, the highest division first. */
-export async function seasonTables(base: string, run: number, slug: string, season: string, fetchFn: typeof fetch = fetch): Promise<SeasonTables> {
-  return get<SeasonTables>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/tables?${new URLSearchParams({ season })}`);
+/** Returns a season's tables: a league's, or those of one stage, its last for no stage. */
+export async function seasonTables(base: string, run: number, slug: string, season: string, stage?: string, fetchFn: typeof fetch = fetch): Promise<SeasonTables> {
+  return get<SeasonTables>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/tables?${new URLSearchParams(stage === undefined ? { season } : { season, stage })}`);
 }
 
 /** Returns a season of a tournament shown as a bracket: its rounds, groups and where each player went next. */

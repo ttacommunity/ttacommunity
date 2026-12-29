@@ -1,4 +1,4 @@
-/* A league season's tables (SeasonTables): a fold a division, its groups side by side where they fit. */
+/* A season's tables (SeasonTables): a fold a division, its groups side by side where they fit. */
 .season-tables {
   display: grid;
   gap: 0.75rem;
@@ -31,4 +31,9 @@
 }
 .season-tables-head h4 {
   margin: 0;
+}
+.season-tables-break th {
+  color: var(--text-accent);
+  font-weight: 600;
+  text-align: start;
 }

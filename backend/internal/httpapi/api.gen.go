@@ -1510,6 +1510,27 @@ func (e PodiumSource) Valid() bool {
 	}
 }
 
+// Defines values for PointsTables.
+const (
+	PointsTablesGroups PointsTables = "groups"
+	PointsTablesNone   PointsTables = "none"
+	PointsTablesSeason PointsTables = "season"
+)
+
+// Valid indicates whether the value is a known member of the PointsTables enum.
+func (e PointsTables) Valid() bool {
+	switch e {
+	case PointsTablesGroups:
+		return true
+	case PointsTablesNone:
+		return true
+	case PointsTablesSeason:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PulseDiscordStatusState.
 const (
 	PulseDiscordStatusStateMember      PulseDiscordStatusState = "member"
@@ -1776,16 +1797,16 @@ func (e PulseStandingRowModePrimary) Valid() bool {
 
 // Defines values for RankBy.
 const (
-	Matches RankBy = "matches"
-	Points  RankBy = "points"
+	RankByMatches RankBy = "matches"
+	RankByPoints  RankBy = "points"
 )
 
 // Valid indicates whether the value is a known member of the RankBy enum.
 func (e RankBy) Valid() bool {
 	switch e {
-	case Matches:
+	case RankByMatches:
 		return true
-	case Points:
+	case RankByPoints:
 		return true
 	default:
 		return false
@@ -1936,6 +1957,24 @@ func (e RunChangeSectionSection) Valid() bool {
 	case RunChangeSectionSectionResults:
 		return true
 	case RunChangeSectionSectionTitles:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SeasonTablesRankedBy.
+const (
+	SeasonTablesRankedByMatches SeasonTablesRankedBy = "matches"
+	SeasonTablesRankedByPoints  SeasonTablesRankedBy = "points"
+)
+
+// Valid indicates whether the value is a known member of the SeasonTablesRankedBy enum.
+func (e SeasonTablesRankedBy) Valid() bool {
+	switch e {
+	case SeasonTablesRankedByMatches:
+		return true
+	case SeasonTablesRankedByPoints:
 		return true
 	default:
 		return false
@@ -2122,6 +2161,33 @@ func (e TableRowMedal) Valid() bool {
 	case TableRowMedalGold:
 		return true
 	case TableRowMedalSilver:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TableRowStanding.
+const (
+	StandingContending TableRowStanding = "contending"
+	StandingFinal      TableRowStanding = "final"
+	StandingOut        TableRowStanding = "out"
+	StandingRounds     TableRowStanding = "rounds"
+	StandingThrough    TableRowStanding = "through"
+)
+
+// Valid indicates whether the value is a known member of the TableRowStanding enum.
+func (e TableRowStanding) Valid() bool {
+	switch e {
+	case StandingContending:
+		return true
+	case StandingFinal:
+		return true
+	case StandingOut:
+		return true
+	case StandingRounds:
+		return true
+	case StandingThrough:
 		return true
 	default:
 		return false
@@ -3505,6 +3571,9 @@ type AdminTournament struct {
 	// Points4p Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place
 	Points4p PlacePoints `json:"points_4p"`
 
+	// PointsTables The points tables each run works out for a tournament: none, one for each group, or one for a whole season. A change to groups or season shows from the next run; none hides them at once
+	PointsTables PointsTables `json:"points_tables"`
+
 	// Rated In the Standard (community) ratings
 	Rated bool `json:"rated"`
 
@@ -4546,7 +4615,7 @@ type CatalogueSeason struct {
 	// StagesTotal How many stages CGE says its tournament has, when the season is one CGE tournament of its own; else null
 	StagesTotal *int `json:"stages_total"`
 
-	// Tables The run has standings of its groups, for getCatalogueSeasonTables
+	// Tables The season has tables, for getCatalogueSeasonTables
 	Tables bool `json:"tables"`
 }
 
@@ -5567,7 +5636,7 @@ type GameSeat struct {
 // GameState A game's state. Removed and replaced games are kept in admin and never rated
 type GameState string
 
-// GroupTable The standings of one group of a league's season
+// GroupTable The standings of one group of a season, or of the whole season, with no name
 type GroupTable struct {
 	Division string     `json:"division"`
 	Finished bool       `json:"finished"`
@@ -5649,6 +5718,9 @@ type HallPodium struct {
 
 	// Season The season's label, after its tournament's name in a group; an edition's number; or, played by teams, the edition's name
 	Season string `json:"season"`
+
+	// Tables The tournament and season whose tables getCatalogueSeasonTables gives; null for a podium without
+	Tables *SeasonRef `json:"tables"`
 }
 
 // HallTournament A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a season. One played by teams is its group, each tournament in it an edition; a group shown as one panel holds the podiums and champions of its tournaments; one with no games yet has no dates
@@ -7574,6 +7646,9 @@ type PodiumSetting struct {
 // PodiumSource Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
 type PodiumSource string
 
+// PointsTables The points tables each run works out for a tournament: none, one for each group, or one for a whole season. A change to groups or season shows from the next run; none hides them at once
+type PointsTables string
+
 // PreviousRating The player's rating on the previous year's last period, if they had one
 type PreviousRating struct {
 	CRating float64 `json:"c_rating"`
@@ -8311,6 +8386,12 @@ type SeasonRecord struct {
 	WorldChampion bool    `json:"world_champion"`
 }
 
+// SeasonRef A tournament's season
+type SeasonRef struct {
+	Season     string `json:"season"`
+	Tournament string `json:"tournament"`
+}
+
 // SeasonSpan Games and players, and the first and last game; a tournament or season with no games yet has no dates
 type SeasonSpan struct {
 	FirstGame *openapi_types.Date `json:"first_game"`
@@ -8330,10 +8411,25 @@ type SeasonStage struct {
 // SeasonTables defines model for SeasonTables.
 type SeasonTables struct {
 	Groups []GroupTable `json:"groups"`
-	RunId  int64        `json:"run_id"`
-	Season string       `json:"season"`
-	Slug   string       `json:"slug"`
+
+	// Places How many players of a pool get through in all, those already through included; null for no pool
+	Places *int `json:"places"`
+
+	// RankedBy What points counts
+	RankedBy SeasonTablesRankedBy `json:"ranked_by"`
+	RunId    int64                `json:"run_id"`
+	Season   string               `json:"season"`
+	Slug     string               `json:"slug"`
+
+	// Stage The label of the stage these are of; "" for a league or a whole season
+	Stage string `json:"stage"`
+
+	// Stages The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league
+	Stages []string `json:"stages"`
 }
+
+// SeasonTablesRankedBy What points counts
+type SeasonTablesRankedBy string
 
 // Seat One player of a game. A player whose CGE account is deleted or banned
 // is masked as "Deleted player".
@@ -8843,8 +8939,13 @@ type TableRow struct {
 
 	// Placings How many games the player finished first, second, third and last
 	// at the table. Losing a duel is last; a shared first is first
-	Placings []int   `json:"placings"`
-	Points   float64 `json:"points"`
+	Placings []int `json:"placings"`
+
+	// Points Points, or matches won where the tables rank by them
+	Points float64 `json:"points"`
+
+	// Standing In a pool whose second part has started, whether the player is already through, still playing for a place, or out; in a whole season's table that ends in a final, whether they are placed by the final or by points over the rounds; null elsewhere
+	Standing *TableRowStanding `json:"standing"`
 
 	// TableSize The most players one of the games had, 0 without a game
 	TableSize int `json:"table_size"`
@@ -8852,6 +8953,9 @@ type TableRow struct {
 
 // TableRowMedal The player's medal on the season's podium, null for none
 type TableRowMedal string
+
+// TableRowStanding In a pool whose second part has started, whether the player is already through, still playing for a place, or out; in a whole season's table that ends in a final, whether they are placed by the final or by points over the rounds; null elsewhere
+type TableRowStanding string
 
 // Title The tournament title the run derived for the player, if any
 type Title struct {
@@ -9019,7 +9123,10 @@ type TournamentSettings struct {
 
 	// Points4p Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place
 	Points4p *PlacePoints `json:"points_4p,omitempty"`
-	Rated    *bool        `json:"rated,omitempty"`
+
+	// PointsTables The points tables each run works out for a tournament: none, one for each group, or one for a whole season. A change to groups or season shows from the next run; none hides them at once
+	PointsTables *PointsTables `json:"points_tables,omitempty"`
+	Rated        *bool         `json:"rated,omitempty"`
 
 	// RatedPlayerCounts The player counts whose games count towards ratings, from the next run
 	RatedPlayerCounts *[]int `json:"rated_player_counts,omitempty"`
@@ -9830,6 +9937,9 @@ type GetCatalogueStageGroupsParams struct {
 // GetCatalogueSeasonTablesParams defines parameters for GetCatalogueSeasonTables.
 type GetCatalogueSeasonTablesParams struct {
 	Season string `form:"season" json:"season"`
+
+	// Stage The label of the stage to give, one of the season's stages; left out for its last
+	Stage *string `form:"stage,omitempty" json:"stage,omitempty"`
 }
 
 // GetHeadToHeadParams defines parameters for GetHeadToHead.
@@ -11093,7 +11203,7 @@ type ServerInterface interface {
 	// GetCatalogueStageGroups The groups of one stage of a tournament's season
 	// (GET /v1/runs/{run}/catalogue/{tournament}/groups)
 	GetCatalogueStageGroups(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueStageGroupsParams)
-	// GetCatalogueSeasonTables A league season's tables, group by group
+	// GetCatalogueSeasonTables A season's tables, group by group
 	// (GET /v1/runs/{run}/catalogue/{tournament}/tables)
 	GetCatalogueSeasonTables(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueSeasonTablesParams)
 	// GetCommunityLeaderboard An edition of the community leaderboard
@@ -18940,6 +19050,19 @@ func (siw *ServerInterfaceWrapper) GetCatalogueSeasonTables(w http.ResponseWrite
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "season"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "stage" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "stage", r.URL.Query(), &params.Stage, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "stage"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "stage", Err: err})
 		}
 		return
 	}
@@ -42155,7 +42278,7 @@ type StrictServerInterface interface {
 	// GetCatalogueStageGroups The groups of one stage of a tournament's season
 	// (GET /v1/runs/{run}/catalogue/{tournament}/groups)
 	GetCatalogueStageGroups(ctx context.Context, request GetCatalogueStageGroupsRequestObject) (GetCatalogueStageGroupsResponseObject, error)
-	// GetCatalogueSeasonTables A league season's tables, group by group
+	// GetCatalogueSeasonTables A season's tables, group by group
 	// (GET /v1/runs/{run}/catalogue/{tournament}/tables)
 	GetCatalogueSeasonTables(ctx context.Context, request GetCatalogueSeasonTablesRequestObject) (GetCatalogueSeasonTablesResponseObject, error)
 	// GetCommunityLeaderboard An edition of the community leaderboard

@@ -340,6 +340,9 @@ func hallTournaments(tournaments []store.HallTournament) []HallTournament {
 			for _, place := range p.Places {
 				podium.Places = append(podium.Places, HallPlace{Place: place.Place, Players: append([]string{}, place.Players...), Team: place.Team})
 			}
+			if p.Tables != nil {
+				podium.Tables = &SeasonRef{Tournament: p.Tables.Slug, Season: p.Tables.Season}
+			}
 			item.Podiums = append(item.Podiums, podium)
 		}
 		for _, m := range t.MostPodiums {

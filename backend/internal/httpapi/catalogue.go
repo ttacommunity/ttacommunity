@@ -209,7 +209,7 @@ func (s *server) GetCatalogueStageGroups(ctx context.Context, req GetCatalogueSt
 	}, nil
 }
 
-// GetCatalogueSeasonTables returns the standings of every group of a league's season.
+// GetCatalogueSeasonTables returns a season's tables, of one stage where it has several.
 func (s *server) GetCatalogueSeasonTables(ctx context.Context, req GetCatalogueSeasonTablesRequestObject) (GetCatalogueSeasonTablesResponseObject, error) {
 	switch {
 	case req.Run < 1:
@@ -218,22 +218,34 @@ func (s *server) GetCatalogueSeasonTables(ctx context.Context, req GetCatalogueS
 		return GetCatalogueSeasonTables400JSONResponse{badRequestBody("bad parameter: tournament")}, nil
 	case req.Params.Season == "" || len(req.Params.Season) > 64:
 		return GetCatalogueSeasonTables400JSONResponse{badRequestBody("bad parameter: season")}, nil
+	case req.Params.Stage != nil && len(*req.Params.Stage) > 64:
+		return GetCatalogueSeasonTables400JSONResponse{badRequestBody("bad parameter: stage")}, nil
 	}
-	groups, err := s.ratings.SeasonTables(ctx, req.Run, req.Tournament, req.Params.Season)
+	got, err := s.ratings.SeasonTables(ctx, req.Run, req.Tournament, req.Params.Season, req.Params.Stage)
 	if nf, ok := notFound(err); ok {
 		return GetCatalogueSeasonTables404JSONResponse{nf}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	body := SeasonTables{RunId: req.Run, Slug: req.Tournament, Season: req.Params.Season, Groups: make([]GroupTable, 0, len(groups))}
-	for _, g := range groups {
+	body := SeasonTables{RunId: req.Run, Slug: req.Tournament, Season: req.Params.Season, Stages: append([]string{}, got.Stages...), Stage: got.Stage, RankedBy: SeasonTablesRankedByPoints, Groups: make([]GroupTable, 0, len(got.Groups))}
+	if got.ByMatches {
+		body.RankedBy = SeasonTablesRankedByMatches
+	}
+	if got.Places > 0 {
+		body.Places = &got.Places
+	}
+	for _, g := range got.Groups {
 		table := GroupTable{Name: g.Name, Division: g.Division, TopDivision: g.Top, Tiebreaker: g.Tiebreaker, Finished: g.Finished, Players: make([]TableRow, 0, len(g.Rows))}
 		for _, r := range g.Rows {
 			row := TableRow{Name: r.Name, Place: r.Place, Points: r.Points, Games: r.Games, Placings: r.Placings[:], TableSize: r.TableSize}
 			if medal, ok := medals[r.Medal]; ok {
 				m := TableRowMedal(medal)
 				row.Medal = &m
+			}
+			if r.Standing != "" {
+				standing := TableRowStanding(r.Standing)
+				row.Standing = &standing
 			}
 			table.Players = append(table.Players, row)
 		}

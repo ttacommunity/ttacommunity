@@ -32,6 +32,7 @@ from tta_ratings_engine.data.editions import derive_edition_podiums
 from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.data.period_ranks import derive_period_ranks
 from tta_ratings_engine.data.podiums import derive_podiums
+from tta_ratings_engine.data.points_tables import derive_points_tables
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
 from tta_ratings_engine.data.teams import derive_teams
 from tta_ratings_engine.data.tournaments import derive_tournaments
@@ -100,7 +101,7 @@ RECOMPUTED_TABLES = [
     "tournament_games", "tournament_standings", "tournament_boards", "tournament_season_records",
     "tournament_series", "tournament_legends", "tournament_achievements", "tournament_records",
     "community_event_points", "community_edition_points", "community_rankings", "catalogue_spans",
-    "catalogue_players", "player_year_records", "player_year_ranks", "player_period_ranks", "tournament_season_champions", "tournament_derived_podiums", "tournament_teams", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
+    "catalogue_players", "player_year_records", "player_year_ranks", "player_period_ranks", "tournament_season_champions", "tournament_derived_podiums", "tournament_teams", "points_tables", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
 ]  # fmt: skip
 # The tables a run reads, besides the games, and rating_runs.
 INPUT_TABLES = [
@@ -486,6 +487,7 @@ def _timed_task(
         derive_year_records(conn=conn, run_id=run_id)
         derive_season_champions(conn=conn, run_id=run_id)
         derive_teams(conn=conn, run_id=run_id)
+        derive_points_tables(conn=conn, run_id=run_id)
         derive_tournament_badges(conn=conn, run_id=run_id)
     else:
         raise ValueError(f"unknown engine task: {kind}")
@@ -638,6 +640,7 @@ def _recompute_tournaments(
     derive_year_records(conn=conn, run_id=run_id)
     derive_season_champions(conn=conn, run_id=run_id)
     derive_teams(conn=conn, run_id=run_id)
+    derive_points_tables(conn=conn, run_id=run_id)
     derive_analysis_counts(conn=conn, run_id=run_id)
     derive_winchance_seats(conn=conn, run_id=run_id)
     progress.advance("tournaments", 1, "tournaments")

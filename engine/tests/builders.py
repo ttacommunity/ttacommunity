@@ -230,7 +230,7 @@ def golden_facts(conn, add_match):
     organisers placed, won by the World Championship's bronze in its year; an International season with its number corrected, its divisions and finish date
     recorded, in the community leaderboard by CGE's standings; a career honour; a rated game that is not
     eligible for ratings; a ladder round whose top group (CGE's lowest group) Cat won; and a cup CGE finished whose
-    final Dan won, its games not eligible for ratings."""
+    final Dan won, its games not eligible for ratings; and a cup's group with a points table."""
     add_match(("Dan", 111), ("Ann", 100), day=date(2022, 2, 22), tournament="Cup", eligible=False)  # fmt: skip
     _placed(conn, "worlds", 2021, "Final", ("Cat", None), ("Ann", None), ("Bob", None))
     conn.execute(
@@ -321,6 +321,17 @@ def golden_facts(conn, add_match):
     add_match(("Dan", 130), ("Bob", 120), ("Ann", 110), day=date(2022, 5, 1), tournament="Open Cup Final",
               eligible=False, placed=None)  # fmt: skip
     move_last_game(conn, "open_cup", label="2022", stage="Final")
+
+    conn.execute(
+        "INSERT INTO series (slug, name, points_tables, ruleset_id) SELECT 'points_cup', 'Points Cup', 'groups', "
+        "ruleset_id FROM rulesets WHERE name = 'final'"
+    )
+    conn.execute(
+        "INSERT INTO settings (series_id, points_3p) SELECT series_id, '{5,2,0}' FROM series WHERE slug = 'points_cup'"
+    )
+    for day, scores in enumerate(((90, 80, 70), (60, 85, 75)), start=1):
+        add_match(*zip(("Ann", "Bob", "Cat"), scores, strict=True), day=date(2022, 5, 10 + day),
+                  tournament="Points Cup", eligible=False, placed="points_cup", group="A")  # fmt: skip
 
     add_match(("Ann", 150), ("Bob", 140), ("Cat", 130), ("Dan", 120), day=date(2022, 6, 1),
               tournament="Team Cup Round 1", eligible=False, placed="team_cup_1")  # fmt: skip

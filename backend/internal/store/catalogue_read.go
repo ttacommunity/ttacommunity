@@ -369,17 +369,12 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 		return fail("champion seasons", err)
 	}
 
-	rows, err = r.pool.Query(ctx, "SELECT DISTINCT season::text FROM tournament_standings WHERE run_id = $1 AND series = $2", run, slug)
-	if err != nil {
-		return fail("seasons with tables", err)
-	}
-	tabled, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	tabled, err := r.seasonsWithTables(ctx, run, []string{slug})
 	if err != nil {
 		return fail("seasons with tables", err)
 	}
 	for i, s := range got.Seasons {
-		number, _, _ := strings.Cut(s.Label, " (")
-		got.Seasons[i].Tables = slices.Contains(tabled, number)
+		got.Seasons[i].Tables = slices.Contains(tabled[slug], s.Label)
 	}
 
 	rows, err = r.pool.Query(ctx, `

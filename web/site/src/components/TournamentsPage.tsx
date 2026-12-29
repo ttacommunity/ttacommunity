@@ -43,7 +43,7 @@ import { RevealButton, SpoilerButton } from './Spoilers';
 import { useRevealed } from './useSpoilers';
 import HelpButton from './HelpButton';
 import SeasonTables from './SeasonTables';
-import { hasTables, parseTablesView, pickable, tablesHref } from '../lib/season-tables';
+import { parseTablesView, pickable, tablesHref } from '../lib/season-tables';
 import { openingTab, TOURNAMENT_TABS, type TournamentTab } from '../lib/tournament-tabs';
 import { inFaq, rulesOnPage } from '../lib/tournament-faq';
 
@@ -299,7 +299,7 @@ function TournamentTabs({ apiUrl, run, t, regulations }: { apiUrl: string; run: 
   };
   const staged = t.seasons.filter((s) => s.stages.length > 1 || s.stages[0]?.label !== '');
   const podium = hasPodiums(t.seasons);
-  const tabled = hasTables(t.slug) ? t.seasons.filter((s) => s.tables) : [];
+  const tabled = t.seasons.filter((s) => s.tables);
   const tabs: Tab<TournamentTab>[] = [
     {
       value: 'champions',
@@ -311,7 +311,7 @@ function TournamentTabs({ apiUrl, run, t, regulations }: { apiUrl: string; run: 
         </Panels>
       ),
     },
-    ...(tabled.length > 0 ? [{ value: 'tables' as const, label: tr('Season tables'), panel: <TablesPanel apiUrl={apiUrl} run={run} slug={t.slug} seasons={tabled} word={t.season_name} /> }] : []),
+    ...(tabled.length > 0 ? [{ value: 'tables' as const, label: tr('Season tables'), panel: <TablesPanel apiUrl={apiUrl} run={run} slug={t.slug} seasons={tabled} word={t.season_name} stageWord={t.stage_name} /> }] : []),
     {
       value: 'games',
       label: tr('Games'),
@@ -349,7 +349,7 @@ function Records({ apiUrl, run, t }: { apiUrl: string; run: number; t: Catalogue
 }
 
 /** TablesPanel is the tables of one season: the one the address names, brought into view, or the latest. */
-function TablesPanel({ apiUrl, run, slug, seasons, word }: { apiUrl: string; run: number; slug: string; seasons: CatalogueSeason[]; word: string }) {
+function TablesPanel({ apiUrl, run, slug, seasons, word, stageWord }: { apiUrl: string; run: number; slug: string; seasons: CatalogueSeason[]; word: string; stageWord: string }) {
   const [asked] = useState(() => parseTablesView(new URLSearchParams(window.location.search)));
   const [season, setSeason] = useState(asked?.season ?? seasons[seasons.length - 1]?.label ?? '');
   const panel = useRef<HTMLElement>(null);
@@ -357,7 +357,7 @@ function TablesPanel({ apiUrl, run, slug, seasons, word }: { apiUrl: string; run
   const toPanel = () => panel.current?.scrollIntoView({ block: 'start' });
   return (
     <Panel id="tables" title={tr('Season tables')} ref={panel} aside={<SeasonPick id="tables-season" seasons={pickable(seasons, asked?.season)} value={season} word={word} onChange={setSeason} />}>
-      <SeasonTables apiUrl={apiUrl} run={run} slug={slug} season={season} group={at?.group} player={at?.player} onLoaded={at?.group === '' ? toPanel : undefined} />
+      <SeasonTables key={season} apiUrl={apiUrl} run={run} slug={slug} season={season} lastGame={seasons.find((s) => s.label === season)?.last_game ?? null} stageWord={stageWord} group={at?.group} player={at?.player} onLoaded={at?.group === '' ? toPanel : undefined} />
     </Panel>
   );
 }

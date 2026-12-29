@@ -149,7 +149,7 @@ func TestHallOfFameGivesEachTournamentItsPodiumsAndChampions(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 3, d, 0, 0, 0, 0, time.UTC) }
 	f := &fakeTournaments{hof: store.HallOfFame{Tournaments: []store.HallTournament{
 		{Slug: "pairs", Name: "Pairs", Teams: true, Seasons: 1, SeasonName: "Edition", Span: store.GameSpan{Games: 4, Players: 8, First: day(1), Last: day(9)},
-			Podiums:     []store.HallPodium{{Season: "Pairs 1", InChampions: true, Finished: day(9), Places: []store.HallPlace{{Place: 1, Players: []string{"ann", "bob"}, Team: "Owls"}}}},
+			Podiums:     []store.HallPodium{{Season: "Pairs 1", InChampions: true, Finished: day(9), Places: []store.HallPlace{{Place: 1, Players: []string{"ann", "bob"}, Team: "Owls"}}, Tables: &store.SeasonRef{Slug: "pairs_1", Season: "2026"}}},
 			MostPodiums: []store.HallMedals{{Players: []string{"ann", "bob"}, Team: "Owls", Earlier: []string{"Larks"}, Gold: 1}}},
 		{Slug: "ladder", Name: "Ladder", Rated: true, Group: true, Seasons: 2, SeasonName: "Round",
 			Champions: []store.HallChampion{{Season: "Round 2", Decided: day(5), Players: []string{"cat", "dan"}}},
@@ -159,7 +159,7 @@ func TestHallOfFameGivesEachTournamentItsPodiumsAndChampions(t *testing.T) {
 	wantJSON(t, rec.Body.Bytes(), "tournaments", `[
 		{"slug":"pairs","name":"Pairs","rated":false,"teams":true,"group":false,"seasons":1,"season_name":"Edition","games":4,"players":8,
 		 "first_game":"2026-03-01","last_game":"2026-03-09",
-		 "podiums":[{"season":"Pairs 1","in_champions":true,"finished":"2026-03-09","places":[{"place":1,"players":["ann","bob"],"team":"Owls"}]}],
+		 "podiums":[{"season":"Pairs 1","in_champions":true,"finished":"2026-03-09","places":[{"place":1,"players":["ann","bob"],"team":"Owls"}],"tables":{"tournament":"pairs_1","season":"2026"}}],
 		 "most_podiums":[{"players":["ann","bob"],"team":"Owls","earlier_teams":["Larks"],"gold":1,"silver":0,"bronze":0}],"champions":[],"most_wins":[]},
 		{"slug":"ladder","rated":true,"teams":false,"group":true,"season_name":"Round","first_game":null,"last_game":null,"podiums":[],"most_podiums":[],
 		 "champions":[{"season":"Round 2","decided":"2026-03-05","players":["cat","dan"]}],"most_wins":[{"name":"cat","wins":0.5}]}]`)

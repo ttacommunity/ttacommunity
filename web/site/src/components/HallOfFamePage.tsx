@@ -10,6 +10,7 @@ import { TitleBadge } from './PlayerMarks';
 import { legendMark, majorMedals, majorTitles, seriesHref, titleCell } from '../lib/tournament-series';
 import PageContents, { ContentsLink, hallAnchor } from './PageContents';
 import HallTournamentPanel from './HallTournamentPanel';
+import { tablesHref } from '../lib/season-tables';
 import ScrollTable from './ScrollTable';
 import { waitingText } from '../lib/waiting';
 import Message from './Message';
@@ -101,7 +102,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
                   <div className="wcs-podium-card">
                     <div className="champ-highlight-avatar">🏆</div>
                     <div className="champ-highlight-info">
-                      <div className="wcs-edition-title">World Championship {p.season}</div>
+                      <div className="wcs-edition-title">{p.tables !== null ? <a href={tablesHref(p.tables.tournament, p.tables)}>World Championship {p.season}</a> : `World Championship ${p.season}`}</div>
                       <div className="wcs-podium-places">
                         {p.places
                           .filter((x) => x.place >= 1 && x.place <= 3)
@@ -117,6 +118,9 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
                 </Highlight>
               ))}
           </div>
+          <a className="btn-antique" href={catalogueHref('worlds')}>
+            {tr('Rules, seasons & games')} →
+          </a>
         </Panel>
 
         {rated.map((t) => (

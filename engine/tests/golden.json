@@ -141,5 +141,10 @@
     "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
     "derived": "ca8ca5a36220e3cf175465fe9e08d962f0a2c2cc98f6439dce445e3f0f962b0a",
     "note": "a ruleset can place teams, partners sharing their team's place, and split level players by wins, wins against each other, fewer time-outs and culture; a cup's season is finished once a later one has played past it; the invented season has none of these, so no result of it moved"
+  },
+  "1.38.0": {
+    "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
+    "derived": "8c313995a2e945357078c1d85d6a5bf26ca33d818d2b0a1fb6e07c1a34158c21",
+    "note": "a run also writes the points tables of the tournaments that add points up; the invented season gained a cup with one, so no real result moved"
   }
 }

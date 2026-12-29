@@ -14,7 +14,7 @@ import (
 )
 
 // refused are the store's answers to a change it will not make, each a request the admin can correct.
-var refused = []error{store.ErrBadScoring, store.ErrBadLevelName, store.ErrBadPlayerCounts, store.ErrTwoRatedTracks, store.ErrBadKind, store.ErrNoRuleset, store.ErrLeagueRuleset, store.ErrGroupCycle,
+var refused = []error{store.ErrBadScoring, store.ErrBadLevelName, store.ErrBadPlayerCounts, store.ErrBadPointsTables, store.ErrTwoRatedTracks, store.ErrBadKind, store.ErrNoRuleset, store.ErrLeagueRuleset, store.ErrGroupCycle,
 	store.ErrBadLeagueRules,
 	store.ErrBadGroup, store.ErrNotAGroup, store.ErrBadPenalty, store.ErrBadMissedRoundPoints, store.ErrBadPodium, store.ErrBadCard, store.ErrBadStory,
 	store.ErrSeasonHasGames, store.ErrSeasonExists, store.ErrNoPlayer, store.ErrStageExists, store.ErrBadStageLabel, store.ErrMoveChangesRatings}
@@ -72,7 +72,7 @@ func (s *server) GetAdminTournament(ctx context.Context, req GetAdminTournamentR
 	out := AdminTournament{Slug: t.Slug, Name: t.Name, OriginalName: t.OriginalName, Parent: t.Parent, Description: t.Description,
 		IsGroup: t.IsGroup, Games: t.Games, FirstGame: dateOf(t.FirstGame), LastGame: dateOf(t.LastGame), Kind: TournamentKind(t.Kind),
 		RulesetId:    t.Ruleset,
-		TopDivisions: append([]string{}, t.TopDivisions...), Visible: t.Visible, Rated: t.Rated, SuperblitzRated: t.SuperBlitzRated, Community: t.Community, Blitz: t.Blitz, Bracket: t.Bracket, CardShown: t.CardShown, HallPanel: t.HallPanel,
+		TopDivisions: append([]string{}, t.TopDivisions...), Visible: t.Visible, Rated: t.Rated, SuperblitzRated: t.SuperBlitzRated, Community: t.Community, Blitz: t.Blitz, Bracket: t.Bracket, PointsTables: PointsTables(t.PointsTables), CardShown: t.CardShown, HallPanel: t.HallPanel,
 		Points2p: append(PlacePoints{}, t.Points[2]...), Points3p: append(PlacePoints{}, t.Points[3]...),
 		Points4p: append(PlacePoints{}, t.Points[4]...), SeasonName: t.SeasonName, StageName: t.StageName, Card: tournamentCard(t.Card),
 		Stories: storyList(t.Stories), RatedPlayerCounts: append([]int{}, t.RatedPlayerCounts...), Regulations: t.Regulations,
@@ -107,6 +107,10 @@ func tournamentSettings(b *TournamentSettings) (store.TournamentSettings, bool) 
 	if b.Kind != nil {
 		settings.Kind = string(*b.Kind)
 	}
+	if b.PointsTables != nil {
+		tables := string(*b.PointsTables)
+		settings.PointsTables = &tables
+	}
 	if b.TopDivisions != nil {
 		settings.TopDivisions = *b.TopDivisions
 	}
@@ -118,7 +122,7 @@ func tournamentSettings(b *TournamentSettings) (store.TournamentSettings, bool) 
 			settings.Points[players] = append([]float64{}, *points...)
 		}
 	}
-	asked := b.Visible != nil || b.Rated != nil || b.SuperblitzRated != nil || b.Community != nil || b.Blitz != nil || b.Bracket != nil || b.CardShown != nil || b.HallPanel != nil || b.RatedPlayerCounts != nil || b.Kind != nil ||
+	asked := b.Visible != nil || b.Rated != nil || b.SuperblitzRated != nil || b.Community != nil || b.Blitz != nil || b.Bracket != nil || b.PointsTables != nil || b.CardShown != nil || b.HallPanel != nil || b.RatedPlayerCounts != nil || b.Kind != nil ||
 		b.RulesetId != nil || b.TopDivisions != nil || settings.Points != nil || b.SeasonName != nil || b.StageName != nil ||
 		b.Parent != nil || b.Description != nil || b.Name != nil || leagueRules(b)
 	return settings, asked

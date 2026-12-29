@@ -5,6 +5,7 @@ import { hallFigures, latestPodiums, panelFigures, placeHolders, podiumTitle, te
 const podium = (season: string, finished: string, ...first: string[]): HallPodium => ({
   season,
   in_champions: true,
+  tables: null,
   finished,
   places: first.map((name, i) => ({ place: i + 1, players: [name], team: '' })),
 });
@@ -55,7 +56,7 @@ describe('placeHolders', () => {
     const owls = { place: 1, players: ['ann', 'bob'], team: 'Owls' };
     const cat = { place: 2, players: ['cat'], team: '' };
     const dan = { place: 2, players: ['dan'], team: '' };
-    const p: HallPodium = { season: '1', in_champions: true, finished: '2026-01-01', places: [owls, cat, dan] };
+    const p: HallPodium = { season: '1', in_champions: true, finished: '2026-01-01', places: [owls, cat, dan], tables: null };
     expect([1, 2, 3].map((n) => placeHolders(p, n))).toEqual([[owls], [cat, dan], []]);
   });
 });

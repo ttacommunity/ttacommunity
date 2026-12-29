@@ -1176,15 +1176,21 @@ paths:
     get:
       operationId: getCatalogueSeasonTables
       tags: [tournaments]
-      summary: A league season's tables, group by group
+      summary: A season's tables, group by group
       description: |
-        The standings of every group of the season: the highest division
-        first and tiebreaker groups last, each group in place order, the top
-        division's in the order of the season's podium. A running group also
-        lists its players who have not finished a game, without a place. A
-        player whose CGE account is deleted or banned is named "Deleted
-        player". A season without standings, and a hidden tournament, are not
-        found. Cached for five minutes.
+        The standings of a season's groups, each in place order, the podium's
+        players first where it was decided. A league gives every group: the
+        highest division first and tiebreaker groups last, a running group's
+        players who have not finished a game included, without a place. A
+        tournament that adds points up gives the groups of one stage, or one
+        table with no name for the whole season, whose stage is empty (a
+        season climbed from round to round has both); every group ranks by the
+        tournament's ruleset, players still level sharing a place. A pool in
+        two parts lists who is through, then who is playing, then who is out,
+        and once the second starts each part is a stage to ask for too.
+        A player whose CGE account is deleted or banned is named "Deleted
+        player". A season or stage without tables, and a hidden tournament,
+        are not found. Cached for five minutes.
       parameters:
         - $ref: "#/components/parameters/RunId"
         - name: tournament
@@ -1199,6 +1205,13 @@ paths:
           schema:
             type: string
             minLength: 1
+            maxLength: 64
+        - name: stage
+          in: query
+          required: false
+          description: The label of the stage to give, one of the season's stages; left out for its last
+          schema:
+            type: string
             maxLength: 64
       responses:
         "200":
@@ -10127,7 +10140,7 @@ components:
           $ref: "#/components/schemas/Role"
     AdminTournament:
       type: object
-      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card_shown, hall_panel, card, stories, regulations, cge_regulations, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
+      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, points_tables, card_shown, hall_panel, card, stories, regulations, cge_regulations, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
       properties:
         original_name:
           description: The name it came in with, kept when it is renamed
@@ -10228,6 +10241,8 @@ components:
         bracket:
           description: Each season shown on the site as a bracket, its stages as rounds of groups up to the final
           type: boolean
+        points_tables:
+          $ref: "#/components/schemas/PointsTables"
         card_shown:
           description: A card on Every Tournament, for a tournament or group at the top level
           type: boolean
@@ -10583,6 +10598,13 @@ components:
           type: string
         note:
           type: string
+    PointsTables:
+      description: >-
+        The points tables each run works out for a tournament: none, one for each group, or one for a whole season.
+        A change to groups or season shows from the next run; none hides them at once
+      type: string
+      enum: [none, groups, season]
+      x-enum-varnames: [PointsTablesNone, PointsTablesGroups, PointsTablesSeason]
     TournamentKind:
       description: A league ranks divisions over a season, a cup plays stages to a final, a ladder has no podium; only a group is also a series (editions of one event) or a group (of groups)
       type: string
@@ -10828,6 +10850,8 @@ components:
         bracket:
           description: Each season shown on the site as a bracket, its stages as rounds of groups up to the final
           type: boolean
+        points_tables:
+          $ref: "#/components/schemas/PointsTables"
         card_shown:
           description: A card on Every Tournament, for a tournament or group at the top level
           type: boolean
@@ -15160,7 +15184,7 @@ components:
             $ref: "#/components/schemas/StageGroup"
     SeasonTables:
       type: object
-      required: [run_id, slug, season, groups]
+      required: [run_id, slug, season, stages, stage, ranked_by, places, groups]
       properties:
         run_id:
           type: integer
@@ -15169,12 +15193,28 @@ components:
           type: string
         season:
           type: string
+        stages:
+          description: The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league
+          type: array
+          items:
+            type: string
+        stage:
+          description: The label of the stage these are of; "" for a league or a whole season
+          type: string
+        ranked_by:
+          description: What points counts
+          type: string
+          enum: [points, matches]
+        places:
+          description: How many players of a pool get through in all, those already through included; null for no pool
+          type: integer
+          nullable: true
         groups:
           type: array
           items:
             $ref: "#/components/schemas/GroupTable"
     GroupTable:
-      description: The standings of one group of a league's season
+      description: The standings of one group of a season, or of the whole season, with no name
       type: object
       required: [name, division, top_division, tiebreaker, finished, players]
       properties:
@@ -15197,7 +15237,7 @@ components:
     TableRow:
       description: A player's line in a group's table
       type: object
-      required: [name, place, medal, points, games, placings, table_size]
+      required: [name, place, medal, standing, points, games, placings, table_size]
       properties:
         name:
           type: string
@@ -15210,7 +15250,17 @@ components:
           type: string
           enum: [gold, silver, bronze]
           nullable: true
+        standing:
+          description: >-
+            In a pool whose second part has started, whether the player is already through, still playing for a place, or
+            out; in a whole season's table that ends in a final, whether they are placed by the final or by points over the
+            rounds; null elsewhere
+          type: string
+          enum: [through, contending, out, final, rounds]
+          x-enum-varnames: [StandingThrough, StandingContending, StandingOut, StandingFinal, StandingRounds]
+          nullable: true
         points:
+          description: Points, or matches won where the tables rank by them
           type: number
           format: double
         games:
@@ -15288,7 +15338,7 @@ components:
               description: A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds
               type: boolean
             tables:
-              description: The run has standings of its groups, for getCatalogueSeasonTables
+              description: The season has tables, for getCatalogueSeasonTables
               type: boolean
             in_champions:
               description: Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off
@@ -15882,7 +15932,7 @@ components:
     HallPodium:
       description: One season's or edition's podium
       type: object
-      required: [season, in_champions, finished, places]
+      required: [season, in_champions, finished, places, tables]
       properties:
         season:
           description: The season's label, after its tournament's name in a group; an edition's number; or, played by teams, the edition's name
@@ -15898,6 +15948,20 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HallPlace"
+        tables:
+          description: The tournament and season whose tables getCatalogueSeasonTables gives; null for a podium without
+          allOf:
+            - $ref: "#/components/schemas/SeasonRef"
+          nullable: true
+    SeasonRef:
+      description: A tournament's season
+      type: object
+      required: [tournament, season]
+      properties:
+        tournament:
+          type: string
+        season:
+          type: string
     HallPlace:
       type: object
       required: [place, players, team]

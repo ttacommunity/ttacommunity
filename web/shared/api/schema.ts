@@ -795,14 +795,20 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A league season's tables, group by group
-         * @description The standings of every group of the season: the highest division
-         *     first and tiebreaker groups last, each group in place order, the top
-         *     division's in the order of the season's podium. A running group also
-         *     lists its players who have not finished a game, without a place. A
-         *     player whose CGE account is deleted or banned is named "Deleted
-         *     player". A season without standings, and a hidden tournament, are not
-         *     found. Cached for five minutes.
+         * A season's tables, group by group
+         * @description The standings of a season's groups, each in place order, the podium's
+         *     players first where it was decided. A league gives every group: the
+         *     highest division first and tiebreaker groups last, a running group's
+         *     players who have not finished a game included, without a place. A
+         *     tournament that adds points up gives the groups of one stage, or one
+         *     table with no name for the whole season, whose stage is empty (a
+         *     season climbed from round to round has both); every group ranks by the
+         *     tournament's ruleset, players still level sharing a place. A pool in
+         *     two parts lists who is through, then who is playing, then who is out,
+         *     and once the second starts each part is a stage to ask for too.
+         *     A player whose CGE account is deleted or banned is named "Deleted
+         *     player". A season or stage without tables, and a hidden tournament,
+         *     are not found. Cached for five minutes.
          */
         get: operations["getCatalogueSeasonTables"];
         put?: never;
@@ -6357,6 +6363,7 @@ export interface components {
             blitz: boolean;
             /** @description Each season shown on the site as a bracket, its stages as rounds of groups up to the final */
             bracket: boolean;
+            points_tables: components["schemas"]["PointsTables"];
             /** @description A card on Every Tournament, for a tournament or group at the top level */
             card_shown: boolean;
             /** @description For a group, one panel in the Hall of Fame for all its tournaments */
@@ -6572,6 +6579,11 @@ export interface components {
             note: string;
         };
         /**
+         * @description The points tables each run works out for a tournament: none, one for each group, or one for a whole season. A change to groups or season shows from the next run; none hides them at once
+         * @enum {string}
+         */
+        PointsTables: "none" | "groups" | "season";
+        /**
          * @description A league ranks divisions over a season, a cup plays stages to a final, a ladder has no podium; only a group is also a series (editions of one event) or a group (of groups)
          * @enum {string}
          */
@@ -6708,6 +6720,7 @@ export interface components {
             blitz?: boolean;
             /** @description Each season shown on the site as a bracket, its stages as rounds of groups up to the final */
             bracket?: boolean;
+            points_tables?: components["schemas"]["PointsTables"];
             /** @description A card on Every Tournament, for a tournament or group at the top level */
             card_shown?: boolean;
             /** @description For a group, one panel in the Hall of Fame for all its tournaments */
@@ -9235,9 +9248,20 @@ export interface components {
             run_id: number;
             slug: string;
             season: string;
+            /** @description The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league */
+            stages: string[];
+            /** @description The label of the stage these are of; "" for a league or a whole season */
+            stage: string;
+            /**
+             * @description What points counts
+             * @enum {string}
+             */
+            ranked_by: "points" | "matches";
+            /** @description How many players of a pool get through in all, those already through included; null for no pool */
+            places: number | null;
             groups: components["schemas"]["GroupTable"][];
         };
-        /** @description The standings of one group of a league's season */
+        /** @description The standings of one group of a season, or of the whole season, with no name */
         GroupTable: {
             name: string;
             division: string;
@@ -9258,7 +9282,15 @@ export interface components {
              * @enum {string|null}
              */
             medal: "gold" | "silver" | "bronze" | null;
-            /** Format: double */
+            /**
+             * @description In a pool whose second part has started, whether the player is already through, still playing for a place, or out; in a whole season's table that ends in a final, whether they are placed by the final or by points over the rounds; null elsewhere
+             * @enum {string|null}
+             */
+            standing: "through" | "contending" | "out" | "final" | "rounds" | null;
+            /**
+             * Format: double
+             * @description Points, or matches won where the tables rank by them
+             */
             points: number;
             games: number;
             /**
@@ -9298,7 +9330,7 @@ export interface components {
             stages_total: number | null;
             /** @description A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds */
             bracket: boolean;
-            /** @description The run has standings of its groups, for getCatalogueSeasonTables */
+            /** @description The season has tables, for getCatalogueSeasonTables */
             tables: boolean;
             /** @description Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off */
             in_champions: boolean;
@@ -9631,6 +9663,13 @@ export interface components {
             finished: string;
             /** @description By place; players sharing a place each have their own entry */
             places: components["schemas"]["HallPlace"][];
+            /** @description The tournament and season whose tables getCatalogueSeasonTables gives; null for a podium without */
+            tables: components["schemas"]["SeasonRef"] | null;
+        };
+        /** @description A tournament's season */
+        SeasonRef: {
+            tournament: string;
+            season: string;
         };
         HallPlace: {
             place: number;
@@ -12490,6 +12529,8 @@ export interface operations {
         parameters: {
             query: {
                 season: string;
+                /** @description The label of the stage to give, one of the season's stages; left out for its last */
+                stage?: string;
             };
             header?: never;
             path: {
@@ -19649,6 +19690,7 @@ export const feedItemTextValues: ReadonlyArray<FlattenedDeepRequired<components>
 export const adminTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminTitle"]> = ["SGM", "WCS", "WCB", "GM", "M", "P", "G", "S", "B", "W", ""];
 export const adminSeasonSuggested_fromValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminSeason"]["suggested_from"]> = ["recorded", "final_stage", ""];
 export const gameChangeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameChangeAction"]> = ["add", "remove", "replace", "ruling"];
+export const pointsTablesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PointsTables"]> = ["none", "groups", "season"];
 export const tournamentKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentKind"]> = ["league", "cup", "ladder", "series", "group"];
 export const adminInboxItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminInboxItem"]["kind"]> = ["feedback", "pulse_pact_reports"];
 export const challengeScopeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChallengeScope"]["set"]> = ["original", "expansion", "mix", "all"];
@@ -19686,7 +19728,9 @@ export const winChanceRatingSourceValues: ReadonlyArray<FlattenedDeepRequired<co
 export const playerResultKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["kind"]> = ["league", "cup", "ladder"];
 export const playerResultMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["medal"]> = ["gold", "silver", "bronze"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
+export const seasonTablesRanked_byValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeasonTables"]["ranked_by"]> = ["points", "matches"];
 export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["medal"]> = ["gold", "silver", "bronze"];
+export const tableRowStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["standing"]> = ["through", "contending", "out", "final", "rounds"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];
 export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];
