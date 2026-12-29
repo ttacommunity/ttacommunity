@@ -102,6 +102,7 @@ type dbImportSeat struct {
 
 type dbImportGame struct {
 	gameID        int64
+	isPulse       bool
 	shareCode     string
 	gameName      string
 	date          time.Time
@@ -182,6 +183,7 @@ func (a *AdminStore) ImportGameCards(ctx context.Context, games []ImportGameCard
 
 	type seatUpsert struct {
 		gameID  int64
+		isPulse bool
 		seat    int
 		leaders []string
 		wonders []string
@@ -230,6 +232,7 @@ func (a *AdminStore) ImportGameCards(ctx context.Context, games []ImportGameCard
 					res.SeatsImported++
 					upserts = append(upserts, seatUpsert{
 						gameID:  dg.gameID,
+						isPulse: dg.isPulse,
 						seat:    m.dbSeat.seat,
 						leaders: m.leaders,
 						wonders: m.wonders,
@@ -269,6 +272,20 @@ func (a *AdminStore) ImportGameCards(ctx context.Context, games []ImportGameCard
 		}
 		defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
 		for _, u := range upserts {
+			if u.isPulse {
+				if _, err := tx.Exec(ctx, `
+					INSERT INTO pulse_match_seat_cards (match_id, seat, leaders, wonders, updated_by, updated_at)
+					VALUES ($1, $2, $3, $4, NULL, now())
+					ON CONFLICT (match_id, seat) DO UPDATE
+					SET leaders = EXCLUDED.leaders,
+					    wonders = EXCLUDED.wonders,
+					    updated_by = NULL,
+					    updated_at = now()`,
+					u.gameID, u.seat, u.leaders, u.wonders); err != nil {
+					return GameCardsImportResult{}, fmt.Errorf("upserting pulse match %d seat %d cards: %w", u.gameID, u.seat, err)
+				}
+				continue
+			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO game_seat_cards (game_id, seat, leaders, wonders, updated_by, updated_at)
 				VALUES ($1, $2, $3, $4, NULL, now())
@@ -372,36 +389,130 @@ func (a *AdminStore) loadGamesForCardImport(ctx context.Context, codes []string)
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating games for card import: %w", err)
 	}
-	if len(gameIDs) == 0 {
-		return byCode, nil
-	}
 
-	seatRows, err := a.pool.Query(ctx, `
-		SELECT s.game_id, s.seat, s.player_id, p.name, s.place, s.culture
-		FROM seats s
-		JOIN players p ON p.player_id = s.player_id
-		WHERE s.game_id = ANY($1)
-		ORDER BY s.game_id, s.seat`, gameIDs)
-	if err != nil {
-		return nil, fmt.Errorf("loading seats for card import: %w", err)
-	}
 	playerIDSet := map[int64]bool{}
 	var playerIDs []int64
-	for seatRows.Next() {
-		var gameID int64
-		var s dbImportSeat
-		if err := seatRows.Scan(&gameID, &s.seat, &s.playerID, &s.player, &s.place, &s.culture); err != nil {
-			seatRows.Close()
-			return nil, fmt.Errorf("scanning seat for card import: %w", err)
+	if len(gameIDs) > 0 {
+		seatRows, err := a.pool.Query(ctx, `
+			SELECT s.game_id, s.seat, s.player_id, p.name, s.place, s.culture
+			FROM seats s
+			JOIN players p ON p.player_id = s.player_id
+			WHERE s.game_id = ANY($1)
+			ORDER BY s.game_id, s.seat`, gameIDs)
+		if err != nil {
+			return nil, fmt.Errorf("loading seats for card import: %w", err)
 		}
-		byID[gameID].seats = append(byID[gameID].seats, s)
-		if !playerIDSet[s.playerID] {
-			playerIDSet[s.playerID] = true
-			playerIDs = append(playerIDs, s.playerID)
+		for seatRows.Next() {
+			var gameID int64
+			var s dbImportSeat
+			if err := seatRows.Scan(&gameID, &s.seat, &s.playerID, &s.player, &s.place, &s.culture); err != nil {
+				seatRows.Close()
+				return nil, fmt.Errorf("scanning seat for card import: %w", err)
+			}
+			byID[gameID].seats = append(byID[gameID].seats, s)
+			if !playerIDSet[s.playerID] {
+				playerIDSet[s.playerID] = true
+				playerIDs = append(playerIDs, s.playerID)
+			}
+		}
+		if err := seatRows.Err(); err != nil {
+			return nil, fmt.Errorf("iterating seats for card import: %w", err)
 		}
 	}
-	if err := seatRows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating seats for card import: %w", err)
+
+	var missing []string
+	for _, code := range codes {
+		if _, ok := byCode[code]; !ok {
+			missing = append(missing, code)
+		}
+	}
+	pulseByID := map[int64]*dbImportGame{}
+	if len(missing) > 0 {
+		type pulseMeta struct {
+			mode            string
+			forfeitTeam     *int
+			forfeitPlayerID *int64
+			seats           []pulseCardSeat
+		}
+		pulseMetas := map[int64]*pulseMeta{}
+		var pulseIDs []int64
+		pRows, err := a.pool.Query(ctx, `
+			SELECT pm.match_id, upper(pm.cge_game_code), pm.game_name,
+			       coalesce(pm.finished_at, pm.started_at, pm.created_at)::date,
+			       EXISTS (SELECT 1 FROM pulse_match_seat_cards psc WHERE psc.match_id = pm.match_id),
+			       pm.mode, pm.ruling_forfeit_team, pm.ruling_forfeit_player_id
+			FROM pulse_matches pm
+			WHERE upper(pm.cge_game_code) = ANY($1) AND pm.state = 'finished'`, missing)
+		if err != nil {
+			return nil, fmt.Errorf("loading Pulse matches for card import: %w", err)
+		}
+		for pRows.Next() {
+			var g dbImportGame
+			var rawName string
+			var pm pulseMeta
+			if err := pRows.Scan(
+				&g.gameID, &g.shareCode, &rawName, &g.date, &g.alreadyLogged,
+				&pm.mode, &pm.forfeitTeam, &pm.forfeitPlayerID,
+			); err != nil {
+				pRows.Close()
+				return nil, fmt.Errorf("scanning Pulse match for card import: %w", err)
+			}
+			g.isPulse = true
+			g.rated = true
+			g.gameName = pulseDisplayGameName(rawName)
+			cp := g
+			byCode[cp.shareCode] = &cp
+			pulseByID[cp.gameID] = &cp
+			pulseMetas[cp.gameID] = &pm
+			pulseIDs = append(pulseIDs, cp.gameID)
+		}
+		if err := pRows.Err(); err != nil {
+			return nil, fmt.Errorf("iterating Pulse matches for card import: %w", err)
+		}
+		if len(pulseIDs) > 0 {
+			psRows, err := a.pool.Query(ctx, `
+				SELECT pmp.match_id, pmp.seat, pmp.player_id, p.name, pmp.team, pmp.result, pmp.standing, pmp.score
+				FROM pulse_match_players pmp
+				JOIN players p ON p.player_id = pmp.player_id
+				WHERE pmp.match_id = ANY($1)
+				ORDER BY pmp.match_id, pmp.seat`, pulseIDs)
+			if err != nil {
+				return nil, fmt.Errorf("loading Pulse seats for card import: %w", err)
+			}
+			for psRows.Next() {
+				var matchID int64
+				var s dbImportSeat
+				var meta pulseCardSeat
+				if err := psRows.Scan(&matchID, &s.seat, &s.playerID, &s.player, &meta.team, &meta.result, &meta.standing, &meta.score); err != nil {
+					psRows.Close()
+					return nil, fmt.Errorf("scanning Pulse seat for card import: %w", err)
+				}
+				meta.playerID = s.playerID
+				if meta.score != nil {
+					s.culture = float64(*meta.score)
+				}
+				pulseByID[matchID].seats = append(pulseByID[matchID].seats, s)
+				pulseMetas[matchID].seats = append(pulseMetas[matchID].seats, meta)
+				if !playerIDSet[s.playerID] {
+					playerIDSet[s.playerID] = true
+					playerIDs = append(playerIDs, s.playerID)
+				}
+			}
+			if err := psRows.Err(); err != nil {
+				return nil, fmt.Errorf("iterating Pulse seats for card import: %w", err)
+			}
+			for _, mid := range pulseIDs {
+				pm := pulseMetas[mid]
+				places := pulseMatchSeatPlaces(pm.mode, pm.forfeitTeam, pm.forfeitPlayerID, pm.seats)
+				for i := range pulseByID[mid].seats {
+					pulseByID[mid].seats[i].place = places[i]
+				}
+			}
+		}
+	}
+
+	if len(byCode) == 0 {
+		return byCode, nil
 	}
 
 	if len(playerIDs) > 0 {
@@ -424,6 +535,11 @@ func (a *AdminStore) loadGamesForCardImport(ctx context.Context, codes []string)
 			return nil, fmt.Errorf("iterating player aliases: %w", err)
 		}
 		for _, g := range byID {
+			for i := range g.seats {
+				g.seats[i].aliases = aliases[g.seats[i].playerID]
+			}
+		}
+		for _, g := range pulseByID {
 			for i := range g.seats {
 				g.seats[i].aliases = aliases[g.seats[i].playerID]
 			}

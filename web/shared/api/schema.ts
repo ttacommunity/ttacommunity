@@ -10479,6 +10479,7 @@ export interface components {
         BlitzRoundId: number;
         ReplayCodesCardsLogged: "unlogged" | "all" | "logged";
         ReplayCodesFormat: "2p" | "3p" | "4p" | "4p_ffa" | "2v2";
+        ReplayCodesTime: "all" | "superblitz" | "rest";
         ReplayCodesSeries: string;
         ReplayCodesYear: number;
         ReplayCodesFrom: string;
@@ -15370,6 +15371,7 @@ export interface operations {
             query?: {
                 cards_logged?: components["parameters"]["ReplayCodesCardsLogged"];
                 format?: components["parameters"]["ReplayCodesFormat"];
+                time?: components["parameters"]["ReplayCodesTime"];
                 series?: components["parameters"]["ReplayCodesSeries"];
                 year?: components["parameters"]["ReplayCodesYear"];
                 from?: components["parameters"]["ReplayCodesFrom"];
@@ -15406,6 +15408,7 @@ export interface operations {
             query?: {
                 cards_logged?: components["parameters"]["ReplayCodesCardsLogged"];
                 format?: components["parameters"]["ReplayCodesFormat"];
+                time?: components["parameters"]["ReplayCodesTime"];
                 series?: components["parameters"]["ReplayCodesSeries"];
                 year?: components["parameters"]["ReplayCodesYear"];
                 from?: components["parameters"]["ReplayCodesFrom"];
@@ -18459,6 +18462,7 @@ export const adminImportSeatPreviewMethodValues: ReadonlyArray<FlattenedDeepRequ
 export const adminImportGamePreviewActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportGamePreview"]["action"]> = ["import", "update", "skip_existing"];
 export const componentsParametersReplayCodesCardsLoggedValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesCardsLogged"]> = ["unlogged", "all", "logged"];
 export const componentsParametersReplayCodesFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesFormat"]> = ["2p", "3p", "4p", "4p_ffa", "2v2"];
+export const componentsParametersReplayCodesTimeValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesTime"]> = ["all", "superblitz", "rest"];
 export const componentsParametersReplayCodesRatedValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesRated"]> = ["all", "rated", "unrated"];
 export const componentsParametersReplayCodesTierValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesTier"]> = ["top_15", "top_45", "top_100", "top_250", "top_500", "top_1000", "below_1000"];
 export const componentsParametersReplayCodesOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesOrder"]> = ["newest", "oldest"];

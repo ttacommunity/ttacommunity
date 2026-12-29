@@ -2293,6 +2293,27 @@ func (e ReplayCodesTier) Valid() bool {
 	}
 }
 
+// Defines values for ReplayCodesTime.
+const (
+	ReplayCodesTimeAll        ReplayCodesTime = "all"
+	ReplayCodesTimeRest       ReplayCodesTime = "rest"
+	ReplayCodesTimeSuperblitz ReplayCodesTime = "superblitz"
+)
+
+// Valid indicates whether the value is a known member of the ReplayCodesTime enum.
+func (e ReplayCodesTime) Valid() bool {
+	switch e {
+	case ReplayCodesTimeAll:
+		return true
+	case ReplayCodesTimeRest:
+		return true
+	case ReplayCodesTimeSuperblitz:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetAdminPulseReportsParamsState.
 const (
 	GetAdminPulseReportsParamsStateDismissed GetAdminPulseReportsParamsState = "dismissed"
@@ -2356,6 +2377,27 @@ func (e GetAdminReplayCodesParamsFormat) Valid() bool {
 	case GetAdminReplayCodesParamsFormatN4p:
 		return true
 	case GetAdminReplayCodesParamsFormatN4pFfa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesParamsTime.
+const (
+	GetAdminReplayCodesParamsTimeAll        GetAdminReplayCodesParamsTime = "all"
+	GetAdminReplayCodesParamsTimeRest       GetAdminReplayCodesParamsTime = "rest"
+	GetAdminReplayCodesParamsTimeSuperblitz GetAdminReplayCodesParamsTime = "superblitz"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesParamsTime enum.
+func (e GetAdminReplayCodesParamsTime) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesParamsTimeAll:
+		return true
+	case GetAdminReplayCodesParamsTimeRest:
+		return true
+	case GetAdminReplayCodesParamsTimeSuperblitz:
 		return true
 	default:
 		return false
@@ -2476,6 +2518,27 @@ func (e GetAdminReplayCodesTextParamsFormat) Valid() bool {
 	case GetAdminReplayCodesTextParamsFormatN4p:
 		return true
 	case GetAdminReplayCodesTextParamsFormatN4pFfa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesTextParamsTime.
+const (
+	GetAdminReplayCodesTextParamsTimeAll        GetAdminReplayCodesTextParamsTime = "all"
+	GetAdminReplayCodesTextParamsTimeRest       GetAdminReplayCodesTextParamsTime = "rest"
+	GetAdminReplayCodesTextParamsTimeSuperblitz GetAdminReplayCodesTextParamsTime = "superblitz"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesTextParamsTime enum.
+func (e GetAdminReplayCodesTextParamsTime) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesTextParamsTimeAll:
+		return true
+	case GetAdminReplayCodesTextParamsTimeRest:
+		return true
+	case GetAdminReplayCodesTextParamsTimeSuperblitz:
 		return true
 	default:
 		return false
@@ -9297,6 +9360,9 @@ type ReplayCodesSeries = string
 // ReplayCodesTier defines model for ReplayCodesTier.
 type ReplayCodesTier string
 
+// ReplayCodesTime defines model for ReplayCodesTime.
+type ReplayCodesTime string
+
 // ReplayCodesTo defines model for ReplayCodesTo.
 type ReplayCodesTo = openapi_types.Date
 
@@ -9414,6 +9480,7 @@ type GetAdminPulseReportsParamsState string
 type GetAdminReplayCodesParams struct {
 	CardsLogged *GetAdminReplayCodesParamsCardsLogged `form:"cards_logged,omitempty" json:"cards_logged,omitempty"`
 	Format      *GetAdminReplayCodesParamsFormat      `form:"format,omitempty" json:"format,omitempty"`
+	Time        *GetAdminReplayCodesParamsTime        `form:"time,omitempty" json:"time,omitempty"`
 	Series      *ReplayCodesSeries                    `form:"series,omitempty" json:"series,omitempty"`
 	Year        *ReplayCodesYear                      `form:"year,omitempty" json:"year,omitempty"`
 	From        *ReplayCodesFrom                      `form:"from,omitempty" json:"from,omitempty"`
@@ -9431,6 +9498,9 @@ type GetAdminReplayCodesParamsCardsLogged string
 // GetAdminReplayCodesParamsFormat defines parameters for GetAdminReplayCodes.
 type GetAdminReplayCodesParamsFormat string
 
+// GetAdminReplayCodesParamsTime defines parameters for GetAdminReplayCodes.
+type GetAdminReplayCodesParamsTime string
+
 // GetAdminReplayCodesParamsRated defines parameters for GetAdminReplayCodes.
 type GetAdminReplayCodesParamsRated string
 
@@ -9444,6 +9514,7 @@ type GetAdminReplayCodesParamsOrder string
 type GetAdminReplayCodesTextParams struct {
 	CardsLogged *GetAdminReplayCodesTextParamsCardsLogged `form:"cards_logged,omitempty" json:"cards_logged,omitempty"`
 	Format      *GetAdminReplayCodesTextParamsFormat      `form:"format,omitempty" json:"format,omitempty"`
+	Time        *GetAdminReplayCodesTextParamsTime        `form:"time,omitempty" json:"time,omitempty"`
 	Series      *ReplayCodesSeries                        `form:"series,omitempty" json:"series,omitempty"`
 	Year        *ReplayCodesYear                          `form:"year,omitempty" json:"year,omitempty"`
 	From        *ReplayCodesFrom                          `form:"from,omitempty" json:"from,omitempty"`
@@ -9460,6 +9531,9 @@ type GetAdminReplayCodesTextParamsCardsLogged string
 
 // GetAdminReplayCodesTextParamsFormat defines parameters for GetAdminReplayCodesText.
 type GetAdminReplayCodesTextParamsFormat string
+
+// GetAdminReplayCodesTextParamsTime defines parameters for GetAdminReplayCodesText.
+type GetAdminReplayCodesTextParamsTime string
 
 // GetAdminReplayCodesTextParamsRated defines parameters for GetAdminReplayCodesText.
 type GetAdminReplayCodesTextParamsRated string
@@ -14651,6 +14725,19 @@ func (siw *ServerInterfaceWrapper) GetAdminReplayCodes(w http.ResponseWriter, r 
 		return
 	}
 
+	// ------------- Optional query parameter "time" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "time", r.URL.Query(), &params.Time, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "time"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "time", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "series" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "series", r.URL.Query(), &params.Series, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -14810,6 +14897,19 @@ func (siw *ServerInterfaceWrapper) GetAdminReplayCodesText(w http.ResponseWriter
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "time" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "time", r.URL.Query(), &params.Time, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "time"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "time", Err: err})
 		}
 		return
 	}

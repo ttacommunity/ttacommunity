@@ -1,0 +1,129 @@
+.cip-wrap {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.cip-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  color: var(--text-accent);
+}
+
+.cip-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  max-width: 68ch;
+}
+
+.cip-actions {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.cip-upload {
+  cursor: pointer;
+}
+
+.cip-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  color: var(--text-main);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.cip-file {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.cip-result {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cip-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cip-warn {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-accent);
+  overflow-wrap: anywhere;
+}
+
+.cip-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cip-notice {
+  color: var(--text-accent-bright);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.cip-table-wrap {
+  overflow-x: auto;
+}
+
+.cip-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.cip-table th,
+.cip-table td {
+  padding: 0.45rem 0.55rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.cip-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.cip-seat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.cip-seat-pill {
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  white-space: nowrap;
+}
+
+.cip-seat-pill.method-name {
+  border-color: var(--edge-accent-soft);
+}
+
+.cip-seat-pill.method-rank {
+  border-color: var(--edge-accent);
+  background: var(--accent-wash);
+}
