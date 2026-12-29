@@ -10,6 +10,7 @@ import Tip, { ColumnNote, useTip } from '@ttac/shared/Tip';
 import { useEffect, useMemo, useState } from 'react';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import {
+  DEFAULT_PULSE_LEADERBOARD_MODE,
   defaultStandingsScope,
   fetchPulseLeaderboard,
   fetchPulseSeasons,
@@ -43,7 +44,6 @@ import PlayerSearch, { type SearchPlayer } from './PlayerSearch';
 import Waiting from './Waiting';
 
 const FFA_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
-  { value: 'overall', label: tr('Overall') },
   { value: '1v1', label: '1v1' },
   { value: '3p', label: '3p' },
   { value: '4p', label: '4p' },
@@ -54,6 +54,14 @@ const TEAM_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
     value: '2v2',
     label: '2v2',
     tooltip: tr('2v2 is tracked separately and is not included in Overall standings.'),
+  },
+];
+
+const OVERALL_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
+  {
+    value: 'overall',
+    label: tr('Overall'),
+    tooltip: tr('Experimental overall ranking'),
   },
 ];
 
@@ -166,7 +174,7 @@ export default function PulseLeaderboardPanel({
   const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
   const [seasonsAsked, setSeasonsAsked] = useState(false);
   const [season, setSeason] = useState(initialSeasonSlug ?? '');
-  const [mode, setMode] = useState<PulseLeaderboardMode>('overall');
+  const [mode, setMode] = useState<PulseLeaderboardMode>(DEFAULT_PULSE_LEADERBOARD_MODE);
   const [teamView, setTeamView] = useState<TeamView>('individual');
   const [scopeOverride, setScopeOverride] = useState<StandingsScope | null>(null);
   const [showRaw, setShowRaw] = useState(false);
@@ -323,18 +331,22 @@ export default function PulseLeaderboardPanel({
           )
         }
       >
-        <Segmented
-          label={tr('Mode')}
-          prefix={<span className="view-bar-label pulse-mode-word">{tr('Mode:')}</span>}
-          options={FFA_MODE_OPTIONS}
-          value={mode}
-          onChange={setMode}
-        />
-        <span className="pulse-mode-divider" aria-hidden="true" />
-        <Segmented label={tr('2v2 mode')} options={TEAM_MODE_OPTIONS} value={mode} onChange={setMode} />
-        {mode === '2v2' && (
-          <Segmented label={tr('2v2 standings')} options={TEAM_VIEW_OPTIONS} value={teamView} onChange={setTeamView} />
-        )}
+        <div className="pulse-mode-tabs">
+          <Segmented
+            label={tr('Mode')}
+            prefix={<span className="view-bar-label pulse-mode-word">{tr('Mode:')}</span>}
+            options={FFA_MODE_OPTIONS}
+            value={mode}
+            onChange={setMode}
+          />
+          <span className="pulse-mode-divider" aria-hidden="true" />
+          <Segmented label={tr('2v2 mode')} options={TEAM_MODE_OPTIONS} value={mode} onChange={setMode} />
+          {mode === '2v2' && (
+            <Segmented label={tr('2v2 standings')} options={TEAM_VIEW_OPTIONS} value={teamView} onChange={setTeamView} />
+          )}
+          <span className="pulse-mode-divider" aria-hidden="true" />
+          <Segmented label={tr('Overall mode')} options={OVERALL_MODE_OPTIONS} value={mode} onChange={setMode} />
+        </div>
       </ViewBar>
       <ViewBar
         actions={

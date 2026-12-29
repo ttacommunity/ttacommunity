@@ -18,6 +18,7 @@ import {
   fetchPulseMatches,
   fetchPulseState,
   formatCountdown,
+  isOneAccountRequiredError,
   leaveMyPulseQueue,
   matchesAreStale,
   nextLoadOnError,
@@ -268,6 +269,10 @@ export default function PulsePage({ apiUrl }: Props) {
       if (isQueued) setMyPulse({ kind: 'ok', queue: await saveMyPulseQueue(apiUrl, modes, fallbackModes, partners, on) });
     } catch (err) {
       setAutoRequeue(!on);
+      if (isOneAccountRequiredError(err)) {
+        setAskOneAccount(joinButton.current ?? document.body);
+        return;
+      }
       setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not save staying in the queue.') });
     } finally {
       setBusy(false);
@@ -294,6 +299,10 @@ export default function PulsePage({ apiUrl }: Props) {
       }
       void refresh();
     } catch (err) {
+      if (!confirmOneAccount && isOneAccountRequiredError(err)) {
+        setAskOneAccount(joinButton.current ?? document.body);
+        return;
+      }
       setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not save queue preferences.') });
     } finally {
       setBusy(false);
@@ -450,7 +459,7 @@ export default function PulsePage({ apiUrl }: Props) {
               }
             >
               <PulseQueueBanner status={queueStatus} slot={state.slot} />
-              {seasonExpansionNotice(state.season) && cgeBlockMessage === null && (
+              {seasonExpansionNotice(state.season, mine, recentMatches) && cgeBlockMessage === null && (
                 <Note title={tr('Expansion required for this season')}>
                   {tr('This season uses the New Leaders & Wonders expansion. Make sure you own it on your CGE account before joining — games cannot start in the Through the Ages app without it.')}
                 </Note>
