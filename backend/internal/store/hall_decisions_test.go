@@ -60,6 +60,12 @@ func TestAsOnePanel(t *testing.T) {
 			[]HallTournament{panel(3, span(10, "2023-02-01", "2025-03-01"),
 				[]HallPodium{podium("Hills 1", "2023-03-01"), podium("Hills 2", "2025-03-01")}, []HallChampion{champion("Hills 3", "2025-01-01")})}},
 		{"none of them there", []HallTournament{lakes, seas}, []HallTournament{lakes, seas}},
+		{"a tournament whose only season is its first is named alone",
+			[]HallTournament{{Slug: "cup", Name: "Hill Cup", Seasons: 1, SeasonName: "Edition", Span: span(4, "2022-01-01", "2022-03-01"),
+				Podiums: []HallPodium{podium("1", "2022-03-01")}, Champions: []HallChampion{champion("1", "2022-02-01")}}},
+			[]HallTournament{{Slug: "mountains", Name: "Mountains", Group: true, Seasons: 1, SeasonName: "Edition",
+				Span:    GameSpan{Games: 4, Players: 7, First: day("2022-01-01"), Last: day("2022-03-01")},
+				Podiums: []HallPodium{podium("Hill Cup", "2022-03-01")}, Champions: []HallChampion{champion("Hill Cup", "2022-02-01")}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

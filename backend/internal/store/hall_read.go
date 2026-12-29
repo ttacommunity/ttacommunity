@@ -249,6 +249,15 @@ func (r *RatingsReader) hallPanels(ctx context.Context, run int64) ([]hallPanel,
 	return got, nil
 }
 
+// panelSeason names season of tournament t in a group's panel: the tournament and the season, or the tournament
+// alone when its only season is numbered 1, which says nothing more.
+func panelSeason(t HallTournament, season string) string {
+	if t.Seasons == 1 && season == "1" {
+		return t.Name
+	}
+	return t.Name + " " + season
+}
+
 // asOnePanel returns tournaments with those in p as one entry, where the first of them was: their podiums and
 // champions in the order finished, each season named with its tournament, their seasons and games added up, and
 // rated when one of them is. Its seasons keep their word when all share it.
@@ -275,11 +284,11 @@ func asOnePanel(tournaments []HallTournament, p hallPanel) []HallTournament {
 			one.Span.Last = t.Span.Last
 		}
 		for _, podium := range t.Podiums {
-			podium.Season = t.Name + " " + podium.Season
+			podium.Season = panelSeason(t, podium.Season)
 			one.Podiums = append(one.Podiums, podium)
 		}
 		for _, champion := range t.Champions {
-			champion.Season = t.Name + " " + champion.Season
+			champion.Season = panelSeason(t, champion.Season)
 			one.Champions = append(one.Champions, champion)
 		}
 	}
