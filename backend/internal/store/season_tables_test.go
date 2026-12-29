@@ -5,6 +5,9 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,7 +47,8 @@ func TestSeasonTablesGiveThePlaceAndPlacingsOfThePlayersResults(t *testing.T) {
 	withSpans(t, pool, run)
 
 	reader := NewRatingsReader(asReader(t, pool))
-	groups, err := reader.SeasonTables(context.Background(), run, league, "1")
+	tables, err := reader.SeasonTables(context.Background(), run, league, "1", nil)
+	groups := tables.Groups
 	if err != nil || len(groups) != 1 || len(groups[0].Rows) != 3 {
 		t.Fatalf("SeasonTables = %+v, %v; want 1 group of 3", groups, err)
 	}
@@ -70,7 +74,8 @@ func TestSeasonTablesListTheHighestDivisionFirstAndTiebreakersLast(t *testing.T)
 		standing{"Silver", "Silver 9", b.n("c"), 1, true}, standing{"Gold", "Gold", b.n("d"), 1, true})
 	withSpans(t, pool, run)
 
-	groups, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, league, "1")
+	tables, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, league, "1", nil)
+	groups := tables.Groups
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +109,8 @@ func TestARunningGroupListsItsPlayersWithoutAGameLast(t *testing.T) {
 			WHERE s.slug = $1 AND p.name = $2`, league, bob)
 		withSpans(t, pool, run)
 
-		groups, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, league, "1")
+		tables, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, league, "1", nil)
+		groups := tables.Groups
 		if err != nil || len(groups) != 1 {
 			t.Fatalf("SeasonTables = %+v, %v; want 1 group", groups, err)
 		}
@@ -129,7 +135,8 @@ func TestTheTopDivisionIsOrderedByItsPodium(t *testing.T) {
 		podium{Cup: league, Season: "1", Place: 2, Player: ann, Source: "sheet", Finished: day("2024-02-01")})
 	withSpans(t, pool, run)
 
-	groups, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, league, "1")
+	tables, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, league, "1", nil)
+	groups := tables.Groups
 	if err != nil || len(groups) != 1 || len(groups[0].Rows) != 2 {
 		t.Fatalf("SeasonTables = %+v, %v; want 1 group of 2", groups, err)
 	}
@@ -145,7 +152,7 @@ func TestSeasonTablesNeedASeasonWithStandings(t *testing.T) {
 	league := b.n("duel_curve")
 	addSampleGames(t, pool, game{b.n("g"), league, "1", "", "Gold", 1, day("2024-01-05")})
 	withSpans(t, pool, run)
-	if _, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, league, "1"); !errors.Is(err, ErrTournamentNotFound) {
+	if _, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, league, "1", nil); !errors.Is(err, ErrTournamentNotFound) {
 		t.Errorf("SeasonTables = %v, want ErrTournamentNotFound", err)
 	}
 }
@@ -167,5 +174,179 @@ func TestATournamentSaysWhichSeasonsHaveTables(t *testing.T) {
 		if want := s.Label == "1"; s.Tables != want {
 			t.Errorf("season %s has tables = %v, want %v", s.Label, s.Tables, want)
 		}
+	}
+}
+
+// addPointsTable gives a stage's group (its games' tournament 1 season) a table in run, its players in place order.
+func addPointsTable(t *testing.T, pool *pgxpool.Pool, run int64, slug, stage, group, standing string, places map[string]int) {
+	t.Helper()
+	exec(t, pool, "setting points tables", "UPDATE series SET points_tables = 'groups' WHERE slug = $1", slug)
+	for name, place := range places {
+		ensurePlayers(t, pool, name)
+		exec(t, pool, "adding a line", `
+			INSERT INTO points_tables (run_id, tournament_id, stage_id, group_id, player_id, place, points, games, placings, table_size, standing, finished)
+			SELECT $1, tournament_id, stage_id, group_id, player_id, $5, 10 - $5, 2, '{1,0,0,1}', 3, nullif($6, ''), true
+			FROM series JOIN tournaments USING (series_id) JOIN stages x USING (tournament_id) JOIN groups gr USING (stage_id), players p
+			WHERE slug = $2 AND x.label = $3 AND gr.name = $4 AND p.name = $7`, run, slug, stage, group, place, standing, name)
+	}
+}
+
+func TestSeasonTablesGiveOneStagesPointsTables(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "points tables")
+	run := publishedRun(t, pool)
+	cup, ann, bob, cat := b.n("duel_curve"), b.n("ann"), b.n("bob"), b.n("cat")
+	addSampleGames(t, pool,
+		game{b.n("g1"), cup, "1", "Early", "A", 1, day("2024-01-05")},
+		game{b.n("g2"), cup, "1", "Late", "B", 2, day("2024-02-05")})
+	exec(t, pool, "giving a ruleset", "UPDATE series SET ruleset_id = (SELECT min(ruleset_id) FROM rulesets WHERE rank_by = 'points') WHERE slug = $1", cup)
+	addPointsTable(t, pool, run, cup, "Early", "A", "", map[string]int{ann: 1, bob: 2, cat: 2})
+	addPointsTable(t, pool, run, cup, "Late", "B", "through", map[string]int{bob: 1, ann: 2})
+	withSpans(t, pool, run)
+	reader := NewRatingsReader(asReader(t, pool))
+
+	tests := []struct {
+		name  string
+		stage *string
+		want  string
+	}{
+		{"the last stage unless asked", nil, "Late B: 1 bob through, 2 ann through"},
+		{"the stage asked for, level players sharing a place", ptr("Early"), "Early A: 1 ann , 2 bob , 2 cat "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := reader.SeasonTables(context.Background(), run, cup, "1", tt.stage)
+			if err != nil || len(got.Groups) != 1 || !slices.Equal(got.Stages, []string{"Early", "Late"}) {
+				t.Fatalf("SeasonTables = %+v, %v; want one group and both stages, the first played first", got, err)
+			}
+			var rows []string
+			for _, x := range got.Groups[0].Rows {
+				rows = append(rows, fmt.Sprintf("%d %s %s", *x.Place, map[string]string{ann: "ann", bob: "bob", cat: "cat"}[x.Name], x.Standing))
+			}
+			if line := got.Stage + " " + got.Groups[0].Name + ": " + strings.Join(rows, ", "); line != tt.want {
+				t.Errorf("got = %q, want %q", line, tt.want)
+			}
+		})
+	}
+	if _, err := reader.SeasonTables(context.Background(), run, cup, "1", ptr("Never")); !errors.Is(err, ErrTournamentNotFound) {
+		t.Errorf("SeasonTables of an unknown stage = %v, want ErrTournamentNotFound", err)
+	}
+}
+
+func TestAStageBeforeTheFinalKeepsItsOwnOrder(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "own order")
+	run := publishedRun(t, pool)
+	cup, ann, bob := b.n("duel_curve"), b.n("ann"), b.n("bob")
+	addSampleGames(t, pool, game{b.n("g1"), cup, "1", "Groups", "A", 1, day("2024-01-05")}, game{b.n("g2"), cup, "1", "Final", "B", 1, day("2024-03-05")})
+	exec(t, pool, "giving a ruleset", "UPDATE series SET ruleset_id = (SELECT min(ruleset_id) FROM rulesets WHERE rank_by = 'points') WHERE slug = $1", cup)
+	addPointsTable(t, pool, run, cup, "Groups", "A", "", map[string]int{ann: 1, bob: 2})
+	withSpans(t, pool, run)
+	exec(t, pool, "a final bob won", `INSERT INTO tournament_derived_podiums (run_id, series, season, place, player_id, finished, source)
+		SELECT $1, $2, '1', 1, player_id, '2024-03-05', 'final' FROM players WHERE name = $3`, run, cup, bob)
+
+	got, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, cup, "1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := got.Groups[0].Rows; rows[0].Name != ann || rows[1].Medal != 0 {
+		t.Errorf("rows = %+v; want ann first and no medals, as the final came later", rows)
+	}
+}
+
+func TestSeasonTablesGiveAWholeSeasonAfterItsStages(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "whole season")
+	run := publishedRun(t, pool)
+	cup, ann, bob := b.n("duel_curve"), b.n("ann"), b.n("bob")
+	addSampleGames(t, pool, game{b.n("g1"), cup, "1", "Final", "A", 1, day("2024-01-05")})
+	exec(t, pool, "giving a ruleset", `WITH r AS (INSERT INTO rulesets (name, podium, rank_by) VALUES ($2, 'top_group', 'matches') RETURNING ruleset_id)
+		UPDATE series SET ruleset_id = r.ruleset_id FROM r WHERE slug = $1`, cup, b.n("matches won"))
+	addPointsTable(t, pool, run, cup, "Final", "A", "", map[string]int{ann: 1, bob: 2})
+	exec(t, pool, "adding the whole season", `
+		INSERT INTO points_tables (run_id, tournament_id, player_id, place, points, games, placings, table_size, standing, finished)
+		SELECT run_id, tournament_id, player_id, place, 5, 9, placings, 2, 'final', true FROM points_tables
+		WHERE run_id = $1 AND tournament_id = (SELECT tournament_id FROM tournaments JOIN series USING (series_id) WHERE slug = $2)`, run, cup)
+	withSpans(t, pool, run)
+	reader := NewRatingsReader(asReader(t, pool))
+
+	for _, tt := range []struct {
+		name  string
+		stage *string
+		want  string
+	}{
+		{"the whole season unless asked, by points", nil, `"" of ["Final" ""], by matches false: 5 final`},
+		{"its final, by matches won", ptr("Final"), `"Final" of ["Final" ""], by matches true: 9 `},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := reader.SeasonTables(context.Background(), run, cup, "1", tt.stage)
+			if err != nil || len(got.Groups) != 1 {
+				t.Fatalf("SeasonTables = %+v, %v; want one table", got, err)
+			}
+			first := got.Groups[0].Rows[0]
+			if line := fmt.Sprintf("%q of %q, by matches %v: %v %s", got.Stage, got.Stages, got.ByMatches, first.Points, first.Standing); line != tt.want {
+				t.Errorf("got = %s, want %s", line, tt.want)
+			}
+		})
+	}
+}
+
+func TestAPoolsPartsAreStagesToChooseBeforeIt(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "pool parts")
+	run := publishedRun(t, pool)
+	cup, ann := b.n("duel_curve"), b.n("ann")
+	addSampleGames(t, pool, game{b.n("g1"), cup, "1", "Opening", "A", 1, day("2024-01-05")}, game{b.n("g2"), cup, "1", "Next", "B", 1, day("2024-02-05")})
+	exec(t, pool, "giving a ruleset", "UPDATE series SET ruleset_id = (SELECT min(ruleset_id) FROM rulesets WHERE rank_by = 'points') WHERE slug = $1", cup)
+	addPointsTable(t, pool, run, cup, "Opening", "A", "through", map[string]int{ann: 1})
+	exec(t, pool, "making the stage a pool", `INSERT INTO stage_pools (stage_id, first_part, second_part, skip_points, first_places, places, timeouts)
+		SELECT stage_id, 'Part A', 'Part B', 9, 3, 2, 3 FROM points_tables JOIN tournaments USING (tournament_id) JOIN series USING (series_id) WHERE run_id = $1 AND slug = $2`, run, cup)
+	exec(t, pool, "adding its parts", `
+		INSERT INTO points_tables (run_id, tournament_id, stage_id, group_id, part, player_id, place, points, games, placings, table_size, finished)
+		SELECT run_id, tournament_id, stage_id, group_id, v.part, player_id, 1, v.points, 1, placings, 3, true
+		FROM points_tables JOIN tournaments USING (tournament_id) JOIN series USING (series_id), (VALUES ('Part B', 4), ('Part A', 5)) v (part, points)
+		WHERE run_id = $1 AND slug = $2`, run, cup)
+	addPointsTable(t, pool, run, cup, "Next", "B", "", map[string]int{ann: 1})
+	withSpans(t, pool, run)
+
+	for stage, want := range map[string]string{"Part A": "5 of 0 places", "Part B": "4 of 0 places", "Opening": "9 through of 2 places"} {
+		got, err := NewRatingsReader(asReader(t, pool)).SeasonTables(context.Background(), run, cup, "1", ptr(stage))
+		if err != nil || len(got.Groups) != 1 || len(got.Groups[0].Rows) != 1 || !slices.Equal(got.Stages, []string{"Part A", "Part B", "Opening", "Next"}) {
+			t.Fatalf("SeasonTables of %s = %+v, %v; want one line, and the parts before their stage", stage, got, err)
+		}
+		x := got.Groups[0].Rows[0]
+		if line := strings.Join(strings.Fields(fmt.Sprintf("%v %s of %d places", x.Points, x.Standing, got.Places)), " "); line != want {
+			t.Errorf("%s: got = %q, want %q", stage, line, want)
+		}
+	}
+}
+
+func TestSeasonsWithTables(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "seasons with tables")
+	run := publishedRun(t, pool)
+	league, cup := b.n("duel_curve"), b.n("wimbledon")
+	addSampleGames(t, pool, game{b.n("g1"), league, "1 (2024)", "", "Gold 1", 1, day("2024-01-05")}, game{b.n("g2"), league, "2", "", "Gold 1", 1, day("2024-03-05")},
+		game{b.n("g3"), cup, "1", "Early", "A", 1, day("2024-01-05")}, game{b.n("g4"), cup, "2", "Early", "A", 1, day("2024-04-05")})
+	addStandings(t, pool, run, league, standing{"Gold", "Gold 1", b.n("ann"), 1, true})
+	exec(t, pool, "tabling a season", `UPDATE series SET points_tables = 'groups' WHERE slug = $1`, cup)
+	exec(t, pool, "adding a line", `
+		INSERT INTO points_tables (run_id, tournament_id, player_id, place, points, games, placings, table_size, finished)
+		SELECT $1, tournament_id, 1, 1, 1, 1, '{1,0,0,0}', 2, true FROM tournaments JOIN series USING (series_id) WHERE slug = $2 AND label = '1'`, run, cup)
+	reader := NewRatingsReader(asReader(t, pool))
+	read := func() string {
+		got, err := reader.seasonsWithTables(context.Background(), run, []string{league, cup})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("league %q, cup %q", got[league], got[cup])
+	}
+
+	if got, want := read(), `league ["1 (2024)"], cup ["1"]`; got != want {
+		t.Errorf("got = %s, want %s", got, want)
+	}
+	exec(t, pool, "turning the tables off", "UPDATE series SET points_tables = NULL WHERE slug = $1", cup)
+	if got, want := read(), `league ["1 (2024)"], cup []`; got != want {
+		t.Errorf("with the cup's tables off, got = %s, want %s", got, want)
 	}
 }

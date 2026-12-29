@@ -169,7 +169,7 @@ func valueOr(p *float64) float64 {
 }
 
 // ptrTo returns a pointer to a copy of v.
-func ptrTo(v float64) *float64 { return &v }
+func ptrTo[T any](v T) *T { return &v }
 
 // bracketRow is one game of a bracket season as read: its stage and group, its state, and its seats' entrant ids,
 // names, places, points and outcomes, and which are hidden.

@@ -127,6 +127,19 @@ def stages_podium(
     stage, a player who joined late given missed for each stage before their first game; players level split by
     their points up to the stage before the last, then up to the one before that. Players still level share a place,
     or that place and those below it are left out for a ruling, as ruleset says."""
+    rank = stage_totals(stages, missed)
+    places: list[tuple[int, Player]] = []
+    for r in sorted(set(rank.values()), reverse=True):
+        if not _place(places, [q for q in rank if rank[q] == r], ruleset.shared):
+            break
+    return places
+
+
+def stage_totals(
+    stages: Sequence[Sequence[list[Seat]]], missed: float = 0.0
+) -> dict[Player, tuple[float, ...]]:
+    """Returns each player's points up to each stage, the last stage first, from the games of the stages in order; a
+    player who joined late has missed for each stage before their first game."""
     first: dict[Player, int] = {}
     for n, games in enumerate(stages):
         for seats in games:
@@ -141,12 +154,7 @@ def stages_podium(
         for q, joined in first.items():
             totals[q] += missed if n < joined else 0.0
             upto[q].append(round(totals[q], 6))
-    rank = {q: tuple(reversed(v)) for q, v in upto.items()}
-    places: list[tuple[int, Player]] = []
-    for r in sorted(set(rank.values()), reverse=True):
-        if not _place(places, [q for q in rank if rank[q] == r], ruleset.shared):
-            break
-    return places
+    return {q: tuple(reversed(v)) for q, v in upto.items()}
 
 
 def _tiebreaks_of(row: dict) -> Tiebreaks:

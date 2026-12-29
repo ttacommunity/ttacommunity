@@ -77,6 +77,10 @@ func TestAnOrganiserChangesATournamentAndItIsAudited(t *testing.T) {
 	if rec.Code != http.StatusNoContent || len(f.settings) != 3 || f.settings[2].Bracket == nil || !*f.settings[2].Bracket {
 		t.Errorf("PATCH bracket = %d %s, settings %+v; want 204 with bracket on", rec.Code, rec.Body, f.settings)
 	}
+	rec = adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/worlds", "https://ttac-admin.example", `{"points_tables": "groups"}`)
+	if rec.Code != http.StatusNoContent || len(f.settings) != 4 || f.settings[3].PointsTables == nil || *f.settings[3].PointsTables != "groups" {
+		t.Errorf("PATCH points_tables = %d %s, settings %+v; want 204 with groups", rec.Code, rec.Body, f.settings)
+	}
 	f.settings, f.audits = f.settings[:1], f.audits[:1]
 
 	rec = adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example",

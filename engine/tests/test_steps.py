@@ -19,6 +19,7 @@ from tta_ratings_engine.data.editions import derive_edition_podiums
 from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.data.period_ranks import derive_period_ranks
 from tta_ratings_engine.data.podiums import derive_podiums
+from tta_ratings_engine.data.points_tables import derive_points_tables
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
 from tta_ratings_engine.data.teams import derive_teams
 from tta_ratings_engine.data.tournaments import derive_tournaments
@@ -76,6 +77,7 @@ STEPS = {
     "year records": (on_run(derive_year_records), ["player_year_records"]),
     "season champions": (on_run(derive_season_champions), ["tournament_season_champions"]),
     "teams": (on_run(derive_teams), ["tournament_teams"]),
+    "points tables": (on_run(derive_points_tables), ["points_tables"]),
     "titles": (on_run(derive_tournament_badges), ["player_titles", "player_peak_titles", "player_yearly_titles"]),
     "analysis counts": (on_run(derive_analysis_counts), ["seat_tier_stats", "run_format_counts"]),
     "win chance seats": (on_run(derive_winchance_seats), ["winchance_seats"]),

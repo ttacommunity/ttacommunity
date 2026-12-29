@@ -22,6 +22,8 @@ type TournamentSettings struct {
 	Blitz *bool
 	// Bracket shows each season as a bracket: its stages as rounds of groups, up to the final.
 	Bracket *bool
+	// PointsTables is the points tables runs work out: none, groups or season (nil unchanged).
+	PointsTables *string
 	// CardShown gives it a card on Every Tournament.
 	CardShown *bool
 	// HallPanel shows a group's tournaments as one panel in the Hall of Fame.
@@ -75,6 +77,9 @@ var ErrBadScoring = errors.New("points are one per place, never negative, and ne
 
 // ErrBadKind means a kind other than league, cup or ladder.
 var ErrBadKind = errors.New("a tournament is a league, a cup or a ladder; a group may also be a series or a group of groups")
+
+// ErrBadPointsTables means points tables other than none, groups or season.
+var ErrBadPointsTables = errors.New("points tables are none, groups or season")
 
 // ErrBadPlayerCounts means rated player counts that are empty or not among 2, 3 and 4.
 var ErrBadPlayerCounts = errors.New("rated player counts are one or more of 2, 3 and 4")
@@ -167,6 +172,11 @@ func (a *AdminStore) SetTournament(ctx context.Context, slug string, s Tournamen
 		}
 		if s.Bracket != nil {
 			if _, err := tx.Exec(ctx, "UPDATE series SET bracket = $2 WHERE series_id = $1", id, *s.Bracket); err != nil {
+				return fmt.Errorf("setting %s: %w", slug, err)
+			}
+		}
+		if s.PointsTables != nil {
+			if _, err := tx.Exec(ctx, "UPDATE series SET points_tables = nullif($2, 'none') WHERE series_id = $1", id, *s.PointsTables); err != nil {
 				return fmt.Errorf("setting %s: %w", slug, err)
 			}
 		}
@@ -421,6 +431,9 @@ func syncCombinedRankingSeries(ctx context.Context, tx pgx.Tx, seriesID int64) e
 func cleanTournamentSettings(s *TournamentSettings) error {
 	if s.Kind != "" && !slices.Contains(kinds, s.Kind) && !slices.Contains(groupKinds, s.Kind) {
 		return ErrBadKind
+	}
+	if s.PointsTables != nil && !slices.Contains([]string{"none", "groups", "season"}, *s.PointsTables) {
+		return ErrBadPointsTables
 	}
 	if s.Name != nil {
 		if *s.Name = strings.TrimSpace(*s.Name); *s.Name == "" || utf8.RuneCountInString(*s.Name) > 100 {

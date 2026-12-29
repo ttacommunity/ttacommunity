@@ -22,6 +22,7 @@ func TestCleanTournamentSettings(t *testing.T) {
 		{name: "an empty name", s: TournamentSettings{Name: ptr(" ")}, want: ErrBadGroup},
 		{name: "a name too long", s: TournamentSettings{Name: long(101)}, want: ErrBadGroup},
 		{name: "player counts outside 2 to 4", s: TournamentSettings{RatedPlayerCounts: []int{2, 5}}, want: ErrBadPlayerCounts},
+		{name: "points tables of another kind", s: TournamentSettings{PointsTables: ptr("stages")}, want: ErrBadPointsTables},
 		{name: "no player count", s: TournamentSettings{RatedPlayerCounts: []int{}}, want: ErrBadPlayerCounts},
 		{name: "a place missing", s: TournamentSettings{Points: map[int][]float64{3: {5, 2}}}, want: ErrBadScoring},
 		{name: "a worse place scoring more", s: TournamentSettings{Points: map[int][]float64{3: {2, 5, 0}}}, want: ErrBadScoring},

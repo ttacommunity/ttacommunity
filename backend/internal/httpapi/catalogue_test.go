@@ -21,7 +21,7 @@ type fakeCatalogue struct {
 	err                 error
 	gotSlug             string
 	groups              []store.StageGroup
-	tables              []store.GroupTable
+	tables              store.SeasonTables
 	gotStage            [2]string
 	gotFilter           store.CatalogueGamesFilter
 	gotPlayed, gotShown int
@@ -57,9 +57,12 @@ func (f *fakeCatalogue) CatalogueStageGroups(_ context.Context, run int64, slug,
 	return f.groups, f.err
 }
 
-func (f *fakeCatalogue) SeasonTables(_ context.Context, run int64, slug, season string) ([]store.GroupTable, error) {
+func (f *fakeCatalogue) SeasonTables(_ context.Context, run int64, slug, season string, stage *string) (store.SeasonTables, error) {
 	f.calls++
 	f.gotRun, f.gotSlug, f.gotStage = run, slug, [2]string{season}
+	if stage != nil {
+		f.gotStage[1] = *stage
+	}
 	return f.tables, f.err
 }
 
@@ -383,15 +386,27 @@ func TestCatalogueStageGroupsRefusesWhatItCannotFind(t *testing.T) {
 
 func TestCatalogueSeasonTables(t *testing.T) {
 	first := 1
-	f := &fakeCatalogue{tables: []store.GroupTable{{Name: "Gold 1", Division: "Gold", Top: true, Rows: []store.TableRow{
-		{Name: "wren", Place: &first, Points: 4.5, Games: 7, Placings: [4]int{4, 1, 0, 2}, TableSize: 4, Medal: 1}, {Name: "Deleted player"}}}}}
+	f := &fakeCatalogue{tables: store.SeasonTables{Groups: []store.GroupTable{{Name: "Gold 1", Division: "Gold", Top: true, Rows: []store.TableRow{
+		{Name: "wren", Place: &first, Points: 4.5, Games: 7, Placings: [4]int{4, 1, 0, 2}, TableSize: 4, Medal: 1}, {Name: "Deleted player"}}}}}}
 	rec, _ := serve(t, f, "/v1/runs/7/catalogue/league/tables?season=3")
 	if rec.Code != http.StatusOK || f.gotRun != 7 || f.gotSlug != "league" || f.gotStage[0] != "3" {
 		t.Fatalf("GET a season's tables = %d %s; asked run %d, %q, %q", rec.Code, rec.Body, f.gotRun, f.gotSlug, f.gotStage[0])
 	}
 	wantJSON(t, rec.Body.Bytes(), "groups", `[{"name":"Gold 1","division":"Gold","top_division":true,"tiebreaker":false,"finished":false,"players":[
-		{"name":"wren","place":1,"medal":"gold","points":4.5,"games":7,"placings":[4,1,0,2],"table_size":4},
-		{"name":"Deleted player","place":null,"medal":null,"points":0,"games":0,"placings":[0,0,0,0],"table_size":0}]}]`)
+		{"name":"wren","place":1,"medal":"gold","standing":null,"points":4.5,"games":7,"placings":[4,1,0,2],"table_size":4},
+		{"name":"Deleted player","place":null,"medal":null,"standing":null,"points":0,"games":0,"placings":[0,0,0,0],"table_size":0}]}]`)
+}
+
+func TestCatalogueSeasonTablesOfAPool(t *testing.T) {
+	f := &fakeCatalogue{tables: store.SeasonTables{Stages: []string{"Pool", "Final"}, Stage: "Pool", ByMatches: true, Places: 2,
+		Groups: []store.GroupTable{{Rows: []store.TableRow{{Name: "wren", Standing: "through"}}}}}}
+	rec, _ := serve(t, f, "/v1/runs/7/catalogue/cup/tables?season=3&stage=Pool")
+	if rec.Code != http.StatusOK || f.gotStage != [2]string{"3", "Pool"} {
+		t.Fatalf("GET a stage's tables = %d %s; asked %q", rec.Code, rec.Body, f.gotStage)
+	}
+	for path, want := range map[string]string{"stages": `["Pool","Final"]`, "stage": `"Pool"`, "ranked_by": `"matches"`, "places": `2`, "groups.0.players.0.standing": `"through"`} {
+		wantJSON(t, rec.Body.Bytes(), path, want)
+	}
 }
 
 func TestCatalogueSeasonTablesRefusesWhatItCannotFind(t *testing.T) {
@@ -402,6 +417,7 @@ func TestCatalogueSeasonTablesRefusesWhatItCannotFind(t *testing.T) {
 	}{
 		{"no season", "/v1/runs/7/catalogue/league/tables", nil, http.StatusBadRequest},
 		{"a season too long", "/v1/runs/7/catalogue/league/tables?season=" + strings.Repeat("x", 65), nil, http.StatusBadRequest},
+		{"a stage too long", "/v1/runs/7/catalogue/league/tables?season=1&stage=" + strings.Repeat("x", 65), nil, http.StatusBadRequest},
 		{"a bad tournament", "/v1/runs/7/catalogue/League/tables?season=1", nil, http.StatusBadRequest},
 		{"a season without standings", "/v1/runs/7/catalogue/league/tables?season=9", store.ErrTournamentNotFound, http.StatusNotFound},
 	}

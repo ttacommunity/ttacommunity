@@ -1,19 +1,25 @@
-/** A league season's tables, group by group: the top division open, the others folded, its players covered until the reader reveals them, and the group an address names open with its player singled out. */
-import { useEffect, useRef } from 'react';
+/** A season's tables, group by group: a league's by division, the top one open; a tournament's that adds points up a stage at a time, with a search for a player. Players are covered until the reader reveals them, and the group an address names opens with its player singled out. */
+import { useEffect, useRef, useState } from 'react';
 import { tr } from '@ttac/shared/i18n';
 import { counted } from '@ttac/shared/numbers';
-import { seasonTables, type GroupTable, type TableRow } from '@ttac/shared/ratings';
+import { seasonTables, type GroupTable, type SeasonTables as Tables, type TableRow } from '@ttac/shared/ratings';
 import { statusClass } from '@ttac/shared/status';
+import { formatDay } from '@ttac/shared/time';
 import { compareHref, MAX_COMPARED } from '../lib/compare';
 import { placeLabel } from '../lib/catalogue-view';
-import { byDivision, comparable } from '../lib/season-tables';
+import { tableTitle, byDivision, comparable, groupsOf, linesOf, LONG, matches as found } from '../lib/season-tables';
+import { shownRows } from '../lib/show-all';
 import MedalResult from './MedalResult';
 import Placings, { PlacingsKey } from './Placings';
 import PlayerLink from './PlayerLink';
+import PlayerSearch from './PlayerSearch';
 import ScrollTable from './ScrollTable';
+import SeasonPick from './SeasonPick';
+import ShowAll from './ShowAll';
 import { useKeptFound } from './useLoad';
 import { useRevealed } from './useSpoilers';
 import Message from './Message';
+import ViewBar from './ViewBar';
 import { RevealButton, SpoilerButton } from './Spoilers';
 import Waiting from './Waiting';
 import './SeasonTables.css';
@@ -23,6 +29,10 @@ interface Props {
   run: number;
   slug: string;
   season: string;
+  /** The day of the season's last game counted, for a table still running. */
+  lastGame: string | null;
+  /** The tournament's word for a stage. */
+  stageWord: string;
   /** The group to open at, and the player to single out; '' for none. */
   group?: string;
   player?: string;
@@ -34,8 +44,9 @@ const MEDAL = { gold: '🥇', silver: '🥈', bronze: '🥉' } as const;
 const PLACE = { gold: 1, silver: 2, bronze: 3 } as const;
 
 /** SeasonTables loads a season's tables and shows them by division. */
-export default function SeasonTables({ apiUrl, run, slug, season, group = '', player = '', onLoaded }: Props) {
-  const load = useKeptFound(`${slug}/${season}`, () => seasonTables(apiUrl, run, slug, season));
+export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stageWord, group = '', player = '', onLoaded }: Props) {
+  const [stage, setStage] = useState<string>();
+  const load = useKeptFound(`${slug}/${season}/${stage ?? ''}`, () => seasonTables(apiUrl, run, slug, season, stage));
   const told = useRef(false);
   const ready = load.kind === 'ready';
   useEffect(() => {
@@ -53,7 +64,39 @@ export default function SeasonTables({ apiUrl, run, slug, season, group = '', pl
         </p>
         <SpoilerButton />
       </div>
-      {byDivision(load.data.groups).map(({ division, groups }) => (
+      {load.data.stages.length > 0 ? <StageTables tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} lastGame={lastGame} /> : <Divisions groups={load.data.groups} group={group} player={player} />}
+    </div>
+  );
+}
+
+/** StageTables is one stage's groups, the stage chosen in a bar with the search that narrows them, which stays from stage to stage. */
+function StageTables({ tables, stageWord, onStage, asked, lastGame }: { tables: Tables; stageWord: string; onStage: (stage: string) => void; asked: string; lastGame: string | null }) {
+  const [search, setSearch] = useState(asked);
+  const [expanded, setExpanded] = useState(false);
+  const groups = groupsOf(tables.groups, search);
+  const names = tables.groups.flatMap(comparable).map((name) => ({ name }));
+  return (
+    <>
+      <ViewBar actions={<PlayerSearch players={names} value={search} onChange={setSearch} />}>
+        {tables.stages.length > 1 && <SeasonPick id="tables-stage" seasons={tables.stages.map((label) => ({ label }))} value={tables.stage} word={stageWord} inBar onChange={onStage} />}
+      </ViewBar>
+      {lastGame !== null && tables.groups.some((g) => !g.finished) && <p className="records-intro">{tr('Still being played: this counts the games finished up to {day}.', { day: formatDay(lastGame) })}</p>}
+      {groups.length === 0 && <Message>{tr('{player} is not in these tables.', { player: search.trim() })}</Message>}
+      <div className="season-tables-groups">
+        {shownRows(groups, expanded).map((g) => (
+          <GroupStandings key={`${tables.stage} ${tables.groups.indexOf(g)}`} g={g} title={tableTitle(g.name, tables.stage, tables.season)} chosen={false} search={search.trim()} places={tables.places} matches={tables.ranked_by === 'matches'} />
+        ))}
+      </div>
+      <ShowAll total={groups.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+    </>
+  );
+}
+
+/** Divisions is a league's groups, a fold a division. */
+function Divisions({ groups: all, group, player }: { groups: GroupTable[]; group: string; player: string }) {
+  return (
+    <>
+      {byDivision(all).map(({ division, groups }) => (
         <details key={division} open={groups.some((g) => g.top_division || g.name === group)}>
           <summary>
             {division === '' ? tr('Tiebreakers') : division} · {counted(groups.length, 'group')}
@@ -65,13 +108,17 @@ export default function SeasonTables({ apiUrl, run, slug, season, group = '', pl
           </div>
         </details>
       ))}
-    </div>
+    </>
   );
 }
 
-/** GroupStandings is one group's table, with the way to compare its players; chosen scrolls to it. */
-function GroupStandings({ g, chosen, player }: { g: GroupTable; chosen: boolean; player: string }) {
+const STANDING = { through: 'Through', contending: 'Playing for a place', out: 'Out', final: 'Played in the final', rounds: 'By points over the rounds' } as const;
+
+/** GroupStandings is one group's table, with the way to compare its players; chosen scrolls to it, player is singled out, and search leaves only the players it finds, uncovered. title names one with no name; places is where a pool's places end, and matches whether points are matches won. */
+function GroupStandings({ g, title = g.name, chosen, player = '', search = '', places = null, matches = false }: { g: GroupTable; title?: string; chosen: boolean; player?: string; search?: string; places?: number | null; matches?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const players = comparable(g);
+  const total = g.players.filter((p) => found(p, search)).length;
   const rows = useRevealed<number>();
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -81,7 +128,7 @@ function GroupStandings({ g, chosen, player }: { g: GroupTable; chosen: boolean;
     <section className="season-tables-group" ref={section}>
       <div className="season-tables-head">
         <h4>
-          {g.name} {!g.finished && <span className={statusClass('good')}>{tr('Running')}</span>}
+          {title} {!g.finished && <span className={statusClass('good')}>{tr('Running')}</span>}
         </h4>
         {players.length > 1 && players.length <= MAX_COMPARED && (
           <a className="btn-antique btn-compact" href={compareHref({ players })}>
@@ -89,26 +136,35 @@ function GroupStandings({ g, chosen, player }: { g: GroupTable; chosen: boolean;
           </a>
         )}
       </div>
-      <ScrollTable label={g.name}>
+      <ScrollTable label={title}>
         <table className="leaderboard-table">
-          <caption className="visually-hidden">{tr('Final table of {group}', { group: g.name })}</caption>
+          <caption className="visually-hidden">{tr('Final table of {group}', { group: title })}</caption>
           <thead>
             <tr>
               <th scope="col">#</th>
               <th scope="col">{tr('Player')}</th>
               <th scope="col" className="col-num">
-                <span className="label-full">{tr('Points')}</span>
-                <span className="label-short">{tr('Pts')}</span>
+                <span className="label-full">{matches ? tr('Matches won') : tr('Points')}</span>
+                <span className="label-short">{matches ? tr('Won') : tr('Pts')}</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {g.players.map((p, i) => (
-              <PlayerRow key={`${p.name} ${i}`} p={p} chosen={p.name.toLowerCase() === player.toLowerCase()} shown={rows.isShown(i)} onReveal={() => rows.toggle(i)} />
-            ))}
+            {linesOf(g.players, { places, expanded, search }).map((line) =>
+              line.kind === 'player' ? (
+                <PlayerRow key={line.at} p={line.player} chosen={line.player.name.toLowerCase() === player.toLowerCase()} shown={search !== '' || rows.isShown(line.at)} onReveal={() => rows.toggle(line.at)} />
+              ) : (
+                <tr key={line.kind === 'standing' ? line.standing : 'places'} className="season-tables-break">
+                  <th scope="rowgroup" colSpan={3}>
+                    {line.kind === 'standing' ? tr(STANDING[line.standing]) : tr('The {places} places end here', { places: line.places })}
+                  </th>
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </ScrollTable>
+      {total > LONG && <ShowAll total={total} expanded={expanded} onToggle={() => setExpanded(!expanded)} />}
     </section>
   );
 }

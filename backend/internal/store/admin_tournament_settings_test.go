@@ -43,3 +43,17 @@ func TestATournamentIsRatedInOneTrackAtMost(t *testing.T) {
 		t.Errorf("after switching back: rated = %v, superblitz = %v, want standard only", std, sb)
 	}
 }
+
+func TestATournamentsPointsTablesAreSetInAdmin(t *testing.T) {
+	pool, b := catalogue(t)
+	addSampleGames(t, pool, game{b.n("Wimbledon 2024 Stage 1 - group 1 game 1"), b.n("wimbledon"), "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
+	a := NewAdminStore(asAdminLogin(t, pool))
+	for _, want := range []string{"groups", "season", "none"} {
+		if err := a.SetTournament(context.Background(), b.n("wimbledon"), TournamentSettings{PointsTables: &want}); err != nil {
+			t.Fatalf("SetTournament(points tables %s): %v", want, err)
+		}
+		if got := adminTournament(t, a, b.n("wimbledon")).PointsTables; got != want {
+			t.Errorf("points tables: got = %q, want %q", got, want)
+		}
+	}
+}

@@ -136,7 +136,7 @@ type CatalogueReads interface {
 	Catalogue(ctx context.Context, run int64) (store.CatalogueView, error)
 	CatalogueTournament(ctx context.Context, run int64, slug string) (store.CatalogueTournament, error)
 	CatalogueStageGroups(ctx context.Context, run int64, slug, season, stage string) ([]store.StageGroup, error)
-	SeasonTables(ctx context.Context, run int64, slug, season string) ([]store.GroupTable, error)
+	SeasonTables(ctx context.Context, run int64, slug, season string, stage *string) (store.SeasonTables, error)
 	CatalogueGames(ctx context.Context, run int64, slug string, f store.CatalogueGamesFilter) (store.CatalogueGames, error)
 	SeasonBracket(ctx context.Context, run int64, slug, season string) (store.SeasonBracket, error)
 	RecentPodiums(ctx context.Context, run int64, played, shown int) ([]store.RecentPodium, error)

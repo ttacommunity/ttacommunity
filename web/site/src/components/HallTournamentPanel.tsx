@@ -4,10 +4,10 @@ import { tr } from '@ttac/shared/i18n';
 import { formatDay } from '@ttac/shared/time';
 import type { HallPodium, HallTournament } from '@ttac/shared/ratings';
 import Inset from '@ttac/shared/Inset';
-import { catalogueHref } from '../lib/catalogue-view';
 import { latestPodiums, panelFigures, placeHolders, podiumTitle, teamTitle, winsText } from '../lib/hall-of-fame';
 import type { Place } from '../lib/player-link';
-import { hasTables, tablesHref } from '../lib/season-tables';
+import { tablesHref } from '../lib/season-tables';
+import { catalogueHref } from '../lib/catalogue-view';
 import { ContentsLink, hallAnchor } from './PageContents';
 import Highlight from './Highlight';
 import Panel from './Panel';
@@ -80,7 +80,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
                     <div className="wcs-podium-card">
                       <div className="champ-highlight-avatar">🏆</div>
                       <div className="champ-highlight-info">
-                        <div className="wcs-edition-title">{hasTables(t.slug) ? <a href={tablesHref(t.slug, { season: p.season })}>{podiumTitle(t, p)}</a> : podiumTitle(t, p)}</div>
+                        <div className="wcs-edition-title">{p.tables !== null ? <a href={tablesHref(p.tables.tournament, p.tables)}>{podiumTitle(t, p)}</a> : podiumTitle(t, p)}</div>
                         <div className="champ-highlight-desc">{tr('Finished {date}', { date: formatDay(p.finished) })}</div>
                         <div className="wcs-podium-places">
                           {PLACES.filter((place) => placeHolders(p, place).length > 0).map((place) => (
@@ -234,7 +234,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
                   .reverse()
                   .map((p) => (
                     <tr key={p.season}>
-                      <td className="cell-rank">{hasTables(t.slug) ? <a href={tablesHref(t.slug, { season: p.season })}>{p.season}</a> : p.season}</td>
+                      <td className="cell-rank">{p.tables !== null ? <a href={tablesHref(p.tables.tournament, p.tables)}>{p.season}</a> : p.season}</td>
                       {PLACES.map((place) => (
                         <td key={place}>
                           <Holders podium={p} place={place} />

@@ -40,7 +40,12 @@ type HallPodium struct {
 	InChampions bool
 	Finished    time.Time
 	Places      []HallPlace
+	// Tables is the season whose tables SeasonTables has, nil for none.
+	Tables *SeasonRef
 }
+
+// SeasonRef names a season by its tournament's slug and its label.
+type SeasonRef struct{ Slug, Season string }
 
 // HallPlace is a place on a podium: its player, or a team's two with the name they played under, where recorded.
 type HallPlace struct {
@@ -112,11 +117,20 @@ func (r *RatingsReader) hallTournaments(ctx context.Context, run int64) ([]HallT
 	if err != nil {
 		return nil, err
 	}
+	tabled, err := r.seasonsWithTables(ctx, run, slugs)
+	if err != nil {
+		return nil, err
+	}
 	got := make([]HallTournament, 0, len(entries)+len(teams))
 	for _, e := range entries {
 		t := e.HallTournament
 		if s, ok := seasons[t.Slug]; ok {
 			t.Podiums = hallPodiums(s.Seasons)
+		}
+		for i, p := range t.Podiums {
+			if slices.Contains(tabled[t.Slug], p.Season) {
+				t.Podiums[i].Tables = &SeasonRef{t.Slug, p.Season}
+			}
 		}
 		if e.editions {
 			t.Podiums = editions[t.Slug]

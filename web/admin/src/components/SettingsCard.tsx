@@ -140,6 +140,24 @@ export default function SettingsCard({ t, rulesets, onChange }: { t: AdminTourna
           <SaveWord save={saving} at={'ruleset'} />
         </div>
         <PlacedRefusal save={saving} at={'ruleset'} />
+        <div className="setting">
+          <label htmlFor="setting-points-tables">
+            <strong>Points tables</strong>
+            <span className="muted"> · Every player&apos;s points on its Season tables tab, for groups of three or more, from the next engine run; None hides them at once</span>
+          </label>{' '}
+          <select
+            className="input-antique"
+            id="setting-points-tables"
+            value={t.points_tables}
+            onChange={(e) => void patch({ points_tables: e.target.value as AdminTournament['points_tables'] }, 'points tables')}
+          >
+            <option value="none">None</option>
+            <option value="groups">One for each group</option>
+            <option value="season">One for a whole season</option>
+          </select>
+          <SaveWord save={saving} at={'points tables'} />
+        </div>
+        <PlacedRefusal save={saving} at={'points tables'} />
         {(podium === 'top_divisions' || (podium === undefined && t.kind === 'league')) && (
           <div className="setting">
             <label htmlFor="setting-top">

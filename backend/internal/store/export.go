@@ -37,7 +37,7 @@ var ErrUnlistedTable = errors.New("the input tables differ from the export's lis
 // which the engine computes again, or is in NotExported.
 var ExportTables = slices.Concat([]string{
 	"import_batches", "data_loads", "players", "player_accounts", "player_names", "cge_ids", "members",
-	"rulesets", "series", "tournaments", "stages", "groups", "group_members", "settings",
+	"rulesets", "series", "tournaments", "stages", "stage_pools", "groups", "group_members", "settings",
 	"games", "seats", "game_changes", "game_ruling_points",
 	"rankings", "ranking_series", "cge_tournaments", "cge_tournament_moderators", "cge_standings",
 	"community_editions", "community_points", "community_quarters", "community_ladders", "community_scores", "community_standings",
