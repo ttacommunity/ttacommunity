@@ -1,5 +1,5 @@
 """Each season's champion in the series that name one from their top group (series.season_champions): the
-lowest CGE group of each stage, once every game in it is played."""
+lowest CGE group of each stage, once every game in it is played, or whoever the stage records."""
 
 from collections import defaultdict
 from collections.abc import Sequence
@@ -61,9 +61,21 @@ def top_group_champions(games: Sequence[list[Seat]]) -> list[Champion]:
     return [Champion(p, best, points[p], len(top) > 1) for p in top]
 
 
+def recorded_champions(conn: DictConnection) -> dict[int, tuple[str, int, date]]:
+    """Returns {stage: (series, player id, day)} of the champions stages record, the day their last played game's
+    or the one recorded; a stage with neither day is left out."""
+    rows = conn.execute(
+        "SELECT st.stage_id, s.slug, st.champion_id, coalesce(max(g.date), st.champion_date) AS day FROM stages st "
+        "JOIN tournaments t USING (tournament_id) JOIN series s USING (series_id) LEFT JOIN groups gr USING (stage_id) "
+        "LEFT JOIN games g ON g.group_id = gr.group_id AND g.state = 'played' "
+        "WHERE s.season_champions AND st.champion_id IS NOT NULL GROUP BY st.stage_id, s.slug"
+    ).fetchall()
+    return {r["stage_id"]: (r["slug"], r["champion_id"], r["day"]) for r in rows if r["day"]}  # fmt: skip
+
+
 def derive_season_champions(*, conn: DictConnection, run_id: int) -> None:
-    """Replaces the run's season champions, one row a champion of each finished top group. Raises
-    RunNotRunning."""
+    """Replaces the run's season champions: one row a champion of each finished top group, or a stage's recorded
+    champion, without points. Raises RunNotRunning."""
     require_running(conn, run_id)
     rows = conn.execute(
         "WITH top AS (SELECT DISTINCT ON (gr.stage_id) gr.stage_id, gr.group_id, s.slug FROM groups gr "
@@ -81,7 +93,12 @@ def derive_season_champions(*, conn: DictConnection, run_id: int) -> None:
         _, games, days = stages.setdefault(r["stage_id"], (r["series"], [], []))
         games.append(seats_of(r))
         days.append(r["date"])
-    out = [
+    recorded = recorded_champions(conn)
+    out: list[tuple[int, int, int, str, bool, float, float, date]] = [
+        (run_id, stage, player, series, False, 0.0, 0.0, day)
+        for stage, (series, player, day) in recorded.items()
+    ]
+    out += [
         (
             run_id,
             stage,
@@ -93,7 +110,7 @@ def derive_season_champions(*, conn: DictConnection, run_id: int) -> None:
             max(days),
         )
         for stage, (series, games, days) in stages.items()
-        if stage not in unfinished
+        if stage not in unfinished and stage not in recorded
         for c in top_group_champions(games)
     ]
     with conn.transaction():

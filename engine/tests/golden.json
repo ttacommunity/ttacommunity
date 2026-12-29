@@ -151,5 +151,10 @@
     "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
     "derived": "e4dd14ce566f702cb908eee9c5cc3bd00af73aa31af04c2085c609a8ae3dadc8",
     "note": "a run also writes the team tables of seasons played by named teams, and a ruleset can take a podium from them; the invented season gained a season of two teams, so no real result moved"
+  },
+  "1.40.0": {
+    "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
+    "derived": "e4dd14ce566f702cb908eee9c5cc3bd00af73aa31af04c2085c609a8ae3dadc8",
+    "note": "a stage can record its champion, which a run names over the one its games give; the invented season records none, so no result of it moved"
   }
 }

@@ -59,7 +59,7 @@ func (s *server) GetAdminTournament(ctx context.Context, req GetAdminTournamentR
 	for j, se := range t.Seasons {
 		stages := make([]AdminStage, len(se.Stages))
 		for k, st := range se.Stages {
-			stages[k] = AdminStage{Label: st.Label, OriginalName: st.OriginalName, Note: st.Note, Number: st.Number, Games: st.Games,
+			stages[k] = AdminStage{Label: st.Label, OriginalName: st.OriginalName, Note: st.Note, Champion: st.Champion, Number: st.Number, Games: st.Games,
 				Finished: st.Finished, Players: st.Players}
 		}
 		seasons[j] = AdminSeason{Label: se.Label, OriginalName: se.OriginalName, Note: se.Note, HasGames: se.HasGames, Rated: se.Rated,
@@ -72,7 +72,7 @@ func (s *server) GetAdminTournament(ctx context.Context, req GetAdminTournamentR
 	out := AdminTournament{Slug: t.Slug, Name: t.Name, OriginalName: t.OriginalName, Parent: t.Parent, Description: t.Description,
 		IsGroup: t.IsGroup, Games: t.Games, FirstGame: dateOf(t.FirstGame), LastGame: dateOf(t.LastGame), Kind: TournamentKind(t.Kind),
 		RulesetId:    t.Ruleset,
-		TopDivisions: append([]string{}, t.TopDivisions...), Visible: t.Visible, Rated: t.Rated, SuperblitzRated: t.SuperBlitzRated, Community: t.Community, Blitz: t.Blitz, Bracket: t.Bracket, PointsTables: PointsTables(t.PointsTables), CardShown: t.CardShown, HallPanel: t.HallPanel,
+		TopDivisions: append([]string{}, t.TopDivisions...), Visible: t.Visible, Rated: t.Rated, SuperblitzRated: t.SuperBlitzRated, Community: t.Community, Blitz: t.Blitz, Bracket: t.Bracket, PointsTables: PointsTables(t.PointsTables), CardShown: t.CardShown, HallPanel: t.HallPanel, SeasonChampions: t.SeasonChampions,
 		Points2p: append(PlacePoints{}, t.Points[2]...), Points3p: append(PlacePoints{}, t.Points[3]...),
 		Points4p: append(PlacePoints{}, t.Points[4]...), SeasonName: t.SeasonName, StageName: t.StageName, Card: tournamentCard(t.Card),
 		Stories: storyList(t.Stories), RatedPlayerCounts: append([]int{}, t.RatedPlayerCounts...), Regulations: t.Regulations,
@@ -244,6 +244,15 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		}
 		c.StageNotes = *b.StageNotes
 	}
+	if b.StageChampions != nil {
+		c.StageChampions = map[string]string{}
+		for stage, name := range *b.StageChampions {
+			if stage == "" || len(stage) > 64 || len(name) > 64 {
+				return store.SeasonChange{}, "a stage's label is 1 to 64 characters and a player's name at most 64"
+			}
+			c.StageChampions[stage] = strings.TrimSpace(name)
+		}
+	}
 	if b.MoveToTournament != nil && strings.TrimSpace(*b.MoveToTournament) != "" {
 		m := strings.TrimSpace(*b.MoveToTournament)
 		c.MoveToTournament = &m
@@ -256,7 +265,7 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		c.StageLabels = *b.StageLabels
 	}
 	if c.Podium == nil && !c.ClearPodium && c.Rated == nil && c.InChampions == nil && c.InCommunity == nil && c.RunHere == nil &&
-		c.Organiser == nil && c.SortDate == nil && !c.ClearSortDate && c.Ruleset == nil && c.TimeoutPenalty == nil && c.MissedRoundPoints == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil &&
+		c.Organiser == nil && c.SortDate == nil && !c.ClearSortDate && c.Ruleset == nil && c.TimeoutPenalty == nil && c.MissedRoundPoints == nil && c.Note == nil && len(c.StageNotes) == 0 && len(c.StageChampions) == 0 && c.MoveToTournament == nil &&
 		c.NewSeason == nil && len(c.StageLabels) == 0 {
 		return store.SeasonChange{}, "nothing to change"
 	}

@@ -84,6 +84,9 @@ export function setNote(slug: string, label: string, stage: string, note: string
   const change: Schemas['SeasonChange'] = stage === '' ? { note: note.trim() } : { stage_notes: { [stage]: note.trim() } };
   return to(season(slug, label), 'PATCH', change);
 }
+/** setStageChampion records a stage's champion by name, trimmed; an empty one removes it. */
+export const setStageChampion = (slug: string, label: string, stage: string, name: string) =>
+  to(season(slug, label), 'PATCH', { stage_champions: { [stage]: name.trim() } });
 /** setOrganiser saves who organised a season, trimmed; an empty name removes it. */
 export const setOrganiser = (slug: string, label: string, name: string) => to(season(slug, label), 'PATCH', { organiser: name.trim() });
 /** setSortDate places a season among its tournament's seasons by day (YYYY-MM-DD); an empty day places it by its first game again. */

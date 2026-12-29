@@ -6941,8 +6941,8 @@ paths:
       summary: Change a season's settings, notes or podium
       description: |
         Only what is given changes: whether it is rated, among the champions or in the community
-        leaderboard, its time-out penalty, its organiser, its note and its stages' notes (an empty
-        note removes one), its podium set by hand (clear_podium removes it, so the recorded or derived one
+        leaderboard, its time-out penalty, its organiser, its note and its stages' notes and champions (an
+        empty one removes it), its podium set by hand (clear_podium removes it, so the recorded or derived one
         shows), its stages' names, and its label or tournament, which take its notes, podiums and community
         quarter with it. Audited. The Origin must be the admin site.
       parameters:
@@ -10150,7 +10150,7 @@ components:
           $ref: "#/components/schemas/Role"
     AdminTournament:
       type: object
-      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, points_tables, card_shown, hall_panel, card, stories, regulations, cge_regulations, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
+      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, season_champions, visible, rated, superblitz_rated, community, blitz, bracket, points_tables, card_shown, hall_panel, card, stories, regulations, cge_regulations, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
       properties:
         original_name:
           description: The name it came in with, kept when it is renamed
@@ -10177,6 +10177,9 @@ components:
           type: string
           format: date
           nullable: true
+        season_champions:
+          description: It keeps a champion for each stage, or each season of one stage, such as a ladder's round
+          type: boolean
         season_name:
           description: What it calls a season, as admin set it; empty for the default, Season
           type: string
@@ -10589,8 +10592,11 @@ components:
           type: integer
     AdminStage:
       type: object
-      required: [label, original_name, note, number, games, finished, players]
+      required: [label, original_name, note, champion, number, games, finished, players]
       properties:
+        champion:
+          description: Its champion as admin or the organisers recorded it; empty for none
+          type: string
         number:
           description: Its number (CGE's, else the last number in its label), 0 for none
           type: integer
@@ -10703,6 +10709,14 @@ components:
           additionalProperties:
             type: string
             maxLength: 2000
+        stage_champions:
+          description: |
+            Champions by stage label, each a player's name; an empty name removes one, so the games decide it
+            again. From the next run, in a tournament that keeps a champion a stage
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 64
         podium:
           $ref: "#/components/schemas/PodiumSetting"
         clear_podium:

@@ -389,6 +389,15 @@ func (f *fakeAdmins) ChangeSeason(ctx context.Context, slug, season string, c st
 			return nil
 		}},
 		{c.Note != nil, func() error { return f.SetNote(ctx, slug, season, "", *c.Note) }},
+		{len(c.StageChampions) > 0, func() error {
+			for _, stage := range slices.Sorted(maps.Keys(c.StageChampions)) {
+				if c.StageChampions[stage] == "ghost" {
+					return store.ErrNoPlayer
+				}
+				f.notes = append(f.notes, fmt.Sprintf("stage %s|%s won by %q", season, stage, c.StageChampions[stage]))
+			}
+			return nil
+		}},
 		{len(c.StageLabels) > 0, func() error {
 			for _, from := range slices.Sorted(maps.Keys(c.StageLabels)) {
 				f.notes = append(f.notes, fmt.Sprintf("stage %s|%s named %s", season, from, c.StageLabels[from]))

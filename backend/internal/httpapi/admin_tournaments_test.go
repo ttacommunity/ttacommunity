@@ -139,6 +139,18 @@ func TestAnOrganiserSetsAndClearsASeasonsPodium(t *testing.T) {
 	}
 }
 
+func TestAnOrganiserRecordsAndRemovesAStagesChampion(t *testing.T) {
+	f := &fakeAdmins{}
+	rec := adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/ladder/seasons/1", "https://ttac-admin.example",
+		`{"stage_champions": {"Round 1": " alder440 ", "Round 2": ""}}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("PATCH stage champions = %d %s, want 204", rec.Code, rec.Body)
+	}
+	if want := `stage 1|Round 1 won by "alder440"|stage 1|Round 2 won by ""`; strings.Join(f.notes, "|") != want {
+		t.Errorf("changes = %q, want %q", f.notes, want)
+	}
+}
+
 func TestASharedPlaceReachesTheStore(t *testing.T) {
 	f := &fakeAdmins{}
 	rec := adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example",
@@ -171,6 +183,8 @@ func TestPodiumChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
 		{"a sort date that is no day", "/v1/admin/tournaments/worlds/seasons/2025", site, `{"sort_date": "2025-02-30"}`, http.StatusBadRequest},
 		{"a sort date set and cleared at once", "/v1/admin/tournaments/worlds/seasons/2025", site, `{"sort_date": "2025-06-01", "clear_sort_date": true}`, http.StatusBadRequest},
 		{"no such ruleset", "/v1/admin/tournaments/worlds/seasons/2025", site, `{"ruleset_id": 99}`, http.StatusBadRequest},
+		{"a stage's champion who is no player", "/v1/admin/tournaments/worlds/seasons/2025", site, `{"stage_champions": {"Round 1": "ghost"}}`, http.StatusBadRequest},
+		{"a champion of no stage", "/v1/admin/tournaments/worlds/seasons/2025", site, `{"stage_champions": {"": "a"}}`, http.StatusBadRequest},
 		{"a sort date for no such season", "/v1/admin/tournaments/worlds/seasons/1999", site, `{"sort_date": "2025-06-01"}`, http.StatusNotFound},
 	}
 	for _, tt := range tests {

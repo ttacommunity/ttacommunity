@@ -4538,8 +4538,8 @@ export interface paths {
         /**
          * Change a season's settings, notes or podium
          * @description Only what is given changes: whether it is rated, among the champions or in the community
-         *     leaderboard, its time-out penalty, its organiser, its note and its stages' notes (an empty
-         *     note removes one), its podium set by hand (clear_podium removes it, so the recorded or derived one
+         *     leaderboard, its time-out penalty, its organiser, its note and its stages' notes and champions (an
+         *     empty one removes it), its podium set by hand (clear_podium removes it, so the recorded or derived one
          *     shows), its stages' names, and its label or tournament, which take its notes, podiums and community
          *     quarter with it. Audited. The Origin must be the admin site.
          */
@@ -6326,6 +6326,8 @@ export interface components {
              * @description The date of its last game; null for none
              */
             last_game: string | null;
+            /** @description It keeps a champion for each stage, or each season of one stage, such as a ladder's round */
+            season_champions: boolean;
             /** @description What it calls a season, as admin set it; empty for the default, Season */
             season_name: string;
             /** @description What it calls a stage, as admin set it; empty for the default, Stage */
@@ -6573,6 +6575,8 @@ export interface components {
             next_number: number;
         };
         AdminStage: {
+            /** @description Its champion as admin or the organisers recorded it; empty for none */
+            champion: string;
             /** @description Its number (CGE's, else the last number in its label), 0 for none */
             number: number;
             games: number;
@@ -6642,6 +6646,13 @@ export interface components {
             note?: string;
             /** @description Notes by stage label; an empty note removes one */
             stage_notes?: {
+                [key: string]: string;
+            };
+            /**
+             * @description Champions by stage label, each a player's name; an empty name removes one, so the games decide it
+             *     again. From the next run, in a tournament that keeps a champion a stage
+             */
+            stage_champions?: {
                 [key: string]: string;
             };
             podium?: components["schemas"]["PodiumSetting"];

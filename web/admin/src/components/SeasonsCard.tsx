@@ -129,7 +129,7 @@ export default function SeasonsCard({
                 }}
               />
             )}
-            {shown.includes(se.label) && <StagesTable slug={t.slug} season={se.label} rows={stageRows(se.stages)} all={se.stages} onReload={onReload} />}
+            {shown.includes(se.label) && <StagesTable slug={t.slug} season={se.label} rows={stageRows(se.stages)} all={se.stages} champions={t.season_champions} onReload={onReload} />}
             <label className="season-rated">
               <input
                 id={fieldId('season-rated', se.label)}
