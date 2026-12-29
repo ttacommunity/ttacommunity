@@ -562,6 +562,7 @@ func (r *recordingPulseRatings) PulseMatchesPage(_ context.Context, filter store
 
 func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
+	sealedNow, rawSealedNow := 1434.5, 1732.0
 	r := &fakeRatings{
 		pulseSeasons: []store.PulseSeasonRow{
 			{Slug: "s1-2026", Name: "Season 1", StartsAt: now, EndsAt: now.Add(90 * 24 * time.Hour), Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", SealLeadDays: 2},
@@ -571,7 +572,7 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 			SeasonName: "Season 1",
 			Mode:       "2v2",
 			Individual: []pulse.StandingRow{
-				{Rank: 1, Name: "PulseAlpha"},
+				{Rank: 1, Name: "PulseAlpha", RangeSealedNow: &sealedNow, RawRangeSealedNow: &rawSealedNow},
 				{Rank: 2, Name: "PulseGamma"},
 			},
 			Pairs: []pulse.PairStandingRow{
@@ -605,8 +606,10 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	}
 	var got struct {
 		Entries []struct {
-			Player  string  `json:"player"`
-			Country *string `json:"country"`
+			Player            string   `json:"player"`
+			Country           *string  `json:"country"`
+			RangeSealedNow    *float64 `json:"range_sealed_now"`
+			RawRangeSealedNow *float64 `json:"raw_range_sealed_now"`
 		} `json:"entries"`
 		Pairs []struct {
 			PlayerACountry *string `json:"player_a_country"`
@@ -618,6 +621,13 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	}
 	if len(got.Entries) != 2 || got.Entries[0].Country == nil || *got.Entries[0].Country != "DE" || got.Entries[1].Country != nil {
 		t.Errorf("entries countries = %+v, want [DE, nil]", got.Entries)
+	}
+	if got.Entries[0].RangeSealedNow == nil || *got.Entries[0].RangeSealedNow != 1434.5 ||
+		got.Entries[0].RawRangeSealedNow == nil || *got.Entries[0].RawRangeSealedNow != 1732.0 {
+		t.Errorf("entry[0] sealed now = (%v, %v), want (1434.5, 1732.0)", got.Entries[0].RangeSealedNow, got.Entries[0].RawRangeSealedNow)
+	}
+	if got.Entries[1].RangeSealedNow != nil || got.Entries[1].RawRangeSealedNow != nil {
+		t.Errorf("entry[1] sealed now = (%v, %v), want (nil, nil)", got.Entries[1].RangeSealedNow, got.Entries[1].RawRangeSealedNow)
 	}
 	if len(got.Pairs) != 1 || got.Pairs[0].PlayerACountry == nil || *got.Pairs[0].PlayerACountry != "DE" || got.Pairs[0].PlayerBCountry == nil || *got.Pairs[0].PlayerBCountry != "PL" {
 		t.Errorf("pairs countries = %+v, want [DE, PL]", got.Pairs)

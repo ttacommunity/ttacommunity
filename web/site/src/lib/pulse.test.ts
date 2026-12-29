@@ -1007,6 +1007,7 @@ describe('ratingBandTooltip', () => {
       lo: 1301,
       hi: 1591,
       deps: undefined,
+      sealedNow: undefined,
       want: 'Now 1464 (−163 / +127)',
     },
     {
@@ -1015,7 +1016,35 @@ describe('ratingBandTooltip', () => {
       lo: 1301,
       hi: 1591,
       deps: [],
+      sealedNow: null,
       want: 'Now 1464 (−163 / +127)',
+    },
+    {
+      name: 'sealed now negative delta without dependencies',
+      score: 1090.9,
+      lo: 978,
+      hi: 1182,
+      deps: [],
+      sealedNow: 1072.2,
+      want: 'Now 1091 (−113 / +91) · If sealed now: 1072 (−19)',
+    },
+    {
+      name: 'sealed now positive delta without dependencies',
+      score: 843.0,
+      lo: 734,
+      hi: 1036,
+      deps: undefined,
+      sealedNow: 871.5,
+      want: 'Now 843 (−109 / +193) · If sealed now: 872 (+29)',
+    },
+    {
+      name: 'sealed now zero delta',
+      score: 1200.1,
+      lo: 1100,
+      hi: 1300,
+      deps: undefined,
+      sealedNow: 1200.4,
+      want: 'Now 1200 (−100 / +100) · If sealed now: 1200 (0)',
     },
     {
       name: 'lists capped and uncapped dependencies',
@@ -1026,10 +1055,11 @@ describe('ratingBandTooltip', () => {
         { player: 'CobaltFox', calibration_games: 3, calibration_target: 5, capped: true },
         { player: 'PineOwl', calibration_games: 2, calibration_target: 4, capped: false },
       ],
-      want: 'Now 1464 (−163 / +127) · Depends on: CobaltFox (3/5*), PineOwl (2/4)',
+      sealedNow: 1434.1,
+      want: 'Now 1464 (−163 / +127) · If sealed now: 1434 (−30) · Depends on: CobaltFox (3/5*), PineOwl (2/4)',
     },
-  ])('$name', ({ score, lo, hi, deps, want }) => {
-    expect(ratingBandTooltip(score, lo, hi, deps)).toBe(want);
+  ])('$name', ({ score, lo, hi, deps, sealedNow, want }) => {
+    expect(ratingBandTooltip(score, lo, hi, deps, sealedNow)).toBe(want);
   });
 });
 
@@ -1158,27 +1188,27 @@ describe('effectiveSealLeadDays, ratingBandNote, and seasonSealNotice', () => {
     {
       name: 'default 14 days',
       season: long90d(14),
-      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 2 weeks before season end). Dot = current score.',
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 2 weeks before season end). Dot = current score, tick = if sealed now.',
     },
     {
       name: 'disabled (0 days)',
       season: long90d(0),
-      want: 'Projected score range once uncalibrated opponents finish 5 games (seals at season end). Dot = current score.',
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals at season end). Dot = current score, tick = if sealed now.',
     },
     {
       name: 'short season with 14-day default',
       season: short8d(14),
-      want: 'Projected score range once uncalibrated opponents finish 5 games (seals at season end). Dot = current score.',
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals at season end). Dot = current score, tick = if sealed now.',
     },
     {
       name: '1 day',
       season: long90d(1),
-      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 1 day before season end). Dot = current score.',
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 1 day before season end). Dot = current score, tick = if sealed now.',
     },
     {
       name: '2 days',
       season: short8d(2),
-      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 2 days before season end). Dot = current score.',
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 2 days before season end). Dot = current score, tick = if sealed now.',
     },
   ])('ratingBandNote: $name', ({ season, want }) => {
     expect(ratingBandNote(5, season)).toBe(want);

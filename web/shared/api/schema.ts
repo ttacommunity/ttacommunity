@@ -11258,6 +11258,10 @@ export interface components {
             range_high?: number | null;
             raw_range_low?: number | null;
             raw_range_high?: number | null;
+            /** @description Projected conservative score if the season sealed right now (absent once sealed or when no uncalibrated impact applies) */
+            range_sealed_now?: number | null;
+            /** @description Projected raw rating if the season sealed right now (absent once sealed or when no uncalibrated impact applies) */
+            raw_range_sealed_now?: number | null;
             range_depends_on?: components["schemas"]["PulseBandDependency"][];
             games: number;
             wins: number;

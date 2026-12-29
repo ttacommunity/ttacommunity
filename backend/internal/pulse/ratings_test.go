@@ -2,6 +2,7 @@
 package pulse
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -279,8 +280,8 @@ func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
 	if b := byName["Beta"]; b.Provisional || b.RangeLow == nil || b.RangeHigh == nil || *b.RangeHigh <= *b.RangeLow {
 		t.Errorf("calibrated Beta (5 credits vs uncalibrated opponents) = %+v, want non-nil band", b)
 	}
-	if g := byName["Gamma"]; g.RangeLow != nil || g.RangeHigh != nil {
-		t.Errorf("Gamma only faced calibrated Beta, got range (%v, %v), want nil", g.RangeLow, g.RangeHigh)
+	if g := byName["Gamma"]; g.RangeSealedNow == nil || len(g.RangeDependsOn) != 0 {
+		t.Errorf("Gamma (only faced calibrated Beta with uncalibrated dependencies) = %+v, want seal-now band and empty RangeDependsOn", g)
 	}
 }
 
@@ -1154,6 +1155,324 @@ func TestRangeDependsOn(t *testing.T) {
 		}
 		if !slices.Equal(alpha.RangeDependsOn, want) {
 			t.Errorf("Alpha overall RangeDependsOn = %+v, want %+v", alpha.RangeDependsOn, want)
+		}
+	})
+}
+
+func TestSealUsesLeaveOneOutForUncalibratedOpponents(t *testing.T) {
+	base := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	now := base.Add(24 * time.Hour)
+	pl := func(id int64, name string, standing int) FinishedPlayer {
+		st := standing
+		return FinishedPlayer{PlayerID: id, Name: name, Result: "finished", Standing: &st}
+	}
+	duel := func(id int64, aID int64, aName string, bID int64, bName string, aWon bool) FinishedMatch {
+		aSt, bSt := 1, 2
+		if !aWon {
+			aSt, bSt = 2, 1
+		}
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match1v1,
+			FinishedAt: base.Add(time.Duration(id) * time.Minute),
+			Players:    []FinishedPlayer{pl(aID, aName, aSt), pl(bID, bName, bSt)},
+		}
+	}
+	findRow := func(out SeasonStandings, id int64) StandingRow {
+		t.Helper()
+		for _, r := range out.Individual {
+			if r.PlayerID == id {
+				return r
+			}
+		}
+		t.Fatalf("player %d missing from standings", id)
+		return StandingRow{}
+	}
+
+	coreMatches := []FinishedMatch{}
+	mid := int64(1)
+	coreIDs := []int64{10, 11, 12, 13}
+	coreNames := []string{"Alpha", "Beta", "Delta", "Epsilon"}
+	for i := 0; i < len(coreIDs); i++ {
+		for j := i + 1; j < len(coreIDs); j++ {
+			coreMatches = append(coreMatches, duel(mid, coreIDs[i], coreNames[i], coreIDs[j], coreNames[j], (i+j)%2 == 0))
+			mid++
+			coreMatches = append(coreMatches, duel(mid, coreIDs[i], coreNames[i], coreIDs[j], coreNames[j], (i+j)%2 == 1))
+			mid++
+		}
+	}
+	eng := NewRatingEngine()
+
+	t.Run("1-game uncalibrated opponent leaves winner rating and delta unchanged", func(t *testing.T) {
+		matches := append(append([]FinishedMatch(nil), coreMatches...),
+			duel(mid, 10, "Alpha", 20, "Gamma", true),
+		)
+		open := eng.RateAt(matches, now)
+		sealed := eng.RateSeason(matches, now, true)
+		if !sealed.Settled {
+			t.Fatalf("sealed standings did not settle")
+		}
+		aOpen, aSeal := findRow(open, 10), findRow(sealed, 10)
+		if aSeal.Rating != aOpen.Rating || aSeal.ConservativeRating != aOpen.ConservativeRating {
+			t.Errorf("Alpha sealed = (r=%.1f cons=%.1f), want open (r=%.1f cons=%.1f) with zero self-reference",
+				aSeal.Rating, aSeal.ConservativeRating, aOpen.Rating, aOpen.ConservativeRating)
+		}
+		dOpen := open.MatchDeltas[MatchPlayerKey{MatchID: mid, PlayerID: 10}]
+		dSeal := sealed.MatchDeltas[MatchPlayerKey{MatchID: mid, PlayerID: 10}]
+		if dSeal.Delta != dOpen.Delta {
+			t.Errorf("Alpha vs Gamma sealed delta = %.1f, want %.1f", dSeal.Delta, dOpen.Delta)
+		}
+		if dSeal.Provisional {
+			t.Errorf("sealed match delta should not be provisional")
+		}
+		gamma := findRow(sealed, 20)
+		if gamma.Rating >= 1500 || !gamma.Provisional || gamma.Rank != 0 {
+			t.Errorf("Gamma sealed = %+v, want rating < 1500, provisional, rank 0", gamma)
+		}
+	})
+
+	t.Run("2-game uncalibrated opponent uses leave-one-out prior per match", func(t *testing.T) {
+		matchA := mid
+		matchB := mid + 1
+		matches := append(append([]FinishedMatch(nil), coreMatches...),
+			duel(matchA, 21, "Zeta", 10, "Alpha", true),
+			duel(matchB, 11, "Beta", 21, "Zeta", true),
+		)
+		sealed := eng.RateSeason(matches, now, true)
+		if !sealed.Settled {
+			t.Fatalf("sealed standings did not settle")
+		}
+		// Compare Alpha's match A delta against beating/losing to neutral (1500, 350):
+		// Zeta lost match B to Beta, so Zeta's LOO prior in match A is < 1500 (Alpha loses more).
+		onlyA := append(append([]FinishedMatch(nil), coreMatches...),
+			duel(matchA, 21, "Zeta", 10, "Alpha", true),
+		)
+		sealedOnlyA := eng.RateSeason(onlyA, now, true)
+		dA := sealed.MatchDeltas[MatchPlayerKey{MatchID: matchA, PlayerID: 10}].Delta
+		dANeutral := sealedOnlyA.MatchDeltas[MatchPlayerKey{MatchID: matchA, PlayerID: 10}].Delta
+		if dA >= dANeutral {
+			t.Errorf("Alpha match A delta with Zeta LOO = %.1f, want < %.1f (Zeta lost match B)", dA, dANeutral)
+		}
+		// Beta's match B sees Zeta's LOO prior from winning match A (> 1500), so Beta gains more than vs neutral.
+		onlyB := append(append([]FinishedMatch(nil), coreMatches...),
+			duel(matchB, 11, "Beta", 21, "Zeta", true),
+		)
+		sealedOnlyB := eng.RateSeason(onlyB, now, true)
+		dB := sealed.MatchDeltas[MatchPlayerKey{MatchID: matchB, PlayerID: 11}].Delta
+		dBNeutral := sealedOnlyB.MatchDeltas[MatchPlayerKey{MatchID: matchB, PlayerID: 11}].Delta
+		if dB <= dBNeutral {
+			t.Errorf("Beta match B delta with Zeta LOO = %.1f, want > %.1f (Zeta won match A)", dB, dBNeutral)
+		}
+		// Zeta's own rating uses both matches (1-1), between winning only A and losing only B.
+		zeta := findRow(sealed, 21)
+		zetaOnlyA := findRow(sealedOnlyA, 21)
+		zetaOnlyB := findRow(sealedOnlyB, 21)
+		if zeta.Rating >= zetaOnlyA.Rating || zeta.Rating <= zetaOnlyB.Rating {
+			t.Errorf("Zeta sealed rating = %.1f, want between %.1f (only loss B) and %.1f (only win A)",
+				zeta.Rating, zetaOnlyB.Rating, zetaOnlyA.Rating)
+		}
+		if zeta.Games != 2 || !zeta.Provisional || zeta.Rank != 0 {
+			t.Errorf("Zeta sealed = %+v, want 2 games, provisional, rank 0", zeta)
+		}
+	})
+
+	t.Run("2v2 fixed pair uses leave-one-out for uncalibrated opposing pair", func(t *testing.T) {
+		teamMatch := func(id int64, p1, p2, p3, p4 FinishedPlayer, t1Won bool) FinishedMatch {
+			p1.Team, p2.Team = 1, 1
+			p3.Team, p4.Team = 2, 2
+			r1, r2 := "finished", "finished"
+			s1, s2 := 200, 150
+			if !t1Won {
+				s1, s2 = 150, 200
+			}
+			p1.Result, p2.Result, p3.Result, p4.Result = r1, r1, r2, r2
+			p1.Score, p2.Score, p3.Score, p4.Score = &s1, &s1, &s2, &s2
+			return FinishedMatch{
+				MatchID:    id,
+				Mode:       Match2v2,
+				FinishedAt: base.Add(time.Duration(id) * time.Minute),
+				Players:    []FinishedPlayer{p1, p2, p3, p4},
+			}
+		}
+		fp := func(id int64, name string) FinishedPlayer {
+			return FinishedPlayer{PlayerID: id, Name: name, IsFixedPair: true}
+		}
+		var m2v2 []FinishedMatch
+		id := int64(1)
+		// Build a calibrated core of 4 fixed pairs (each plays 6 games across 3 distinct opposing pairs),
+		// then have calibrated pair (1,2) beat 1-game opposing pair (9,10).
+		corePairs := [][2]FinishedPlayer{
+			{fp(1, "P1"), fp(2, "P2")},
+			{fp(3, "P3"), fp(4, "P4")},
+			{fp(5, "P5"), fp(6, "P6")},
+			{fp(7, "P7"), fp(8, "P8")},
+		}
+		for i := 0; i < len(corePairs); i++ {
+			for j := i + 1; j < len(corePairs); j++ {
+				m2v2 = append(m2v2, teamMatch(id, corePairs[i][0], corePairs[i][1], corePairs[j][0], corePairs[j][1], (i+j)%2 == 0))
+				id++
+				m2v2 = append(m2v2, teamMatch(id, corePairs[i][0], corePairs[i][1], corePairs[j][0], corePairs[j][1], (i+j)%2 == 1))
+				id++
+			}
+		}
+		m2v2 = append(m2v2, teamMatch(id, fp(1, "P1"), fp(2, "P2"), fp(9, "P9"), fp(10, "P10"), true))
+		open := eng.RateMode(Match2v2, m2v2, now, false)
+		sealed := eng.RateMode(Match2v2, m2v2, now, true)
+		findPair := func(out SeasonStandings, a, b string) PairStandingRow {
+			t.Helper()
+			for _, p := range out.Pairs {
+				if p.PlayerA == a && p.PlayerB == b {
+					return p
+				}
+			}
+			t.Fatalf("pair %s/%s missing", a, b)
+			return PairStandingRow{}
+		}
+		pOpen, pSeal := findPair(open, "P1", "P2"), findPair(sealed, "P1", "P2")
+		if pSeal.Rating != pOpen.Rating || pSeal.ConservativeRating != pOpen.ConservativeRating {
+			t.Errorf("fixed pair P1/P2 sealed = (r=%.1f cons=%.1f), want open (r=%.1f cons=%.1f)",
+				pSeal.Rating, pSeal.ConservativeRating, pOpen.Rating, pOpen.ConservativeRating)
+		}
+		newPair := findPair(sealed, "P9", "P10")
+		if newPair.Rating >= 1500 || !newPair.Provisional {
+			t.Errorf("1-game pair P9/P10 sealed = %+v, want rating < 1500 and provisional", newPair)
+		}
+	})
+}
+
+func TestRangeSealedNowAndSecondOrderBand(t *testing.T) {
+	base := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	now := base.Add(24 * time.Hour)
+	pl := func(id int64, name string, standing int) FinishedPlayer {
+		st := standing
+		return FinishedPlayer{PlayerID: id, Name: name, Result: "finished", Standing: &st}
+	}
+	duel := func(id int64, aID int64, aName string, bID int64, bName string, aWon bool) FinishedMatch {
+		aSt, bSt := 1, 2
+		if !aWon {
+			aSt, bSt = 2, 1
+		}
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match1v1,
+			FinishedAt: base.Add(time.Duration(id) * time.Minute),
+			Players:    []FinishedPlayer{pl(aID, aName, aSt), pl(bID, bName, bSt)},
+		}
+	}
+	match3p := func(id int64, ids [3]int64, names [3]string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match3p,
+			FinishedAt: base.Add(time.Duration(id) * time.Minute),
+			Players:    []FinishedPlayer{pl(ids[0], names[0], 1), pl(ids[1], names[1], 2), pl(ids[2], names[2], 3)},
+		}
+	}
+	findRow := func(out SeasonStandings, id int64) StandingRow {
+		t.Helper()
+		for _, r := range out.Individual {
+			if r.PlayerID == id {
+				return r
+			}
+		}
+		t.Fatalf("player %d missing from standings", id)
+		return StandingRow{}
+	}
+
+	// Uncalibrated Zeta (20, 2 games) beats Alpha (10) twice DURING Alpha's calibration window,
+	// while Delta (12) and Epsilon (13) beat Zeta during theirs — creating a 2nd-order ripple
+	// into Beta (11), who never plays Zeta directly. An isolated clique (30..33) has zero ripple.
+	var matches []FinishedMatch
+	mid := int64(1)
+	matches = append(matches,
+		duel(mid, 20, "Zeta", 10, "Alpha", true),
+		duel(mid+1, 20, "Zeta", 10, "Alpha", true),
+		duel(mid+2, 20, "Zeta", 12, "Delta", false),
+		duel(mid+3, 20, "Zeta", 13, "Epsilon", false),
+	)
+	mid += 4
+	coreIDs := []int64{10, 11, 12, 13}
+	coreNames := []string{"Alpha", "Beta", "Delta", "Epsilon"}
+	for i := 0; i < len(coreIDs); i++ {
+		for j := i + 1; j < len(coreIDs); j++ {
+			matches = append(matches, duel(mid, coreIDs[i], coreNames[i], coreIDs[j], coreNames[j], (i+j)%2 == 0))
+			mid++
+			matches = append(matches, duel(mid, coreIDs[i], coreNames[i], coreIDs[j], coreNames[j], (i+j)%2 == 1))
+			mid++
+		}
+	}
+
+	isoIDs := []int64{30, 31, 32, 33}
+	isoNames := []string{"IsoA", "IsoB", "IsoC", "IsoD"}
+	for i := 0; i < len(isoIDs); i++ {
+		for j := i + 1; j < len(isoIDs); j++ {
+			matches = append(matches, duel(mid, isoIDs[i], isoNames[i], isoIDs[j], isoNames[j], (i+j)%2 == 0))
+			mid++
+			matches = append(matches, duel(mid, isoIDs[i], isoNames[i], isoIDs[j], isoNames[j], (i+j)%2 == 1))
+			mid++
+		}
+	}
+
+	eng := NewRatingEngine()
+	open := eng.RateMode(Match1v1, matches, now, false)
+	sealed := eng.RateMode(Match1v1, matches, now, true)
+
+	alpha, alphaSealed := findRow(open, 10), findRow(sealed, 10)
+	if alpha.RangeLow == nil || alpha.RangeHigh == nil || alpha.RangeSealedNow == nil || alpha.RawRangeSealedNow == nil {
+		t.Fatalf("Alpha band fields = (lo=%v hi=%v seal=%v rawSeal=%v), want all non-nil",
+			alpha.RangeLow, alpha.RangeHigh, alpha.RangeSealedNow, alpha.RawRangeSealedNow)
+	}
+	if *alpha.RangeSealedNow != alphaSealed.ConservativeRating || *alpha.RawRangeSealedNow != alphaSealed.Rating {
+		t.Errorf("Alpha seal preview = (cons=%.1f raw=%.1f), want (cons=%.1f raw=%.1f)",
+			*alpha.RangeSealedNow, *alpha.RawRangeSealedNow, alphaSealed.ConservativeRating, alphaSealed.Rating)
+	}
+	if len(alpha.RangeDependsOn) == 0 {
+		t.Errorf("Alpha RangeDependsOn empty, want Zeta")
+	}
+
+	beta, betaSealed := findRow(open, 11), findRow(sealed, 11)
+	if math.Abs(betaSealed.ConservativeRating-beta.ConservativeRating) < 1.0 {
+		t.Fatalf("test fixture did not produce >=1.0 2nd-order seal shift for Beta: open=%.1f sealed=%.1f",
+			beta.ConservativeRating, betaSealed.ConservativeRating)
+	}
+	if beta.RangeLow == nil || beta.RangeHigh == nil || beta.RangeSealedNow == nil || beta.RawRangeSealedNow == nil {
+		t.Fatalf("Beta (2nd-order ripple) band fields = (lo=%v hi=%v seal=%v rawSeal=%v), want all non-nil",
+			beta.RangeLow, beta.RangeHigh, beta.RangeSealedNow, beta.RawRangeSealedNow)
+	}
+	if *beta.RangeSealedNow != betaSealed.ConservativeRating {
+		t.Errorf("Beta RangeSealedNow = %.1f, want %.1f", *beta.RangeSealedNow, betaSealed.ConservativeRating)
+	}
+	if len(beta.RangeDependsOn) != 0 {
+		t.Errorf("Beta RangeDependsOn = %+v, want empty (no direct uncalibrated opponent)", beta.RangeDependsOn)
+	}
+
+	iso := findRow(open, 30)
+	if iso.RangeLow != nil || iso.RangeHigh != nil || iso.RangeSealedNow != nil || iso.RawRangeSealedNow != nil {
+		t.Errorf("IsoA (isolated clique) band fields = (lo=%v hi=%v seal=%v rawSeal=%v), want all nil",
+			iso.RangeLow, iso.RangeHigh, iso.RangeSealedNow, iso.RawRangeSealedNow)
+	}
+
+	for _, r := range sealed.Individual {
+		if r.RangeSealedNow != nil || r.RawRangeSealedNow != nil {
+			t.Errorf("%s sealed preview = (%v, %v), want nil", r.Name, r.RangeSealedNow, r.RawRangeSealedNow)
+		}
+	}
+
+	t.Run("overall computes RangeSealedNow matching sealed overall", func(t *testing.T) {
+		combined := append([]FinishedMatch{}, matches...)
+		combined = append(combined,
+			match3p(mid, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Delta"}),
+			match3p(mid+1, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Delta"}),
+			match3p(mid+2, [3]int64{10, 11, 12}, [3]string{"Alpha", "Beta", "Delta"}),
+			match3p(mid+3, [3]int64{10, 11, 20}, [3]string{"Alpha", "Beta", "Zeta"}),
+		)
+		ovOpen := eng.RateMode(MatchOverall, combined, now, false)
+		ovSealed := eng.RateMode(MatchOverall, combined, now, true)
+		aOpen, aSeal := findRow(ovOpen, 10), findRow(ovSealed, 10)
+		if aOpen.RangeSealedNow == nil {
+			t.Fatalf("Alpha overall RangeSealedNow = nil, want %.1f", aSeal.ConservativeRating)
+		}
+		if *aOpen.RangeSealedNow != aSeal.ConservativeRating {
+			t.Errorf("Alpha overall RangeSealedNow = %.1f, want %.1f", *aOpen.RangeSealedNow, aSeal.ConservativeRating)
 		}
 	})
 }

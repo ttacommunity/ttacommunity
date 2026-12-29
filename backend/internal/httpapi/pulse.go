@@ -662,6 +662,8 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			RangeHigh:            floatPtr32(r.RangeHigh),
 			RawRangeLow:          floatPtr32(r.RawRangeLow),
 			RawRangeHigh:         floatPtr32(r.RawRangeHigh),
+			RangeSealedNow:       floatPtr32(r.RangeSealedNow),
+			RawRangeSealedNow:    floatPtr32(r.RawRangeSealedNow),
 			RangeDependsOn:       rangeDependsOn,
 			Games:                r.Games,
 			Wins:                 r.Wins,

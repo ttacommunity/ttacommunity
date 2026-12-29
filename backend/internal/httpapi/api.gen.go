@@ -7935,12 +7935,18 @@ type PulseStandingRow struct {
 	RangeDependsOn    *[]PulseBandDependency       `json:"range_depends_on,omitempty"`
 	RangeHigh         *float32                     `json:"range_high,omitempty"`
 	RangeLow          *float32                     `json:"range_low,omitempty"`
-	Rank              int                          `json:"rank"`
-	Rating            float32                      `json:"rating"`
-	RawRangeHigh      *float32                     `json:"raw_range_high,omitempty"`
-	RawRangeLow       *float32                     `json:"raw_range_low,omitempty"`
-	Rd                *float32                     `json:"rd,omitempty"`
-	Wins              int                          `json:"wins"`
+
+	// RangeSealedNow Projected conservative score if the season sealed right now (absent once sealed or when no uncalibrated impact applies)
+	RangeSealedNow *float32 `json:"range_sealed_now,omitempty"`
+	Rank           int      `json:"rank"`
+	Rating         float32  `json:"rating"`
+	RawRangeHigh   *float32 `json:"raw_range_high,omitempty"`
+	RawRangeLow    *float32 `json:"raw_range_low,omitempty"`
+
+	// RawRangeSealedNow Projected raw rating if the season sealed right now (absent once sealed or when no uncalibrated impact applies)
+	RawRangeSealedNow *float32 `json:"raw_range_sealed_now,omitempty"`
+	Rd                *float32 `json:"rd,omitempty"`
+	Wins              int      `json:"wins"`
 }
 
 // PulseStandingRowModePrimary defines model for PulseStandingRow.ModePrimary.

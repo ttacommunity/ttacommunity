@@ -123,19 +123,31 @@ function CalibrationRangeBand({
   hi,
   score,
   deps,
+  sealedNow,
 }: {
   lo: number;
   hi: number;
   score: number;
   deps?: readonly PulseBandDependency[] | null;
+  sealedNow?: number | null;
 }) {
   const place = bandPlace(score, lo, hi);
-  const tip = useTip(ratingBandTooltip(score, lo, hi, deps));
+  const sealPlace = sealedNow != null ? bandPlace(sealedNow, lo, hi) : null;
+  const tip = useTip(ratingBandTooltip(score, lo, hi, deps, sealedNow));
   return (
     <div className={`${statusClass('calibration')} pulse-range-band`} {...tip.props}>
       <span className="pulse-range-bound">{lo.toFixed(0)}</span>
       <svg className="pulse-range-track" viewBox="0 0 36 8" aria-hidden="true">
         <line className="pulse-range-line" x1="4" y1="4" x2="32" y2="4" />
+        {sealPlace != null && (
+          <line
+            className="pulse-range-seal"
+            x1={4 + (sealPlace.at * 28) / 100}
+            y1="0.75"
+            x2={4 + (sealPlace.at * 28) / 100}
+            y2="7.25"
+          />
+        )}
         <circle className="pulse-range-dot" cx={4 + (place.at * 28) / 100} cy="4" r="3" />
       </svg>
       <span className="pulse-range-bound">{hi.toFixed(0)}</span>
@@ -583,6 +595,7 @@ export default function PulseLeaderboardPanel({
                             hi={r.range_high}
                             score={r.conservative_rating}
                             deps={r.range_depends_on}
+                            sealedNow={r.range_sealed_now}
                           />
                         ) : (
                           <span className="pulse-rank-unranked">—</span>

@@ -298,6 +298,12 @@
   fill: var(--calibration);
 }
 
+.pulse-range-seal {
+  stroke: var(--calibration);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
 .pulse-onboarding {
   display: flex;
   flex-direction: column;

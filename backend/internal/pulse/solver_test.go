@@ -38,11 +38,11 @@ func TestTheCalibrationSolverRunsUntilThePriorsSettle(t *testing.T) {
 		t.Run(fmt.Sprintf("%d players, %d matches", c.players, c.matches), func(t *testing.T) {
 			season := duelSeason(3, c.players, c.matches)
 			maxTier, target, maxPerOpp := MaxInactivityTierForMode(Match1v1), CalibrationThresholdForMode(Match1v1), CalibrationMaxPerOpponentForMode(Match1v1)
-			priors, pairs, settled := solveCalibratedPriors(season, nil, maxTier, target, maxPerOpp, false)
+			priors, pairs, looIndiv, looPairs, settled := solveCalibratedPriors(season, nil, maxTier, target, maxPerOpp, false)
 			if !settled {
 				t.Fatal("the solver gave up before the priors settled")
 			}
-			again := runPass(true, true, season, updateGlicko2, priors, pairs, nil, true, false, maxTier, target, maxPerOpp)
+			again := runPass(true, true, season, updateGlicko2, priors, pairs, looIndiv, looPairs, nil, true, false, maxTier, target, maxPerOpp)
 			moved := 0.0
 			for id, next := range again.calibratedIndiv {
 				moved = math.Max(moved, math.Abs(next.rating-priors[id].rating))

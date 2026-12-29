@@ -177,6 +177,8 @@ type StandingRow struct {
 	RangeHigh            *float64
 	RawRangeLow          *float64
 	RawRangeHigh         *float64
+	RangeSealedNow       *float64
+	RawRangeSealedNow    *float64
 	RangeDependsOn       []BandDependency
 	Games                int
 	Wins                 int
@@ -253,6 +255,11 @@ type priorSnapshot struct {
 
 type pairKey struct {
 	low, high int64
+}
+
+type pairMatchKey struct {
+	matchID int64
+	pair    pairKey
 }
 
 func canonicalPair(a, b FinishedPlayer) (pairKey, string, string) {
@@ -341,20 +348,20 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 				postSeal = append(postSeal, m)
 			}
 		}
-		indivPriors, pairPriors, settled := solveCalibratedPriors(preSeal, nil, maxTier, calTarget, maxPerOpp, true)
-		pass := runPass(true, true, preSeal, updateGlicko2, indivPriors, pairPriors, nil, false, true, maxTier, calTarget, maxPerOpp)
+		indivPriors, pairPriors, looIndiv, looPairs, settled := solveCalibratedPriors(preSeal, nil, maxTier, calTarget, maxPerOpp, true)
+		pass := runPass(true, true, preSeal, updateGlicko2, indivPriors, pairPriors, looIndiv, looPairs, nil, false, true, maxTier, calTarget, maxPerOpp)
 		applyForwardMatches(&pass, postSeal, updateGlicko2, maxTier, calTarget)
-		standings := buildStandings(mode, pass, nil, nil, asOf, maxTier, calTarget, maxPerOpp)
+		standings := buildStandings(mode, pass, nil, nil, nil, asOf, maxTier, calTarget, maxPerOpp)
 		standings.Settled = settled
 		return standings
 	}
 
 	// Solve converged batch calibration priors via damped fixed-point relaxation (alpha = 0.5).
-	indivPriors, pairPriors, settled := solveCalibratedPriors(matches, nil, maxTier, calTarget, maxPerOpp, false)
+	indivPriors, pairPriors, _, _, settled := solveCalibratedPriors(matches, nil, maxTier, calTarget, maxPerOpp, false)
 
 	// Final pass: calibrated players hold their converged prior throughout their calibration window
 	// (preventing double valuation) and update chronologically once calibrated.
-	pass2 := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, nil, false, false, maxTier, calTarget, maxPerOpp)
+	pass2 := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, nil, nil, nil, false, false, maxTier, calTarget, maxPerOpp)
 
 	// Identify players still uncalibrated (< calTarget credits before the season seal cutoff).
 	uncalPlayers := make(map[int64]*ratingState)
@@ -363,7 +370,7 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 			uncalPlayers[id] = st
 		}
 	}
-	var lowPass, highPass *passResult
+	var lowPass, highPass, sealNowPass *passResult
 	if len(uncalPlayers) > 0 {
 		calRD := expectedCalibratedRD(calTarget)
 		lowOverrides := make(map[int64]priorSnapshot, len(uncalPlayers))
@@ -374,15 +381,17 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 			lowOverrides[id] = priorSnapshot{rating: lo, rd: calRD, vol: 0.06}
 			highOverrides[id] = priorSnapshot{rating: hi, rd: calRD, vol: 0.06}
 		}
-		lowIndiv, lowPair, lowSettled := solveCalibratedPriors(matches, lowOverrides, maxTier, calTarget, maxPerOpp, false)
-		highIndiv, highPair, highSettled := solveCalibratedPriors(matches, highOverrides, maxTier, calTarget, maxPerOpp, false)
-		settled = settled && lowSettled && highSettled
-		lp := runPass(true, true, matches, updateGlicko2, lowIndiv, lowPair, lowOverrides, false, false, maxTier, calTarget, maxPerOpp)
-		hp := runPass(true, true, matches, updateGlicko2, highIndiv, highPair, highOverrides, false, false, maxTier, calTarget, maxPerOpp)
-		lowPass, highPass = &lp, &hp
+		lowIndiv, lowPair, _, _, lowSettled := solveCalibratedPriors(matches, lowOverrides, maxTier, calTarget, maxPerOpp, false)
+		highIndiv, highPair, _, _, highSettled := solveCalibratedPriors(matches, highOverrides, maxTier, calTarget, maxPerOpp, false)
+		sealIndiv, sealPair, sealLOOIndiv, sealLOOPair, sealSettled := solveCalibratedPriors(matches, nil, maxTier, calTarget, maxPerOpp, true)
+		settled = settled && lowSettled && highSettled && sealSettled
+		lp := runPass(true, true, matches, updateGlicko2, lowIndiv, lowPair, nil, nil, lowOverrides, false, false, maxTier, calTarget, maxPerOpp)
+		hp := runPass(true, true, matches, updateGlicko2, highIndiv, highPair, nil, nil, highOverrides, false, false, maxTier, calTarget, maxPerOpp)
+		sp := runPass(true, true, matches, updateGlicko2, sealIndiv, sealPair, sealLOOIndiv, sealLOOPair, nil, false, true, maxTier, calTarget, maxPerOpp)
+		lowPass, highPass, sealNowPass = &lp, &hp, &sp
 	}
 
-	standings := buildStandings(mode, pass2, lowPass, highPass, asOf, maxTier, calTarget, maxPerOpp)
+	standings := buildStandings(mode, pass2, lowPass, highPass, sealNowPass, asOf, maxTier, calTarget, maxPerOpp)
 	standings.Settled = settled
 	return standings
 }
@@ -396,7 +405,7 @@ func solveCalibratedPriors(
 	calTarget int,
 	maxPerOpp int,
 	finalizeAll bool,
-) (map[int64]priorSnapshot, map[pairKey]priorSnapshot, bool) {
+) (map[int64]priorSnapshot, map[pairKey]priorSnapshot, map[MatchPlayerKey]priorSnapshot, map[pairMatchKey]priorSnapshot, bool) {
 	const (
 		maxIter    = 500
 		relaxAlpha = 0.5
@@ -404,34 +413,40 @@ func solveCalibratedPriors(
 	)
 	var indivPriors map[int64]priorSnapshot
 	var pairPriors map[pairKey]priorSnapshot
+	var looIndiv map[MatchPlayerKey]priorSnapshot
+	var looPairs map[pairMatchKey]priorSnapshot
+
+	relax := func(cur, next priorSnapshot, maxDiff *float64) priorSnapshot {
+		if dr := math.Abs(next.rating - cur.rating); dr > *maxDiff {
+			*maxDiff = dr
+		}
+		if drd := math.Abs(next.rd - cur.rd); drd > *maxDiff {
+			*maxDiff = drd
+		}
+		return priorSnapshot{
+			rating: (1.0-relaxAlpha)*cur.rating + relaxAlpha*next.rating,
+			rd:     (1.0-relaxAlpha)*cur.rd + relaxAlpha*next.rd,
+			vol:    next.vol,
+		}
+	}
 
 	for it := 0; it < maxIter; it++ {
-		pass := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, oppOverrides, true, finalizeAll, maxTier, calTarget, maxPerOpp)
-		if len(pass.calibratedIndiv) == 0 && len(pass.calibratedPairs) == 0 {
-			return pass.calibratedIndiv, pass.calibratedPairs, true
+		pass := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, looIndiv, looPairs, oppOverrides, true, finalizeAll, maxTier, calTarget, maxPerOpp)
+		if len(pass.calibratedIndiv) == 0 && len(pass.calibratedPairs) == 0 && len(pass.looIndiv) == 0 && len(pass.looPairs) == 0 {
+			return pass.calibratedIndiv, pass.calibratedPairs, pass.looIndiv, pass.looPairs, true
 		}
 		if it == 0 {
 			indivPriors = pass.calibratedIndiv
 			pairPriors = pass.calibratedPairs
+			looIndiv = pass.looIndiv
+			looPairs = pass.looPairs
 			continue
 		}
 		maxDiff := 0.0
 		nextIndiv := make(map[int64]priorSnapshot, len(pass.calibratedIndiv))
 		for id, next := range pass.calibratedIndiv {
 			if cur, ok := indivPriors[id]; ok {
-				dr := math.Abs(next.rating - cur.rating)
-				drd := math.Abs(next.rd - cur.rd)
-				if dr > maxDiff {
-					maxDiff = dr
-				}
-				if drd > maxDiff {
-					maxDiff = drd
-				}
-				nextIndiv[id] = priorSnapshot{
-					rating: (1.0-relaxAlpha)*cur.rating + relaxAlpha*next.rating,
-					rd:     (1.0-relaxAlpha)*cur.rd + relaxAlpha*next.rd,
-					vol:    next.vol,
-				}
+				nextIndiv[id] = relax(cur, next, &maxDiff)
 			} else {
 				nextIndiv[id] = next
 			}
@@ -439,30 +454,36 @@ func solveCalibratedPriors(
 		nextPairs := make(map[pairKey]priorSnapshot, len(pass.calibratedPairs))
 		for k, next := range pass.calibratedPairs {
 			if cur, ok := pairPriors[k]; ok {
-				dr := math.Abs(next.rating - cur.rating)
-				drd := math.Abs(next.rd - cur.rd)
-				if dr > maxDiff {
-					maxDiff = dr
-				}
-				if drd > maxDiff {
-					maxDiff = drd
-				}
-				nextPairs[k] = priorSnapshot{
-					rating: (1.0-relaxAlpha)*cur.rating + relaxAlpha*next.rating,
-					rd:     (1.0-relaxAlpha)*cur.rd + relaxAlpha*next.rd,
-					vol:    next.vol,
-				}
+				nextPairs[k] = relax(cur, next, &maxDiff)
 			} else {
 				nextPairs[k] = next
 			}
 		}
+		nextLOOIndiv := make(map[MatchPlayerKey]priorSnapshot, len(pass.looIndiv))
+		for k, next := range pass.looIndiv {
+			if cur, ok := looIndiv[k]; ok {
+				nextLOOIndiv[k] = relax(cur, next, &maxDiff)
+			} else {
+				nextLOOIndiv[k] = next
+			}
+		}
+		nextLOOPairs := make(map[pairMatchKey]priorSnapshot, len(pass.looPairs))
+		for k, next := range pass.looPairs {
+			if cur, ok := looPairs[k]; ok {
+				nextLOOPairs[k] = relax(cur, next, &maxDiff)
+			} else {
+				nextLOOPairs[k] = next
+			}
+		}
 		indivPriors = nextIndiv
 		pairPriors = nextPairs
+		looIndiv = nextLOOIndiv
+		looPairs = nextLOOPairs
 		if maxDiff < tolerance {
-			return indivPriors, pairPriors, true
+			return indivPriors, pairPriors, looIndiv, looPairs, true
 		}
 	}
-	return indivPriors, pairPriors, false
+	return indivPriors, pairPriors, looIndiv, looPairs, false
 }
 
 const (
@@ -701,6 +722,8 @@ type passResult struct {
 	pairs           map[pairKey]*ratingState
 	calibratedIndiv map[int64]priorSnapshot
 	calibratedPairs map[pairKey]priorSnapshot
+	looIndiv        map[MatchPlayerKey]priorSnapshot
+	looPairs        map[pairMatchKey]priorSnapshot
 	deltas          map[MatchPlayerKey]MatchDelta
 	facedUncal      map[int64]map[int64]bool
 }
@@ -716,6 +739,8 @@ func runPass(
 	updater func(*ratingState, []oppOutcome),
 	indivPriors map[int64]priorSnapshot,
 	pairPriors map[pairKey]priorSnapshot,
+	looIndiv map[MatchPlayerKey]priorSnapshot,
+	looPairs map[pairMatchKey]priorSnapshot,
 	oppOverrides map[int64]priorSnapshot,
 	capturePriors bool,
 	finalizeAll bool,
@@ -728,6 +753,8 @@ func runPass(
 		pairs:           make(map[pairKey]*ratingState),
 		calibratedIndiv: make(map[int64]priorSnapshot),
 		calibratedPairs: make(map[pairKey]priorSnapshot),
+		looIndiv:        make(map[MatchPlayerKey]priorSnapshot),
+		looPairs:        make(map[pairMatchKey]priorSnapshot),
 		deltas:          make(map[MatchPlayerKey]MatchDelta),
 		facedUncal:      make(map[int64]map[int64]bool),
 	}
@@ -762,33 +789,39 @@ func runPass(
 		return st
 	}
 
-	// snapIndiv returns the (rating, RD) other participants see for st:
-	// during st's calibration window, use oppOverrides (for band passes) or converged indivPriors.
-	snapIndiv := func(st *ratingState) (float64, float64) {
-		if st.calCredits < calTarget {
-			if pr, ok := oppOverrides[st.id]; ok {
-				return pr.rating, pr.rd
-			}
-			if pr, ok := indivPriors[st.id]; ok {
-				return pr.rating, pr.rd
-			}
-		}
-		return st.rating, st.rd
-	}
-	snapPair := func(k pairKey, st *ratingState) (float64, float64) {
-		if st.calCredits < calTarget {
-			if pr, ok := pairPriors[k]; ok {
-				return pr.rating, pr.rd
-			}
-		}
-		return st.rating, st.rd
-	}
-
 	for _, m := range matches {
-		// Record whether any participant in this match lacks a calibrated prior (in final pass),
+		// snapIndiv returns the (rating, RD) other participants see for st in match m:
+		// during st's calibration window, use oppOverrides (band passes), indivPriors, or leave-one-out priors (seal).
+		snapIndiv := func(st *ratingState) (float64, float64) {
+			if st.calCredits < calTarget {
+				if pr, ok := oppOverrides[st.id]; ok {
+					return pr.rating, pr.rd
+				}
+				if pr, ok := indivPriors[st.id]; ok {
+					return pr.rating, pr.rd
+				}
+				if pr, ok := looIndiv[MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}]; ok {
+					return pr.rating, pr.rd
+				}
+			}
+			return st.rating, st.rd
+		}
+		snapPair := func(k pairKey, st *ratingState) (float64, float64) {
+			if st.calCredits < calTarget {
+				if pr, ok := pairPriors[k]; ok {
+					return pr.rating, pr.rd
+				}
+				if pr, ok := looPairs[pairMatchKey{matchID: m.MatchID, pair: k}]; ok {
+					return pr.rating, pr.rd
+				}
+			}
+			return st.rating, st.rd
+		}
+
+		// Record whether any participant in this match lacks a calibrated prior (in open final pass),
 		// and mark each player who faced at least one OTHER uncalibrated participant.
 		anyUncal := false
-		if !capturePriors && hasRD {
+		if !capturePriors && !finalizeAll && hasRD {
 			var uncalIDs []int64
 			for _, p := range m.Players {
 				if _, ok := indivPriors[p.PlayerID]; !ok {
@@ -822,12 +855,23 @@ func runPass(
 
 	if batchCal {
 		for id, groups := range calGroupsIndiv {
-			rB, rdB, volB, bDeltas := solveCalibrationBatch(groups)
 			st := res.indiv[id]
-			if capturePriors && (st.calCredits >= calTarget || (finalizeAll && st.games > 0)) {
-				res.calibratedIndiv[id] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
+			if capturePriors {
+				if st.calCredits >= calTarget {
+					rB, rdB, volB, _ := solveCalibrationBatch(groups)
+					res.calibratedIndiv[id] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
+				} else if finalizeAll && st.games > 0 {
+					for idx, grp := range groups {
+						others := make([]matchOppGroup, 0, len(groups)-1)
+						others = append(others, groups[:idx]...)
+						others = append(others, groups[idx+1:]...)
+						rL, rdL, volL, _ := solveCalibrationBatch(others)
+						res.looIndiv[MatchPlayerKey{MatchID: grp.matchID, PlayerID: id}] = priorSnapshot{rating: rL, rd: rdL, vol: volL}
+					}
+				}
 			}
 			if !capturePriors {
+				rB, rdB, volB, bDeltas := solveCalibrationBatch(groups)
 				perGameRD := 0.0
 				if len(groups) > 0 {
 					perGameRD = (rdB - 350.0) / float64(len(groups))
@@ -846,13 +890,24 @@ func runPass(
 			}
 		}
 		for k, groups := range calGroupsPairs {
-			rB, rdB, volB, _ := solveCalibrationBatch(groups)
 			st := res.pairs[k]
-			if capturePriors && (st.calCredits >= calTarget || (finalizeAll && st.games > 0)) {
-				res.calibratedPairs[k] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
+			if capturePriors {
+				if st.calCredits >= calTarget {
+					rB, rdB, volB, _ := solveCalibrationBatch(groups)
+					res.calibratedPairs[k] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
+				} else if finalizeAll && st.games > 0 {
+					for idx, grp := range groups {
+						others := make([]matchOppGroup, 0, len(groups)-1)
+						others = append(others, groups[:idx]...)
+						others = append(others, groups[idx+1:]...)
+						rL, rdL, volL, _ := solveCalibrationBatch(others)
+						res.looPairs[pairMatchKey{matchID: grp.matchID, pair: k}] = priorSnapshot{rating: rL, rd: rdL, vol: volL}
+					}
+				}
 			}
 			if !capturePriors {
 				if _, hasPrior := pairPriors[k]; !hasPrior {
+					rB, rdB, volB, _ := solveCalibrationBatch(groups)
 					st.rating, st.rd, st.vol = rB, rdB, volB
 				}
 			}
@@ -903,6 +958,7 @@ type overallModeEntry struct {
 	baseCons float64
 	baseLo   float64
 	baseHi   float64
+	baseSeal float64
 }
 
 func evalOverallScore(entries []overallModeEntry, pick func(overallModeEntry) float64) float64 {
@@ -967,15 +1023,18 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 	addRows := func(mode MatchMode, order int, rows []StandingRow) {
 		for _, r := range rows {
 			base := r.ConservativeRating + r.InactivityPenalty
-			lo, hi := base, base
+			lo, hi, seal := base, base, base
 			if r.RangeLow != nil {
 				lo = *r.RangeLow + r.InactivityPenalty
 			}
 			if r.RangeHigh != nil {
 				hi = *r.RangeHigh + r.InactivityPenalty
 			}
+			if r.RangeSealedNow != nil {
+				seal = *r.RangeSealedNow + r.InactivityPenalty
+			}
 			byPlayer[r.PlayerID] = append(byPlayer[r.PlayerID], overallModeEntry{
-				mode: mode, order: order, row: r, baseCons: base, baseLo: lo, baseHi: hi,
+				mode: mode, order: order, row: r, baseCons: base, baseLo: lo, baseHi: hi, baseSeal: seal,
 			})
 		}
 	}
@@ -1009,6 +1068,7 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 		var u1v1, u3p, u4p *float64
 		anyCal := false
 		anyBand := false
+		anySeal := false
 		var games, wins, draws, losses int
 		for i, e := range entries {
 			v := round1(e.baseCons)
@@ -1038,6 +1098,9 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 			}
 			if e.row.RangeLow != nil && e.row.RangeHigh != nil {
 				anyBand = true
+			}
+			if e.row.RangeSealedNow != nil {
+				anySeal = true
 			}
 			games += e.row.Games
 			wins += e.row.Wins
@@ -1071,15 +1134,20 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 			}
 		}
 
-		var rangeLow, rangeHigh *float64
+		var rangeLow, rangeHigh, rangeSealedNow *float64
 		var rangeDeps []BandDependency
 		if anyBand {
 			loVal := evalOverallScore(entries, func(e overallModeEntry) float64 { return e.baseLo }) - penalty
 			hiVal := evalOverallScore(entries, func(e overallModeEntry) float64 { return e.baseHi }) - penalty
+			sealVal := evalOverallScore(entries, func(e overallModeEntry) float64 { return e.baseSeal }) - penalty
 			cLo := round1(math.Min(loVal, hiVal))
 			cHi := round1(math.Max(loVal, hiVal))
-			if cHi-cLo >= 0.5 {
+			if cHi-cLo >= 0.5 || (anySeal && math.Abs(sealVal-cons) >= 1.0) {
 				rangeLow, rangeHigh = &cLo, &cHi
+				if anySeal {
+					cSeal := round1(sealVal)
+					rangeSealedNow = &cSeal
+				}
 				type depEntry struct {
 					dep   BandDependency
 					order int
@@ -1131,6 +1199,7 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 			CalibrationOpponents: calRow.CalibrationOpponents,
 			RangeLow:             rangeLow,
 			RangeHigh:            rangeHigh,
+			RangeSealedNow:       rangeSealedNow,
 			RangeDependsOn:       rangeDeps,
 			Games:                games,
 			Wins:                 wins,
@@ -1195,6 +1264,7 @@ func buildStandings(
 	pass passResult,
 	lowPass *passResult,
 	highPass *passResult,
+	sealNowPass *passResult,
 	asOf time.Time,
 	maxTier int,
 	calTarget int,
@@ -1221,9 +1291,9 @@ func buildStandings(
 			calGames = calTarget
 		}
 
-		var rangeLow, rangeHigh, rawLow, rawHigh *float64
+		var rangeLow, rangeHigh, rawLow, rawHigh, rangeSealedNow, rawRangeSealedNow *float64
 		var rangeDeps []BandDependency
-		if st.hasRD && lowPass != nil && highPass != nil && len(pass.facedUncal[st.id]) > 0 {
+		if st.hasRD && lowPass != nil && highPass != nil {
 			if lSt, okL := lowPass.indiv[st.id]; okL {
 				if hSt, okH := highPass.indiv[st.id]; okH {
 					lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty
@@ -1232,27 +1302,46 @@ func buildStandings(
 					cHi := round1(math.Max(lCons, hCons))
 					rLo := round1(math.Min(lSt.rating, hSt.rating))
 					rHi := round1(math.Max(lSt.rating, hSt.rating))
-					if cHi-cLo >= 0.5 || rHi-rLo >= 0.5 {
+					var sCons, sRaw float64
+					okS := false
+					if sealNowPass != nil {
+						if sSt, ok := sealNowPass.indiv[st.id]; ok {
+							sCons = sSt.rating - ConservativeMultiplier*sSt.rd - penalty
+							sRaw = sSt.rating
+							okS = true
+						}
+					}
+					directUncal := len(pass.facedUncal[st.id]) > 0
+					hasSealShift := okS && math.Abs(sCons-cons) >= 1.0
+					if (directUncal || hasSealShift) && (cHi-cLo >= 0.5 || rHi-rLo >= 0.5 || hasSealShift) {
 						rangeLow, rangeHigh = &cLo, &cHi
 						rawLow, rawHigh = &rLo, &rHi
-						rangeDeps = make([]BandDependency, 0, len(pass.facedUncal[st.id]))
-						for uid := range pass.facedUncal[st.id] {
-							opp, ok := pass.indiv[uid]
-							if !ok {
-								continue
-							}
-							cg := opp.calCredits
-							if cg > calTarget {
-								cg = calTarget
-							}
-							rangeDeps = append(rangeDeps, BandDependency{
-								Player:            opp.name,
-								CalibrationGames:  cg,
-								CalibrationTarget: calTarget,
-								Capped:            maxPerOpp > 0,
-							})
+						if okS {
+							cSeal := round1(sCons)
+							rSeal := round1(sRaw)
+							rangeSealedNow = &cSeal
+							rawRangeSealedNow = &rSeal
 						}
-						sortBandDependencies(rangeDeps)
+						if directUncal {
+							rangeDeps = make([]BandDependency, 0, len(pass.facedUncal[st.id]))
+							for uid := range pass.facedUncal[st.id] {
+								opp, ok := pass.indiv[uid]
+								if !ok {
+									continue
+								}
+								cg := opp.calCredits
+								if cg > calTarget {
+									cg = calTarget
+								}
+								rangeDeps = append(rangeDeps, BandDependency{
+									Player:            opp.name,
+									CalibrationGames:  cg,
+									CalibrationTarget: calTarget,
+									Capped:            maxPerOpp > 0,
+								})
+							}
+							sortBandDependencies(rangeDeps)
+						}
 					}
 				}
 			}
@@ -1281,6 +1370,8 @@ func buildStandings(
 			RangeHigh:            rangeHigh,
 			RawRangeLow:          rawLow,
 			RawRangeHigh:         rawHigh,
+			RangeSealedNow:       rangeSealedNow,
+			RawRangeSealedNow:    rawRangeSealedNow,
 			RangeDependsOn:       rangeDeps,
 			Games:                st.games,
 			Wins:                 st.wins,
