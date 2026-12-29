@@ -12,9 +12,102 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"ttacommunity/backend/internal/pulse"
 	"ttacommunity/backend/internal/ratingdelta"
 	"ttacommunity/backend/internal/ttacards"
 )
+
+const (
+	// PulseSeriesSlug is the synthetic competition slug used for TTA Pulse matches in replay codes and card stats.
+	PulseSeriesSlug = "pulse"
+	// PulseSeriesName is the display name shown for TTA Pulse matches in competition filters.
+	PulseSeriesName = "TTA Pulse"
+)
+
+type pulseCardSeat struct {
+	playerID int64
+	team     *int
+	result   *string
+	standing *int
+	score    *int
+}
+
+// pulseDisplayGameName prefixes a Pulse match name with "TTA Pulse — " unless it already starts with it.
+func pulseDisplayGameName(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return PulseSeriesName
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "tta pulse") {
+		return trimmed
+	}
+	return PulseSeriesName + " — " + trimmed
+}
+
+// pulseMatchSeatPlaces returns each seat's finishing place (1-based, ties share place) for a finished Pulse match.
+func pulseMatchSeatPlaces(mode string, forfeitTeam *int, forfeitPlayerID *int64, seats []pulseCardSeat) []int {
+	if mode != "2v2" {
+		players := make([]pulse.FinishedPlayer, len(seats))
+		for i, s := range seats {
+			players[i] = pulse.FinishedPlayer{PlayerID: s.playerID, Standing: s.standing}
+			if s.result != nil {
+				players[i].Result = *s.result
+			}
+		}
+		return pulse.Places(players, forfeitPlayerID)
+	}
+	var outcome pulse.TeamOutcome
+	if forfeitTeam != nil {
+		if *forfeitTeam == 1 {
+			outcome = pulse.OutcomeTeam2Win
+		} else {
+			outcome = pulse.OutcomeTeam1Win
+		}
+	} else {
+		results := make([]pulse.PlayerResult, 0, len(seats))
+		for _, s := range seats {
+			team := 0
+			if s.team != nil {
+				team = *s.team
+			}
+			res := ""
+			if s.result != nil {
+				res = *s.result
+			}
+			results = append(results, pulse.PlayerResult{Team: team, Result: res, Score: s.score})
+		}
+		outcome = pulse.Score2v2(results).Outcome
+	}
+	places := make([]int, len(seats))
+	for i, s := range seats {
+		team := 0
+		if s.team != nil {
+			team = *s.team
+		}
+		switch outcome {
+		case pulse.OutcomeTeam1Win:
+			if team == 1 {
+				places[i] = 1
+			} else {
+				places[i] = 3
+			}
+		case pulse.OutcomeTeam2Win:
+			if team == 2 {
+				places[i] = 1
+			} else {
+				places[i] = 3
+			}
+		default:
+			places[i] = 1
+		}
+	}
+	return places
+}
+
+// isPulseSeriesSlug reports whether s selects the synthetic TTA Pulse competition.
+func isPulseSeriesSlug(s string) bool {
+	return strings.EqualFold(strings.TrimSpace(s), PulseSeriesSlug)
+}
 
 var (
 	// ErrGameNotFound is returned when a game does not exist or is not played.
@@ -829,11 +922,6 @@ func rankingSlugCandidates(timeFilter string) []string {
 	}
 }
 
-// mainRunTiers returns the published default run id and Glicko-D escalating skill tiers.
-func (r *RatingsReader) mainRunTiers(ctx context.Context) (int64, []CardStatsTierOption, error) {
-	return r.rankingRunTiers(ctx, "")
-}
-
 // rankingRunTiers returns the published run id and Glicko-D escalating skill tiers for timeFilter.
 func (r *RatingsReader) rankingRunTiers(ctx context.Context, timeFilter string) (int64, []CardStatsTierOption, error) {
 	candidates := rankingSlugCandidates(timeFilter)
@@ -920,78 +1008,90 @@ func (r *RatingsReader) loadCardStatsData(ctx context.Context, f CardStatsFilter
 		return loadedCardStatsData{}, err
 	}
 
-	where := []string{"g.state = 'played'", "EXISTS (SELECT 1 FROM game_seat_cards gsc0 WHERE gsc0.game_id = g.game_id)"}
-	args := []any{}
-	arg := func(v any) string {
-		args = append(args, v)
-		return fmt.Sprintf("$%d", len(args))
-	}
-	if p := strings.TrimSpace(f.Player); p != "" {
-		where = append(where, "EXISTS (SELECT 1 FROM game_seat_cards gsc2 JOIN seats ms2 ON ms2.game_id = gsc2.game_id AND ms2.seat = gsc2.seat JOIN players p2 ON p2.player_id = ms2.player_id WHERE gsc2.game_id = g.game_id AND lower(p2.name) = lower("+arg(p)+"))")
-	}
-	switch f.Format {
-	case "2p":
-		where = append(where, cardPlayerCountExpr+" = 2")
-	case "3p":
-		where = append(where, cardPlayerCountExpr+" = 3")
-	case "4p":
-		where = append(where, cardPlayerCountExpr+" = 4")
-	case "4p_ffa":
-		where = append(where, cardPlayerCountExpr+" = 4 AND NOT "+cardTeamExpr)
-	case "2v2":
-		where = append(where, cardTeamExpr)
-	default:
-		if f.Players >= 2 && f.Players <= 4 {
-			where = append(where, cardPlayerCountExpr+" = "+arg(f.Players))
+	var seats []cardStatsSeatRow
+	seriesTrim := strings.TrimSpace(f.Series)
+	if !isPulseSeriesSlug(seriesTrim) {
+		where := []string{"g.state = 'played'", "EXISTS (SELECT 1 FROM game_seat_cards gsc0 WHERE gsc0.game_id = g.game_id)"}
+		args := []any{}
+		arg := func(v any) string {
+			args = append(args, v)
+			return fmt.Sprintf("$%d", len(args))
+		}
+		if p := strings.TrimSpace(f.Player); p != "" {
+			where = append(where, "EXISTS (SELECT 1 FROM game_seat_cards gsc2 JOIN seats ms2 ON ms2.game_id = gsc2.game_id AND ms2.seat = gsc2.seat JOIN players p2 ON p2.player_id = ms2.player_id WHERE gsc2.game_id = g.game_id AND lower(p2.name) = lower("+arg(p)+"))")
+		}
+		switch f.Format {
+		case "2p":
+			where = append(where, cardPlayerCountExpr+" = 2")
+		case "3p":
+			where = append(where, cardPlayerCountExpr+" = 3")
+		case "4p":
+			where = append(where, cardPlayerCountExpr+" = 4")
+		case "4p_ffa":
+			where = append(where, cardPlayerCountExpr+" = 4 AND NOT "+cardTeamExpr)
+		case "2v2":
+			where = append(where, cardTeamExpr)
+		default:
+			if f.Players >= 2 && f.Players <= 4 {
+				where = append(where, cardPlayerCountExpr+" = "+arg(f.Players))
+			}
+		}
+		switch f.Time {
+		case "superblitz":
+			where = append(where, cardSuperBlitzExpr)
+		case "rest":
+			where = append(where, "NOT "+cardSuperBlitzExpr)
+		}
+		if seriesTrim != "" {
+			ph := arg(seriesTrim)
+			where = append(where, "(se.slug = "+ph+" OR pse.slug = "+ph+")")
+		}
+		if f.Year > 0 {
+			where = append(where, "EXTRACT(YEAR FROM g.date)::int = "+arg(f.Year))
+		}
+		switch f.Rated {
+		case "rated":
+			where = append(where, "g.glicko_eligible = true")
+		case "unrated":
+			where = append(where, "g.glicko_eligible = false")
+		}
+
+		seatRows, err := r.pool.Query(ctx, `
+			WITH matched_games AS (
+				SELECT g.game_id, g.name, g.date, g.share_code, g.glicko_eligible,
+				       `+cardSuperBlitzExpr+` AS is_sb
+				FROM games g`+cardSeriesJoins+`
+				WHERE `+strings.Join(where, " AND ")+`
+			)
+			SELECT mg.game_id, mg.name, mg.date, mg.share_code, mg.glicko_eligible, mg.is_sb,
+			       ms.seat, ms.player_id, p.name, ms.place, ms.culture,
+			       gsc.seat IS NOT NULL,
+			       coalesce(gsc.leaders, '{}'),
+			       coalesce(gsc.wonders, '{}')
+			FROM matched_games mg
+			JOIN seats ms ON ms.game_id = mg.game_id
+			JOIN players p ON p.player_id = ms.player_id
+			LEFT JOIN game_seat_cards gsc ON gsc.game_id = mg.game_id AND gsc.seat = ms.seat
+			ORDER BY mg.game_id, ms.seat`, args...)
+		if err != nil {
+			return loadedCardStatsData{}, fmt.Errorf("loading seats for card stats: %w", err)
+		}
+		seats, err = pgx.CollectRows(seatRows, func(row pgx.CollectableRow) (cardStatsSeatRow, error) {
+			var s cardStatsSeatRow
+			return s, row.Scan(&s.gameID, &s.gameName, &s.date, &s.replayCode, &s.rated, &s.superBlitz,
+				&s.seat, &s.playerID, &s.player, &s.place, &s.culture, &s.hasCards, &s.leaders, &s.wonders)
+		})
+		if err != nil {
+			return loadedCardStatsData{}, fmt.Errorf("scanning seats for card stats: %w", err)
 		}
 	}
-	switch f.Time {
-	case "superblitz":
-		where = append(where, cardSuperBlitzExpr)
-	case "rest":
-		where = append(where, "NOT "+cardSuperBlitzExpr)
-	}
-	if s := strings.TrimSpace(f.Series); s != "" {
-		ph := arg(s)
-		where = append(where, "(se.slug = "+ph+" OR pse.slug = "+ph+")")
-	}
-	if f.Year > 0 {
-		where = append(where, "EXTRACT(YEAR FROM g.date)::int = "+arg(f.Year))
-	}
-	switch f.Rated {
-	case "rated":
-		where = append(where, "g.glicko_eligible = true")
-	case "unrated":
-		where = append(where, "g.glicko_eligible = false")
-	}
 
-	seatRows, err := r.pool.Query(ctx, `
-		WITH matched_games AS (
-			SELECT g.game_id, g.name, g.date, g.share_code, g.glicko_eligible,
-			       `+cardSuperBlitzExpr+` AS is_sb
-			FROM games g`+cardSeriesJoins+`
-			WHERE `+strings.Join(where, " AND ")+`
-		)
-		SELECT mg.game_id, mg.name, mg.date, mg.share_code, mg.glicko_eligible, mg.is_sb,
-		       ms.seat, ms.player_id, p.name, ms.place, ms.culture,
-		       gsc.seat IS NOT NULL,
-		       coalesce(gsc.leaders, '{}'),
-		       coalesce(gsc.wonders, '{}')
-		FROM matched_games mg
-		JOIN seats ms ON ms.game_id = mg.game_id
-		JOIN players p ON p.player_id = ms.player_id
-		LEFT JOIN game_seat_cards gsc ON gsc.game_id = mg.game_id AND gsc.seat = ms.seat
-		ORDER BY mg.game_id, ms.seat`, args...)
-	if err != nil {
-		return loadedCardStatsData{}, fmt.Errorf("loading seats for card stats: %w", err)
-	}
-	seats, err := pgx.CollectRows(seatRows, func(row pgx.CollectableRow) (cardStatsSeatRow, error) {
-		var s cardStatsSeatRow
-		return s, row.Scan(&s.gameID, &s.gameName, &s.date, &s.replayCode, &s.rated, &s.superBlitz,
-			&s.seat, &s.playerID, &s.player, &s.place, &s.culture, &s.hasCards, &s.leaders, &s.wonders)
-	})
-	if err != nil {
-		return loadedCardStatsData{}, fmt.Errorf("scanning seats for card stats: %w", err)
+	if (seriesTrim == "" || isPulseSeriesSlug(seriesTrim)) && f.Rated != "unrated" {
+		pulseSeats, err := r.loadPulseCardStatsSeats(ctx, f)
+		if err != nil {
+			return loadedCardStatsData{}, err
+		}
+		seats = append(seats, pulseSeats...)
 	}
 
 	histRatings := map[histRatingKey]Rated{}
@@ -1089,6 +1189,49 @@ func (r *RatingsReader) loadCardStatsData(ctx context.Context, f CardStatsFilter
 		return loadedCardStatsData{}, fmt.Errorf("scanning card stats year options: %w", err)
 	}
 
+	pulseWhere := []string{
+		"pm.state = 'finished'",
+		"NOT EXISTS (SELECT 1 FROM games gx WHERE gx.state = 'played' AND pm.cge_game_code IS NOT NULL AND upper(gx.share_code) = upper(pm.cge_game_code))",
+	}
+	pulseOptArgs := []any{}
+	if p := strings.TrimSpace(f.Player); p != "" {
+		pulseOptArgs = append(pulseOptArgs, p)
+		pulseWhere = append(pulseWhere, "lower(p.name) = lower($1)")
+	}
+	pulseOptJoin := `
+		FROM pulse_match_seat_cards psc
+		JOIN pulse_matches pm ON pm.match_id = psc.match_id
+		JOIN pulse_match_players pmp ON pmp.match_id = psc.match_id AND pmp.seat = psc.seat
+		JOIN players p ON p.player_id = pmp.player_id
+		WHERE ` + strings.Join(pulseWhere, " AND ")
+
+	var pulseCount int
+	if err := r.pool.QueryRow(ctx, `SELECT count(DISTINCT pm.match_id)::int `+pulseOptJoin, pulseOptArgs...).Scan(&pulseCount); err != nil {
+		return loadedCardStatsData{}, fmt.Errorf("loading pulse card stats series option: %w", err)
+	}
+	if pulseCount > 0 {
+		availSeries = append(availSeries, CardStatsSeriesOption{Slug: PulseSeriesSlug, Name: PulseSeriesName, Games: pulseCount})
+		slices.SortFunc(availSeries, func(a, b CardStatsSeriesOption) int {
+			if a.Games != b.Games {
+				return b.Games - a.Games
+			}
+			return strings.Compare(a.Name, b.Name)
+		})
+	}
+
+	pulseYearRows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT EXTRACT(YEAR FROM coalesce(pm.finished_at, pm.started_at, pm.created_at)::date)::int AS y `+pulseOptJoin, pulseOptArgs...)
+	if err != nil {
+		return loadedCardStatsData{}, fmt.Errorf("loading pulse card stats year options: %w", err)
+	}
+	pulseYears, err := pgx.CollectRows(pulseYearRows, pgx.RowTo[int])
+	if err != nil {
+		return loadedCardStatsData{}, fmt.Errorf("scanning pulse card stats year options: %w", err)
+	}
+	if len(pulseYears) > 0 {
+		availYears = mergeYearsDesc(availYears, pulseYears)
+	}
+
 	return loadedCardStatsData{
 		seats:           seats,
 		histRatings:     histRatings,
@@ -1096,6 +1239,176 @@ func (r *RatingsReader) loadCardStatsData(ctx context.Context, f CardStatsFilter
 		availableSeries: availSeries,
 		availableYears:  availYears,
 	}, nil
+}
+
+func mergeYearsDesc(a, b []int) []int {
+	seen := make(map[int]bool, len(a)+len(b))
+	out := make([]int, 0, len(a)+len(b))
+	for _, y := range a {
+		if !seen[y] {
+			seen[y] = true
+			out = append(out, y)
+		}
+	}
+	for _, y := range b {
+		if !seen[y] {
+			seen[y] = true
+			out = append(out, y)
+		}
+	}
+	slices.SortFunc(out, func(x, y int) int { return y - x })
+	return out
+}
+
+func (r *RatingsReader) loadPulseCardStatsSeats(ctx context.Context, f CardStatsFilter) ([]cardStatsSeatRow, error) {
+	const countExpr = `(SELECT count(*) FROM pulse_match_players pc WHERE pc.match_id = pm.match_id)`
+	where := []string{
+		"pm.state = 'finished'",
+		"EXISTS (SELECT 1 FROM pulse_match_seat_cards psc0 WHERE psc0.match_id = pm.match_id)",
+		"NOT EXISTS (SELECT 1 FROM games gx WHERE gx.state = 'played' AND pm.cge_game_code IS NOT NULL AND upper(gx.share_code) = upper(pm.cge_game_code))",
+	}
+	args := []any{}
+	arg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	if p := strings.TrimSpace(f.Player); p != "" {
+		where = append(where, "EXISTS (SELECT 1 FROM pulse_match_seat_cards psc2 JOIN pulse_match_players pmp2 ON pmp2.match_id = psc2.match_id AND pmp2.seat = psc2.seat JOIN players p2 ON p2.player_id = pmp2.player_id WHERE psc2.match_id = pm.match_id AND lower(p2.name) = lower("+arg(p)+"))")
+	}
+	switch f.Format {
+	case "2p":
+		where = append(where, countExpr+" = 2")
+	case "3p":
+		where = append(where, countExpr+" = 3")
+	case "4p":
+		where = append(where, countExpr+" = 4")
+	case "4p_ffa":
+		where = append(where, countExpr+" = 4 AND pm.mode <> '2v2'")
+	case "2v2":
+		where = append(where, "pm.mode = '2v2'")
+	default:
+		if f.Players >= 2 && f.Players <= 4 {
+			where = append(where, countExpr+" = "+arg(f.Players))
+		}
+	}
+	switch f.Time {
+	case "superblitz":
+		where = append(where, "ps.speed = 'superBlitz'")
+	case "rest":
+		where = append(where, "ps.speed <> 'superBlitz'")
+	}
+	if f.Year > 0 {
+		where = append(where, "EXTRACT(YEAR FROM coalesce(pm.finished_at, pm.started_at, pm.created_at)::date)::int = "+arg(f.Year))
+	}
+
+	rows, err := r.pool.Query(ctx, `
+		WITH matched_pulse AS (
+			SELECT pm.match_id, pm.game_name,
+			       coalesce(pm.finished_at, pm.started_at, pm.created_at)::date AS match_date,
+			       pm.cge_game_code,
+			       (ps.speed = 'superBlitz') AS is_sb,
+			       pm.mode,
+			       pm.ruling_forfeit_team,
+			       pm.ruling_forfeit_player_id
+			FROM pulse_matches pm
+			JOIN pulse_seasons ps USING (season_id)
+			WHERE `+strings.Join(where, " AND ")+`
+		)
+		SELECT mp.match_id, mp.game_name, mp.match_date, mp.cge_game_code, mp.is_sb,
+		       mp.mode, mp.ruling_forfeit_team, mp.ruling_forfeit_player_id,
+		       pmp.seat, pmp.player_id, p.name, pmp.team, pmp.result, pmp.standing, pmp.score,
+		       psc.seat IS NOT NULL,
+		       coalesce(psc.leaders, '{}'),
+		       coalesce(psc.wonders, '{}')
+		FROM matched_pulse mp
+		JOIN pulse_match_players pmp ON pmp.match_id = mp.match_id
+		JOIN players p ON p.player_id = pmp.player_id
+		LEFT JOIN pulse_match_seat_cards psc ON psc.match_id = mp.match_id AND psc.seat = pmp.seat
+		ORDER BY mp.match_id, pmp.seat`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("loading Pulse seats for card stats: %w", err)
+	}
+	defer rows.Close()
+
+	type pulseGroup struct {
+		mode            string
+		forfeitTeam     *int
+		forfeitPlayerID *int64
+		rows            []cardStatsSeatRow
+		meta            []pulseCardSeat
+	}
+	var order []int64
+	groups := map[int64]*pulseGroup{}
+	for rows.Next() {
+		var matchID int64
+		var rawName, mode string
+		var matchDate time.Time
+		var code *string
+		var isSB, hasCards bool
+		var forfeitTeam *int
+		var forfeitPlayerID *int64
+		var seat int
+		var playerID int64
+		var player string
+		var team, standing, score *int
+		var result *string
+		var leaders, wonders []string
+		if err := rows.Scan(
+			&matchID, &rawName, &matchDate, &code, &isSB,
+			&mode, &forfeitTeam, &forfeitPlayerID,
+			&seat, &playerID, &player, &team, &result, &standing, &score,
+			&hasCards, &leaders, &wonders,
+		); err != nil {
+			return nil, fmt.Errorf("scanning Pulse seat for card stats: %w", err)
+		}
+		g := groups[matchID]
+		if g == nil {
+			g = &pulseGroup{mode: mode, forfeitTeam: forfeitTeam, forfeitPlayerID: forfeitPlayerID}
+			groups[matchID] = g
+			order = append(order, matchID)
+		}
+		culture := 0.0
+		if score != nil {
+			culture = float64(*score)
+		}
+		// Negative gameID guarantees Pulse match IDs never collide with games.game_id.
+		g.rows = append(g.rows, cardStatsSeatRow{
+			gameID:     -matchID,
+			gameName:   pulseDisplayGameName(rawName),
+			date:       matchDate,
+			replayCode: code,
+			rated:      true,
+			superBlitz: isSB,
+			seat:       seat,
+			playerID:   playerID,
+			player:     player,
+			culture:    culture,
+			hasCards:   hasCards,
+			leaders:    leaders,
+			wonders:    wonders,
+		})
+		g.meta = append(g.meta, pulseCardSeat{
+			playerID: playerID,
+			team:     team,
+			result:   result,
+			standing: standing,
+			score:    score,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating Pulse seats for card stats: %w", err)
+	}
+
+	var out []cardStatsSeatRow
+	for _, mid := range order {
+		g := groups[mid]
+		places := pulseMatchSeatPlaces(g.mode, g.forfeitTeam, g.forfeitPlayerID, g.meta)
+		for i := range g.rows {
+			g.rows[i].place = places[i]
+		}
+		out = append(out, g.rows...)
+	}
+	return out, nil
 }
 
 // CardStats aggregates appearances, normalized score, Option B format-adjusted deltas,

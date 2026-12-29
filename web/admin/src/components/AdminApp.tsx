@@ -37,6 +37,7 @@ import FeedbackPanel from './FeedbackPanel';
 import AuditPanel from './AuditPanel';
 import MoviesPanel from './MoviesPanel';
 import ImagesPanel from './ImagesPanel';
+import CardImportPanel from './CardImportPanel';
 import CardSpritesPanel from './CardSpritesPanel';
 import ReplayCodesPanel from './ReplayCodesPanel';
 import './AdminApp.css';
@@ -140,6 +141,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       );
     case 'standings':
       return <StandingsCheckPanel />;
+    case 'card-import':
+      return <CardImportPanel />;
     case 'card-sprites':
       return <CardSpritesPanel />;
     case 'replay-codes':

@@ -83,6 +83,7 @@ func TestAdminReplayCodesValidation(t *testing.T) {
 		{"series too long", "?series=" + strings.Repeat("s", 101)},
 		{"bad cards_logged", "?cards_logged=maybe"},
 		{"bad format", "?format=5p"},
+		{"bad time", "?time=lightning"},
 		{"bad order", "?order=random"},
 	}
 
@@ -105,7 +106,7 @@ func TestAdminReplayCodesValidation(t *testing.T) {
 func TestAdminReplayCodesPreviewAndText(t *testing.T) {
 	admins := &fakeAdmins{}
 	ratings := &recordingReplayRatings{}
-	query := "?cards_logged=all&format=2v2&series=test_league&year=2026&from=2026-01-01&to=2026-12-31&rated=rated&tier=top_100&player=Ann&order=oldest&limit=2"
+	query := "?cards_logged=all&format=2v2&time=superblitz&series=test_league&year=2026&from=2026-01-01&to=2026-12-31&rated=rated&tier=top_100&player=Ann&order=oldest&limit=2"
 
 	recJSON := adminDoWith(t, ratings, admins, "111111111111111111", http.MethodGet, "/v1/admin/replay-codes"+query, adminOrigin, "")
 	if recJSON.Code != http.StatusOK {
@@ -119,7 +120,7 @@ func TestAdminReplayCodesPreviewAndText(t *testing.T) {
 		t.Errorf("preview Cache-Control = %q, want %q", cc, cacheNone)
 	}
 	got := ratings.gotPreviewFilter
-	if got.CardsLogged != "all" || got.Format != "2v2" || got.Series != "test_league" || got.Year != 2026 ||
+	if got.CardsLogged != "all" || got.Format != "2v2" || got.Time != "superblitz" || got.Series != "test_league" || got.Year != 2026 ||
 		got.Rated != "rated" || got.Tier != "top_100" || got.Player != "Ann" || got.Order != "oldest" || got.Limit != 2 {
 		t.Errorf("unexpected forwarded preview filter: %+v", got)
 	}
@@ -138,7 +139,7 @@ func TestAdminReplayCodesPreviewAndText(t *testing.T) {
 		t.Errorf("text Cache-Control = %q, want %q", cc, cacheNone)
 	}
 	wantBody := "# Through the Ages replay codes exported from ttacommunity (2 codes)\n" +
-		"# Filters: cards=all, format=2v2, series=test_league, year=2026, from=2026-01-01, to=2026-12-31, rated=rated, tier=top_100, player=Ann, order=oldest, limit=2\n" +
+		"# Filters: cards=all, format=2v2, time=superblitz, series=test_league, year=2026, from=2026-01-01, to=2026-12-31, rated=rated, tier=top_100, player=Ann, order=oldest, limit=2\n" +
 		"HEKANUJIMA\nBIKUDOZUMA\n"
 	if recTxt.Body.String() != wantBody {
 		t.Errorf("body got = %q, want %q", recTxt.Body.String(), wantBody)

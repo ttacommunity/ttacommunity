@@ -3,6 +3,7 @@
 export type ReplayCodesFilter = {
   cardsLogged: 'unlogged' | 'all' | 'logged';
   format: '' | '2p' | '3p' | '4p' | '4p_ffa' | '2v2';
+  time: 'all' | 'superblitz' | 'rest';
   series: string;
   year: string;
   from: string;
@@ -18,6 +19,7 @@ export type ReplayCodesFilter = {
 export const DEFAULT_REPLAY_CODES_FILTER: ReplayCodesFilter = {
   cardsLogged: 'unlogged',
   format: '',
+  time: 'all',
   series: '',
   year: '',
   from: '',
@@ -34,6 +36,7 @@ export function replayCodesQuery(f: ReplayCodesFilter): string {
   const params = new URLSearchParams();
   if (f.cardsLogged !== 'unlogged') params.set('cards_logged', f.cardsLogged);
   if (f.format) params.set('format', f.format);
+  if (f.time !== 'all') params.set('time', f.time);
   if (f.series) params.set('series', f.series);
   if (f.year) params.set('year', f.year);
   if (f.from) params.set('from', f.from);

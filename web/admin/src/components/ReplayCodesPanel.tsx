@@ -96,8 +96,9 @@ export default function ReplayCodesPanel() {
       <div className="rc-head">
         <h3 className="rc-title">Replay codes</h3>
         <p className="muted rc-desc">
-          Filter played games that carry a CGE replay share code and download a <code>replay_codes.txt</code> file
-          ready for <code>tta-replay-capture</code>.
+          Filter played tournament games and finished TTA Pulse matches that carry a CGE replay share code and download
+          a <code>replay_codes.txt</code> file ready for <code>tta-replay-capture</code>. Import the parsed JSON under{' '}
+          <a href="#card-import">Import cards</a>.
         </p>
       </div>
 
@@ -128,6 +129,19 @@ export default function ReplayCodesPanel() {
             <option value="4p">4P (all)</option>
             <option value="4p_ffa">4P FFA</option>
             <option value="2v2">2v2</option>
+          </select>
+        </label>
+
+        <label className="rc-field">
+          <span>Time setting</span>
+          <select
+            className="input-antique"
+            value={filter.time}
+            onChange={(e) => update('time', e.target.value as ReplayCodesFilter['time'])}
+          >
+            <option value="all">All time settings</option>
+            <option value="superblitz">Super Blitz</option>
+            <option value="rest">Other (Non-Blitz)</option>
           </select>
         </label>
 

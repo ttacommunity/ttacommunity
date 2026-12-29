@@ -15,6 +15,7 @@ import (
 type rawReplayCodesParams struct {
 	cardsLogged *string
 	format      *string
+	time        *string
 	series      *string
 	year        *int
 	from        *openapi_types.Date
@@ -50,6 +51,14 @@ func parseReplayCodesFilter(p rawReplayCodesParams) (store.ReplayCodesFilter, st
 			f.Format = *p.format
 		default:
 			return f, "bad parameter: format"
+		}
+	}
+	if p.time != nil {
+		switch *p.time {
+		case "all", "superblitz", "rest":
+			f.Time = *p.time
+		default:
+			return f, "bad parameter: time"
 		}
 	}
 	if p.series != nil {
@@ -124,6 +133,9 @@ func formatReplayCodesFilterSummary(f store.ReplayCodesFilter) string {
 	if f.Format != "" {
 		parts = append(parts, "format="+f.Format)
 	}
+	if f.Time != "" && f.Time != "all" {
+		parts = append(parts, "time="+f.Time)
+	}
 	if f.Series != "" {
 		parts = append(parts, "series="+f.Series)
 	}
@@ -165,6 +177,7 @@ func (s *server) GetAdminReplayCodes(ctx context.Context, req GetAdminReplayCode
 	f, bad := parseReplayCodesFilter(rawReplayCodesParams{
 		cardsLogged: optStr(req.Params.CardsLogged),
 		format:      optStr(req.Params.Format),
+		time:        optStr(req.Params.Time),
 		series:      req.Params.Series,
 		year:        req.Params.Year,
 		from:        req.Params.From,
@@ -240,6 +253,7 @@ func (s *server) GetAdminReplayCodesText(ctx context.Context, req GetAdminReplay
 	f, bad := parseReplayCodesFilter(rawReplayCodesParams{
 		cardsLogged: optStr(req.Params.CardsLogged),
 		format:      optStr(req.Params.Format),
+		time:        optStr(req.Params.Time),
 		series:      req.Params.Series,
 		year:        req.Params.Year,
 		from:        req.Params.From,

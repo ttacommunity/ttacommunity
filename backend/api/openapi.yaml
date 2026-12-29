@@ -5957,6 +5957,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ReplayCodesCardsLogged"
         - $ref: "#/components/parameters/ReplayCodesFormat"
+        - $ref: "#/components/parameters/ReplayCodesTime"
         - $ref: "#/components/parameters/ReplayCodesSeries"
         - $ref: "#/components/parameters/ReplayCodesYear"
         - $ref: "#/components/parameters/ReplayCodesFrom"
@@ -5990,6 +5991,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ReplayCodesCardsLogged"
         - $ref: "#/components/parameters/ReplayCodesFormat"
+        - $ref: "#/components/parameters/ReplayCodesTime"
         - $ref: "#/components/parameters/ReplayCodesSeries"
         - $ref: "#/components/parameters/ReplayCodesYear"
         - $ref: "#/components/parameters/ReplayCodesFrom"
@@ -9217,6 +9219,13 @@ components:
       schema:
         type: string
         enum: [2p, 3p, 4p, 4p_ffa, 2v2]
+    ReplayCodesTime:
+      name: time
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [all, superblitz, rest]
     ReplayCodesSeries:
       name: series
       in: query
