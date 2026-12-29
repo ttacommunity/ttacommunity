@@ -228,7 +228,7 @@ func (s *server) GetCatalogueSeasonTables(ctx context.Context, req GetCatalogueS
 	if err != nil {
 		return nil, err
 	}
-	body := SeasonTables{RunId: req.Run, Slug: req.Tournament, Season: req.Params.Season, Stages: append([]string{}, got.Stages...), Stage: got.Stage, RankedBy: SeasonTablesRankedByPoints, Groups: make([]GroupTable, 0, len(got.Groups))}
+	body := SeasonTables{RunId: req.Run, Slug: req.Tournament, Season: req.Params.Season, Stages: append([]string{}, got.Stages...), Stage: got.Stage, RankedBy: SeasonTablesRankedByPoints, Groups: make([]GroupTable, 0, len(got.Groups)), Teams: teamTables(got.Teams)}
 	if got.ByMatches {
 		body.RankedBy = SeasonTablesRankedByMatches
 	}
@@ -254,6 +254,29 @@ func (s *server) GetCatalogueSeasonTables(ctx context.Context, req GetCatalogueS
 	return GetCatalogueSeasonTables200JSONResponse{
 		Body: body, Headers: GetCatalogueSeasonTables200ResponseHeaders{CacheControl: cacheRun},
 	}, nil
+}
+
+// teamTables returns a season's team tables as the API gives them.
+func teamTables(tables []store.TeamTable) []TeamTable {
+	got := make([]TeamTable, len(tables))
+	for i, t := range tables {
+		got[i] = TeamTable{Name: t.Name, Division: t.Division, TopDivision: t.Top, Finished: t.Finished, Teams: make([]TeamRow, len(t.Rows))}
+		for j, r := range t.Rows {
+			row := TeamRow{Name: r.Name, Place: r.Place, Points: r.Points, Players: make([]TeamPlayer, len(r.Players))}
+			if medal, ok := medals[r.Medal]; ok {
+				m := TeamRowMedal(medal)
+				row.Medal = &m
+			}
+			if r.Ruling != "" {
+				row.Ruling = &r.Ruling
+			}
+			for k, p := range r.Players {
+				row.Players[k] = TeamPlayer{Name: p.Name, Points: p.Points, Counted: p.Counted}
+			}
+			got[i].Teams[j] = row
+		}
+	}
+	return got
 }
 
 // GetCatalogueGames returns one page of a tournament's games, narrowed as asked.

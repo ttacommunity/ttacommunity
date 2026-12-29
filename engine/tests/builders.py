@@ -43,6 +43,18 @@ def add_ruleset(conn, name, podium, *, level_places="open", **columns):
     ).fetchone()["ruleset_id"]
 
 
+def add_teams(conn, slug, **teams):
+    """Adds the teams of the only tournament of series slug, each a name with its players' names."""
+    for name, players in teams.items():
+        conn.execute(
+            "WITH t AS (INSERT INTO teams (tournament_id, name) SELECT tournament_id, %s FROM tournaments "
+            "JOIN series USING (series_id) WHERE slug = %s RETURNING team_id, tournament_id) "
+            "INSERT INTO team_players (team_id, tournament_id, player_id) SELECT team_id, tournament_id, player_id "
+            "FROM t JOIN players ON players.name = ANY(%s)",
+            (name, slug, list(players)),
+        )
+
+
 def results_series(conn):
     """Adds the four series a run derives results for, with the divisions, points and rules it scores them by."""
     league = add_ruleset(conn, "league", "top_divisions")
@@ -332,6 +344,19 @@ def golden_facts(conn, add_match):
     for day, scores in enumerate(((90, 80, 70), (60, 85, 75)), start=1):
         add_match(*zip(("Ann", "Bob", "Cat"), scores, strict=True), day=date(2022, 5, 10 + day),
                   tournament="Points Cup", eligible=False, placed="points_cup", group="A")  # fmt: skip
+
+    for day, group, scores in ((1, "Top A", (90, 80)), (2, "Top B", (70, 75))):
+        names = ("Ann", "Cat") if group == "Top A" else ("Bob", "Dan")
+        add_match(*zip(names, scores, strict=True), day=date(2022, 5, 20 + day), tournament="Nations",
+                  eligible=False, placed="nations", group=group)  # fmt: skip
+    conn.execute(
+        "INSERT INTO settings (series_id, points_2p) SELECT series_id, '{3,0}' FROM series WHERE slug = 'nations'"
+    )
+    conn.execute(
+        "UPDATE stages SET team_scorers = 2 WHERE tournament_id = (SELECT tournament_id FROM tournaments "
+        "JOIN series USING (series_id) WHERE slug = 'nations')"
+    )
+    add_teams(conn, "nations", Red=("Ann", "Bob"), Blue=("Cat", "Dan"))
 
     add_match(("Ann", 150), ("Bob", 140), ("Cat", 130), ("Dan", 120), day=date(2022, 6, 1),
               tournament="Team Cup Round 1", eligible=False, placed="team_cup_1")  # fmt: skip

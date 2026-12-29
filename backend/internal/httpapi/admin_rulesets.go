@@ -13,12 +13,12 @@ const onlyAdminsRuleset = "only admins change rulesets"
 
 func rulesetSetting(b *RulesetSetting) store.Ruleset {
 	return store.Ruleset{Name: b.Name, Description: b.Description, Podium: string(b.Podium), RankBy: string(b.RankBy),
-		Tiebreak2p: b.Tiebreak2p, Tiebreak3pPlus: b.Tiebreak3pPlus, LevelPlaces: string(b.LevelPlaces)}
+		Tiebreak2p: b.Tiebreak2p, Tiebreak3pPlus: b.Tiebreak3pPlus, TeamTiebreaks: b.TeamTiebreaks, LevelPlaces: string(b.LevelPlaces)}
 }
 
 func adminRuleset(r store.Ruleset) AdminRuleset {
 	return AdminRuleset{Id: r.ID, Name: r.Name, Description: r.Description, Podium: PodiumSource(r.Podium), RankBy: RankBy(r.RankBy),
-		Tiebreak2p: r.Tiebreak2p, Tiebreak3pPlus: r.Tiebreak3pPlus, LevelPlaces: LevelPlaces(r.LevelPlaces), UsedBy: append([]string{}, r.UsedBy...)}
+		Tiebreak2p: r.Tiebreak2p, Tiebreak3pPlus: r.Tiebreak3pPlus, TeamTiebreaks: r.TeamTiebreaks, LevelPlaces: LevelPlaces(r.LevelPlaces), UsedBy: append([]string{}, r.UsedBy...)}
 }
 
 func (s *server) GetAdminRulesets(ctx context.Context, _ GetAdminRulesetsRequestObject) (GetAdminRulesetsResponseObject, error) {

@@ -34,6 +34,7 @@ from tta_ratings_engine.data.period_ranks import derive_period_ranks
 from tta_ratings_engine.data.podiums import derive_podiums
 from tta_ratings_engine.data.points_tables import derive_points_tables
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
+from tta_ratings_engine.data.team_tables import derive_team_tables
 from tta_ratings_engine.data.teams import derive_teams
 from tta_ratings_engine.data.tournaments import derive_tournaments
 from tta_ratings_engine.data.winchance import (
@@ -101,14 +102,14 @@ RECOMPUTED_TABLES = [
     "tournament_games", "tournament_standings", "tournament_boards", "tournament_season_records",
     "tournament_series", "tournament_legends", "tournament_achievements", "tournament_records",
     "community_event_points", "community_edition_points", "community_rankings", "catalogue_spans",
-    "catalogue_players", "player_year_records", "player_year_ranks", "player_period_ranks", "tournament_season_champions", "tournament_derived_podiums", "tournament_teams", "points_tables", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
+    "catalogue_players", "player_year_records", "player_year_ranks", "player_period_ranks", "tournament_season_champions", "tournament_derived_podiums", "tournament_teams", "points_tables", "team_tables", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
 ]  # fmt: skip
 # The tables a run reads, besides the games, and rating_runs.
 INPUT_TABLES = [
     "rating_runs", "tournament_group_divisions", "tournament_official_placements",
     "tournament_season_corrections", "tournament_finish_dates", "tournament_career_honours",
     "settings", "seats", "tournament_cup_podiums", "tournament_podium_overrides",
-    "player_title_overrides", "tournaments", "rulesets", "hidden_players",
+    "player_title_overrides", "tournaments", "rulesets", "teams", "team_players", "team_rulings", "hidden_players",
 ]  # fmt: skip
 
 
@@ -488,6 +489,7 @@ def _timed_task(
         derive_season_champions(conn=conn, run_id=run_id)
         derive_teams(conn=conn, run_id=run_id)
         derive_points_tables(conn=conn, run_id=run_id)
+        derive_team_tables(conn=conn, run_id=run_id)
         derive_tournament_badges(conn=conn, run_id=run_id)
     else:
         raise ValueError(f"unknown engine task: {kind}")
@@ -641,6 +643,7 @@ def _recompute_tournaments(
     derive_season_champions(conn=conn, run_id=run_id)
     derive_teams(conn=conn, run_id=run_id)
     derive_points_tables(conn=conn, run_id=run_id)
+    derive_team_tables(conn=conn, run_id=run_id)
     derive_analysis_counts(conn=conn, run_id=run_id)
     derive_winchance_seats(conn=conn, run_id=run_id)
     progress.advance("tournaments", 1, "tournaments")

@@ -4,7 +4,7 @@ import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import * as req from '../lib/admin-requests';
 import { refused, type Outcome } from '../lib/outcome';
 import {
-  BLANK, LEVELS, MORE_LEVEL, PODIUMS, RANKS, ranksPlayers, rulesetChanged, savedRuleset, settingOf, sharesPlaces, TIES, tiesOf, TWO_LEVEL, usersOf, withPodium, withTies, type Ruleset,
+  BLANK, LEVELS, MORE_LEVEL, PODIUMS, RANKS, ranksPlayers, rulesetChanged, savedRuleset, settingOf, sharesPlaces, TEAMS_LEVEL, TIES, tiesOf, TWO_LEVEL, usersOf, withPodium, withTies, type Ruleset,
 } from '../lib/rulesets';
 import Notice from './Notice';
 
@@ -97,6 +97,13 @@ export default function RulesetSheet({ ruleset, opener, onSaved, onClose }: Prop
                 </>
               )}
               <Pick label="Still level" value={draft.level_places} choices={LEVELS} onChange={(level_places) => setDraft({ ...draft, level_places })} />
+            </div>
+          </SheetSection>
+        )}
+        {draft.team_tiebreaks !== null && (
+          <SheetSection title="Teams level">
+            <div className="admin-add">
+              <Pick label="Split by" value={draft.team_tiebreaks} choices={TEAMS_LEVEL} onChange={(team_tiebreaks) => setDraft({ ...draft, team_tiebreaks })} />
             </div>
           </SheetSection>
         )}

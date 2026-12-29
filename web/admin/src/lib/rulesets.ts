@@ -13,6 +13,7 @@ export const PODIUMS: readonly Choice<PodiumFrom>[] = [
   { value: 'all_stages', label: 'Points over every stage' },
   { value: 'top_divisions', label: "A league's top divisions" },
   { value: 'teams', label: "The teams' final" },
+  { value: 'team_points', label: "The teams' points" },
   { value: 'recorded', label: "The organisers' recorded podium" },
   { value: 'none', label: 'No podium' },
 ];
@@ -58,9 +59,16 @@ export const MORE_LEVEL: readonly Choice<string>[] = [
   { value: '', label: 'Nothing' },
 ];
 
+/** TEAMS_LEVEL are the tiebreakers for teams level on points, as the API takes them. */
+export const TEAMS_LEVEL: readonly Choice<string>[] = [
+  { value: '', label: 'Nothing' },
+  { value: 'weakerPlayer, lastBoard', label: "The weaker player's points, then the last board's four-player game" },
+  { value: 'weakerPlayer, headToHead, cultureShare', label: "The weaker player's points, head-to-head, then share of culture" },
+];
+
 /** BLANK is a new ruleset before it is filled in. */
 export const BLANK: RulesetSetting = {
-  name: '', description: '', podium: 'top_group', rank_by: 'points', tiebreak_2p: null, tiebreak_3p_plus: null, level_places: 'shared',
+  name: '', description: '', podium: 'top_group', rank_by: 'points', tiebreak_2p: null, tiebreak_3p_plus: null, team_tiebreaks: null, level_places: 'shared',
 };
 
 const labelIn = (choices: readonly Choice<string>[], value: string) => choices.find((c) => c.value === value)?.label ?? value;
@@ -84,14 +92,15 @@ export function withTies(r: RulesetSetting, ties: Ties): RulesetSetting {
   return { ...r, tiebreak_2p: TWO_LEVEL[0].value, tiebreak_3p_plus: MORE_LEVEL[0].value };
 }
 
-/** withPodium returns a ruleset taking its podium from podium, without the rules only a final or a top group has. */
+/** withPodium returns a ruleset taking its podium from podium, without the rules only a final or a top group has, or only teams. */
 export function withPodium(r: RulesetSetting, podium: PodiumFrom): RulesetSetting {
-  return ranksPlayers(podium) ? { ...r, podium } : { ...withTies(r, 'cge'), podium, rank_by: 'points' };
+  const team_tiebreaks = podium === 'team_points' ? (r.team_tiebreaks ?? '') : null;
+  return ranksPlayers(podium) ? { ...r, podium, team_tiebreaks } : { ...withTies(r, 'cge'), podium, rank_by: 'points', team_tiebreaks };
 }
 
 /** settingOf returns a saved ruleset as admin edits it. */
-export function settingOf({ name, description, podium, rank_by, tiebreak_2p, tiebreak_3p_plus, level_places }: Ruleset): RulesetSetting {
-  return { name, description, podium, rank_by, tiebreak_2p, tiebreak_3p_plus, level_places };
+export function settingOf({ name, description, podium, rank_by, tiebreak_2p, tiebreak_3p_plus, team_tiebreaks, level_places }: Ruleset): RulesetSetting {
+  return { name, description, podium, rank_by, tiebreak_2p, tiebreak_3p_plus, team_tiebreaks, level_places };
 }
 
 /** rulesetChanged says whether an edit can be saved: it has a name and differs from saved. */
@@ -101,7 +110,7 @@ export function rulesetChanged(saved: RulesetSetting, draft: RulesetSetting): bo
 }
 
 /** rulesetSummary says in a line how a ruleset ranks. */
-export function rulesetSummary(r: Pick<Ruleset, 'podium' | 'rank_by' | 'tiebreak_2p' | 'tiebreak_3p_plus' | 'level_places'>): string {
+export function rulesetSummary(r: Pick<Ruleset, 'podium' | 'rank_by' | 'tiebreak_2p' | 'tiebreak_3p_plus' | 'team_tiebreaks' | 'level_places'>): string {
   const parts = [labelIn(PODIUMS, r.podium)];
   if (ranksPlayers(r.podium)) {
     const ties = {
@@ -114,6 +123,7 @@ export function rulesetSummary(r: Pick<Ruleset, 'podium' | 'rank_by' | 'tiebreak
     };
     parts.push(r.rank_by === 'matches' ? 'by matches won' : 'by points', ties[tiesOf(r)]);
   }
+  if (r.team_tiebreaks !== null) parts.push(`level teams: ${labelIn(TEAMS_LEVEL, r.team_tiebreaks).toLowerCase()}`);
   if (sharesPlaces(r.podium)) parts.push(r.level_places === 'shared' ? 'level players share the place' : 'level players wait for a ruling');
   return parts.join(' · ');
 }

@@ -1483,6 +1483,7 @@ const (
 	PodiumSourceFinalStage   PodiumSource = "final_stage"
 	PodiumSourceNone         PodiumSource = "none"
 	PodiumSourceRecorded     PodiumSource = "recorded"
+	PodiumSourceTeamPoints   PodiumSource = "team_points"
 	PodiumSourceTeams        PodiumSource = "teams"
 	PodiumSourceTopDivisions PodiumSource = "top_divisions"
 	PodiumSourceTopGroup     PodiumSource = "top_group"
@@ -1498,6 +1499,8 @@ func (e PodiumSource) Valid() bool {
 	case PodiumSourceNone:
 		return true
 	case PodiumSourceRecorded:
+		return true
+	case PodiumSourceTeamPoints:
 		return true
 	case PodiumSourceTeams:
 		return true
@@ -2188,6 +2191,27 @@ func (e TableRowStanding) Valid() bool {
 	case StandingRounds:
 		return true
 	case StandingThrough:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeamRowMedal.
+const (
+	TeamRowMedalBronze TeamRowMedal = "bronze"
+	TeamRowMedalGold   TeamRowMedal = "gold"
+	TeamRowMedalSilver TeamRowMedal = "silver"
+)
+
+// Valid indicates whether the value is a known member of the TeamRowMedal enum.
+func (e TeamRowMedal) Valid() bool {
+	switch e {
+	case TeamRowMedalBronze:
+		return true
+	case TeamRowMedalGold:
+		return true
+	case TeamRowMedalSilver:
 		return true
 	default:
 		return false
@@ -3360,11 +3384,14 @@ type AdminRuleset struct {
 	LevelPlaces LevelPlaces `json:"level_places"`
 	Name        string      `json:"name"`
 
-	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
+	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), team_points (the last stage's teams by their players' points, each player at their team's place), recorded (the organisers' placements), or none
 	Podium PodiumSource `json:"podium"`
 
 	// RankBy What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
 	RankBy RankBy `json:"rank_by"`
+
+	// TeamTiebreaks Tiebreakers for teams level on points (weakerPlayer, lastBoard, headToHead, cultureShare) in order; empty for none, null unless the podium is team_points
+	TeamTiebreaks *string `json:"team_tiebreaks"`
 
 	// Tiebreak2p Tiebreakers for two players level, by CGE's names or ours (wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel) in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
 	Tiebreak2p *string `json:"tiebreak_2p"`
@@ -7643,7 +7670,7 @@ type PodiumSetting struct {
 	Podium []PodiumEntry `json:"podium"`
 }
 
-// PodiumSource Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
+// PodiumSource Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), team_points (the last stage's teams by their players' points, each player at their team's place), recorded (the organisers' placements), or none
 type PodiumSource string
 
 // PointsTables The points tables each run works out for a tournament: none, one for each group, or one for a whole season. A change to groups or season shows from the next run; none hides them at once
@@ -8176,7 +8203,7 @@ type Role string
 // RoundKind A Swiss round, or a knockout round
 type RoundKind string
 
-// RulesetSetting A ruleset as admin writes it. Only one whose podium is final_stage or top_group ranks by matches or names tiebreakers
+// RulesetSetting A ruleset as admin writes it. Only one whose podium is final_stage or top_group ranks by matches or names tiebreakers, and only one whose podium is team_points names team_tiebreaks
 type RulesetSetting struct {
 	Description string `json:"description"`
 
@@ -8184,11 +8211,14 @@ type RulesetSetting struct {
 	LevelPlaces LevelPlaces `json:"level_places"`
 	Name        string      `json:"name"`
 
-	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), recorded (the organisers' placements), or none
+	// Podium Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), team_points (the last stage's teams by their players' points, each player at their team's place), recorded (the organisers' placements), or none
 	Podium PodiumSource `json:"podium"`
 
 	// RankBy What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
 	RankBy RankBy `json:"rank_by"`
+
+	// TeamTiebreaks Tiebreakers for teams level on points (weakerPlayer, lastBoard, headToHead, cultureShare) in order; empty for none, null unless the podium is team_points
+	TeamTiebreaks *string `json:"team_tiebreaks,omitempty"`
 
 	// Tiebreak2p Tiebreakers for two players level, by CGE's names or ours (wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel) in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage
 	Tiebreak2p *string `json:"tiebreak_2p,omitempty"`
@@ -8432,6 +8462,9 @@ type SeasonTables struct {
 
 	// Stages The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league
 	Stages []string `json:"stages"`
+
+	// Teams The team tables of a season played by named teams, which has no groups here; empty for any other
+	Teams []TeamTable `json:"teams"`
 }
 
 // SeasonTablesRankedBy What points counts
@@ -8962,6 +8995,48 @@ type TableRowMedal string
 
 // TableRowStanding In a pool whose second part has started, whether the player is already through, still playing for a place, or out; in a whole season's table that ends in a final, whether they are placed by the final or by points over the rounds; null elsewhere
 type TableRowStanding string
+
+// TeamPlayer defines model for TeamPlayer.
+type TeamPlayer struct {
+	// Counted Whether the points count for the team; a stage can count only a team's best players
+	Counted bool    `json:"counted"`
+	Name    string  `json:"name"`
+	Points  float64 `json:"points"`
+}
+
+// TeamRow A team's line in a table
+type TeamRow struct {
+	// Medal The team's medal on the season's podium, null for none
+	Medal *TeamRowMedal `json:"medal"`
+	Name  string        `json:"name"`
+
+	// Place Its place, shared by teams still level
+	Place int `json:"place"`
+
+	// Players Its players who played, most points first
+	Players []TeamPlayer `json:"players"`
+
+	// Points The points of its players who count
+	Points float64 `json:"points"`
+
+	// Ruling Why the organisers put it in this place among teams level with it, null without a ruling
+	Ruling *string `json:"ruling"`
+}
+
+// TeamRowMedal The team's medal on the season's podium, null for none
+type TeamRowMedal string
+
+// TeamTable The teams of a group, or of the groups they are spread over, in place order
+type TeamTable struct {
+	// Division The division of a league's table; "" where the season is played in stages
+	Division string    `json:"division"`
+	Finished bool      `json:"finished"`
+	Name     string    `json:"name"`
+	Teams    []TeamRow `json:"teams"`
+
+	// TopDivision Whether its places are the season's podium
+	TopDivision bool `json:"top_division"`
+}
 
 // Title The tournament title the run derived for the player, if any
 type Title struct {

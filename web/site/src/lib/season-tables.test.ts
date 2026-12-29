@@ -1,6 +1,6 @@
-import type { GroupTable } from '@ttac/shared/ratings';
+import type { GroupTable, TeamTable } from '@ttac/shared/ratings';
 import { describe, expect, it } from 'vitest';
-import { tableTitle, byDivision, comparable, groupsOf, hasTables, linesOf, parseTablesView, pickable, tablesHref } from './season-tables';
+import { tableTitle, byDivision, comparable, groupsOf, hasTables, linesOf, parseTablesView, pickable, tablesHref, teamDivisions, teamPlayers, teamTablesOf } from './season-tables';
 
 const group = (name: string, division: string, tiebreaker = false, players: string[] = []): GroupTable => ({
   name,
@@ -9,6 +9,40 @@ const group = (name: string, division: string, tiebreaker = false, players: stri
   top_division: false,
   finished: true,
   players: players.map((player) => ({ name: player, place: 1, medal: null, standing: null, points: 1, games: 1, placings: [1, 0, 0, 0], table_size: 2 })),
+});
+
+const teams = (name: string, division: string, ...players: string[]): TeamTable => ({
+  name,
+  division,
+  top_division: false,
+  finished: true,
+  teams: [{ name: `Team ${name}`, place: 1, medal: null, points: 1, ruling: null, players: players.map((player) => ({ name: player, points: 1, counted: true })) }],
+});
+
+describe('team tables', () => {
+  const oak = teams('Oak', 'Oak', 'wren', 'Deleted player');
+  const elm1 = teams('Elm 1', 'Elm', 'finch');
+  const elm2 = teams('Elm 2', 'Elm', 'wren');
+
+  it('go together by division', () => {
+    expect(teamDivisions([oak, elm1, elm2])).toEqual([
+      { division: 'Oak', tables: [oak] },
+      { division: 'Elm', tables: [elm1, elm2] },
+    ]);
+  });
+
+  it.each([
+    ['nothing', ' ', [oak, elm1, elm2]],
+    ['a player', 'Finch', [elm1]],
+    ['a team', 'team elm', [elm1, elm2]],
+    ['nobody there', 'robin', []],
+  ])('are narrowed by a search for %s', (_, search, want) => {
+    expect(teamTablesOf([oak, elm1, elm2], search)).toEqual(want);
+  });
+
+  it('suggest each player once, and no deleted account', () => {
+    expect(teamPlayers([oak, elm1, elm2])).toEqual(['wren', 'finch']);
+  });
 });
 
 describe('tablesHref', () => {

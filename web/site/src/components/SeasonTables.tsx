@@ -6,11 +6,10 @@ import { seasonTables, type GroupTable, type SeasonTables as Tables, type TableR
 import { statusClass } from '@ttac/shared/status';
 import { formatDay } from '@ttac/shared/time';
 import { compareHref, MAX_COMPARED } from '../lib/compare';
-import { placeLabel } from '../lib/catalogue-view';
 import { tableTitle, byDivision, comparable, groupsOf, linesOf, LONG, matches as found } from '../lib/season-tables';
 import { shownRows } from '../lib/show-all';
-import MedalResult from './MedalResult';
 import Placings, { PlacingsKey } from './Placings';
+import PlaceMark from './PlaceMark';
 import PlayerLink from './PlayerLink';
 import PlayerSearch from './PlayerSearch';
 import ScrollTable from './ScrollTable';
@@ -21,6 +20,7 @@ import { useRevealed } from './useSpoilers';
 import Message from './Message';
 import ViewBar from './ViewBar';
 import { RevealButton, SpoilerButton } from './Spoilers';
+import TeamTables from './TeamTables';
 import Waiting from './Waiting';
 import './SeasonTables.css';
 
@@ -40,9 +40,6 @@ interface Props {
   onLoaded?: () => void;
 }
 
-const MEDAL = { gold: '🥇', silver: '🥈', bronze: '🥉' } as const;
-const PLACE = { gold: 1, silver: 2, bronze: 3 } as const;
-
 /** SeasonTables loads a season's tables and shows them by division. */
 export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stageWord, group = '', player = '', onLoaded }: Props) {
   const [stage, setStage] = useState<string>();
@@ -56,6 +53,7 @@ export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stag
   }, [ready, onLoaded]);
   if (load.kind === 'missing') return <Message>{tr('No tables are recorded for this season.')}</Message>;
   if (load.kind !== 'ready') return <Waiting load={load} what="the tables" />;
+  if (load.data.teams.length > 0) return <TeamTables key={load.data.season} tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} />;
   return (
     <div className="season-tables" key={load.data.season}>
       <div className="season-tables-intro">
@@ -174,7 +172,7 @@ function PlayerRow({ p, chosen, shown, onReveal }: { p: TableRow; chosen: boolea
   if (!shown && !chosen) {
     return (
       <tr className="season-tables-covered">
-        <td>{placeOf(p)}</td>
+        <td><PlaceMark place={p.place} medal={p.medal} /></td>
         <td colSpan={2}>
           <RevealButton shown={false} what="player" onToggle={onReveal} />
         </td>
@@ -183,7 +181,7 @@ function PlayerRow({ p, chosen, shown, onReveal }: { p: TableRow; chosen: boolea
   }
   return (
     <tr className={chosen ? 'row-chosen' : undefined}>
-      <td>{placeOf(p)}</td>
+      <td><PlaceMark place={p.place} medal={p.medal} /></td>
       <td>
         <PlayerLink name={p.name} />
         {p.games > 0 && (
@@ -194,16 +192,5 @@ function PlayerRow({ p, chosen, shown, onReveal }: { p: TableRow; chosen: boolea
       </td>
       <td className="cell-num">{p.place === null ? '—' : p.points}</td>
     </tr>
-  );
-}
-
-/** placeOf shows a medal on the season's podium, else the place in the group, or a dash. */
-function placeOf(p: TableRow) {
-  if (p.medal === null) return p.place ?? '—';
-  return (
-    <MedalResult medal={p.medal}>
-      <span aria-hidden="true">{MEDAL[p.medal]}</span>
-      <span className="visually-hidden">{placeLabel(PLACE[p.medal])}</span>
-    </MedalResult>
   );
 }

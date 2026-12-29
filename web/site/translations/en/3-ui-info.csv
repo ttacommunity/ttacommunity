@@ -1193,6 +1193,8 @@
 "Tournaments and Hall of Fame","Loading the tables…",""
 "Tournaments and Hall of Fame","Could not load the tables: {reason}",""
 "Tournaments and Hall of Fame","Under each name, how many games they finished in each place:","Followed by 1st | 2nd | 3rd | last"
+"Tournaments and Hall of Fame","A team's points are its players' points together.","Over a season's team tables"
+"Tournaments and Hall of Fame","Points in brackets did not count: only the best players of a team do here.","Over a season's team tables, after the sentence on a team's points"
 "Menu and header","How each tournament runs, and the rules they share",""
 "Tournaments FAQ","How our tournaments run, and the rules they share.",""
 "Tournaments FAQ","Loading the FAQ…",""
