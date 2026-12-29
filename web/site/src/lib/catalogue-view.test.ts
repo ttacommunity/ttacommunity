@@ -6,8 +6,8 @@ import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardN
 
 describe('catalogueHref', () => {
   it('links the list, or one tournament', () => {
-    expect(catalogueHref()).toBe('/ratings/tournaments/');
-    expect(catalogueHref('french_open')).toBe('/ratings/tournaments/?t=french_open');
+    expect(catalogueHref()).toBe('/tournaments/');
+    expect(catalogueHref('french_open')).toBe('/tournaments/?t=french_open');
   });
 });
 
@@ -18,7 +18,7 @@ describe('tournamentGameHref and linkedGames', () => {
   ])('open the tournament on %s, its games narrowed to where it sits', (_, game, wantFilter) => {
     const href = tournamentGameHref(game);
     const url = new URL(href, 'https://site.example');
-    expect(url.pathname).toBe('/ratings/tournaments/');
+    expect(url.pathname).toBe('/tournaments/');
     expect(url.searchParams.get('t')).toBe(game.tournament);
     expect(linkedGames(url.searchParams)).toEqual({ filter: wantFilter, game: game.match_id });
   });

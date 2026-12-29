@@ -36,10 +36,10 @@ describe('the series nav', () => {
   });
 
   it.each([
-    ['international', '/ratings/tournaments/?t=international'],
-    ['worlds', '/ratings/tournaments/?t=worlds'],
-    ['grand_slams', '/ratings/hall_of_fame/grand_slams/'],
-    ['overview', '/ratings/hall_of_fame/'],
+    ['international', '/tournaments/?t=international'],
+    ['worlds', '/tournaments/?t=worlds'],
+    ['grand_slams', '/tournaments/hall-of-fame/grand_slams/'],
+    ['overview', '/tournaments/hall-of-fame/'],
   ] as const)('links %s to %s: a series to its page, the overview to the hub', (series, want) => {
     expect(seriesHref(series)).toBe(want);
   });

@@ -158,7 +158,7 @@ describe('medalsText', () => {
 
 describe('the results page’s address', () => {
   it('links to a player’s results in the tournaments chosen', () => {
-    expect(resultsHref('a b', ['Wimbledon', 'Cup & Co'])).toBe('/ratings/results/?player=a+b&tournament=Wimbledon&tournament=Cup+%26+Co');
+    expect(resultsHref('a b', ['Wimbledon', 'Cup & Co'])).toBe('/tournaments/results/?player=a+b&tournament=Wimbledon&tournament=Cup+%26+Co');
   });
   it.each([
     ['a player and tournaments', 'player=Ann&tournament=Cup&tournament=League', { player: 'Ann', tournaments: ['Cup', 'League'] }],
@@ -286,8 +286,8 @@ describe('RESULT_COLUMNS', () => {
 
 describe('reachedHref', () => {
   it.each([
-    ["a league group's table", league({ slug: 'international', season: '35' }), '/ratings/tournaments/?t=international&tables=35&group=Gold+3&player=Ann'],
-    ["the player's road through a bracket", result({ slug: 'wimbledon', season: '2025', bracket: true }), '/ratings/brackets/?t=wimbledon&s=2025&player=Ann'],
+    ["a league group's table", league({ slug: 'international', season: '35' }), '/tournaments/?t=international&tables=35&group=Gold+3&player=Ann'],
+    ["the player's road through a bracket", result({ slug: 'wimbledon', season: '2025', bracket: true }), '/tournaments/brackets/?t=wimbledon&s=2025&player=Ann'],
     ['nothing for a cup without a bracket', result({ slug: 'us_open' }), null],
     ['nothing for a league without tables', league({ slug: 'duel_curve' }), null],
   ])('leads to %s', (_name, r, want) => {

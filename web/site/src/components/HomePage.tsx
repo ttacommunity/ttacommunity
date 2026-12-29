@@ -237,7 +237,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                 </div>
 
                 <div className="feed-card-footer">
-                  <a href="/ratings/tournaments/" className="feed-footer-link">
+                  <a href="/tournaments/" className="feed-footer-link">
                     {tr('Browse All Matches in Catalogue')} &rarr;
                   </a>
                 </div>
@@ -271,7 +271,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                         <div key={key} className="feed-tourney-item">
                           <div className="tourney-item-header">
                             <div className="tourney-title-row">
-                              <a href={`/ratings/tournaments/?t=${encodeURIComponent(t.slug)}`} className="tourney-link">
+                              <a href={`/tournaments/?t=${encodeURIComponent(t.slug)}`} className="tourney-link">
                                 {t.name}
                               </a>
                               <span className="tag">
@@ -345,7 +345,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                 </div>
 
                 <div className="feed-card-footer">
-                  <a href="/ratings/tournaments/" className="feed-footer-link">
+                  <a href="/tournaments/" className="feed-footer-link">
                     {tr('Explore Full Tournament Registry')} &rarr;
                   </a>
                 </div>
