@@ -1233,3 +1233,7 @@
 "TTA Pulse","Sign in and link your TTA account to filter to your own games",""
 "TTA Pulse","Every finished TTA Pulse game, by season, mode and player, with scores and replay codes.",""
 "Menu","Every finished Pulse game, by season, mode and player, with replay codes",""
+"Leaders & Wonders","Appearances, win rates, and normalized finishing scores for Through the Ages leaders and wonders.",""
+"Leaders & Wonders","Combine multiple leaders and wonders to inspect shared appearances, format-adjusted deltas, Glicko-D strength, and logged games.",""
+"Leaders & Wonders","Appearances, format-adjusted deltas, and Glicko-D strength by card",""
+"Leaders & Wonders","Combine multiple leaders and wonders to inspect shared stats and games",""

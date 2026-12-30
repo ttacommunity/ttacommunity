@@ -24,7 +24,6 @@ import {
 import CareerBox from './CareerBox';
 import GameCardsSheet from './GameCardsSheet';
 import { AGES, cardsFor } from '../lib/tta-cards';
-import { sharedMe } from '../lib/account';
 import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
 import WinLossDraw from './WinLossDraw';
