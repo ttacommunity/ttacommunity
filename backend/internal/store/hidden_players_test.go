@@ -520,6 +520,25 @@ func TestEveryPageMasksAHiddenPlayer(t *testing.T) {
 		}
 	})
 
+	t.Run("movies masks adeleted player of avideos pulse match", func(t *testing.T) {
+		pub, owner := moviesFixtureAndOwner(t)
+		a := NewAdminStore(asAdminLogin(t, owner))
+		ctx := context.Background()
+		code := pulseCode()
+		linkPulseMatch(t, owner, "finished", time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC), code, "ann", "bob")
+		if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"pulse"}, Code: code, By: "tagger"}, time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatalf("SetVideoTagging: %v", err)
+		}
+		addAccounts(t, owner, cgeAccount{CGEUser: 900003, Player: "bob", Deleted: true})
+		feed, err := pub.Movies(ctx, MoviesQuery{Search: "Game 30"})
+		if err != nil || len(feed.Videos) != 1 || feed.Videos[0].PulseMatch == nil {
+			t.Fatalf("Movies: %v, want the video with its Pulse match", err)
+		}
+		if want := []string{"ann", DeletedPlayer}; !slices.Equal(feed.Videos[0].PulseMatch.Players, want) {
+			t.Errorf("got players %q, want %q", feed.Videos[0].PulseMatch.Players, want)
+		}
+	})
+
 	t.Run("movies masks ahidden player awaiting video names", func(t *testing.T) {
 		pub, owner := moviesFixtureAndOwner(t)
 		a := NewAdminStore(asAdminLogin(t, owner))

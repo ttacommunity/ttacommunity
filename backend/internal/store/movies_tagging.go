@@ -63,7 +63,7 @@ func (a *AdminStore) SetVideoTagging(ctx context.Context, videoID string, vt Vid
 			INSERT INTO video_tagging (video_id, game_id, players, share_code, set_by, note, set_at)
 			VALUES ($1, $2, $3, nullif(upper(btrim($4)), ''), $5, $6, $7)
 			ON CONFLICT (video_id) DO UPDATE
-			   SET game_id = EXCLUDED.game_id, players = EXCLUDED.players, share_code = EXCLUDED.share_code,
+			   SET game_id = EXCLUDED.game_id, pulse_match_id = NULL, players = EXCLUDED.players, share_code = EXCLUDED.share_code,
 			       set_by = EXCLUDED.set_by, note = EXCLUDED.note, set_at = EXCLUDED.set_at
 			 WHERE video_tagging.set_by = 'tagger' OR EXCLUDED.set_by = 'admin'`,
 			videoID, vt.GameID, players, vt.Code, vt.By, vt.Note, now)
@@ -98,12 +98,14 @@ const linkDays = 90
 // the video's. Else a video tagged a tournament game is linked to the one played game whose players are the
 // video's, in their starting order, from linkDays ($2) before the video to the day after; a game loaded from
 // CGE's extract only once the extract's newest game is after the video's day, so an older game is not taken
-// for one not loaded yet. It returns the ids of the videos it linked.
+// for one not loaded yet. A video showing no game of ours is linked to the finished Pulse match with its code,
+// else, when tagged pulse, to the latest Pulse match of its players (in any order) finished in the linkDays
+// before it. It returns the ids of the videos it linked.
 const linkWaiting = `
 	WITH waiting AS (
-		SELECT vt.video_id, vt.share_code, vt.players, v.published_at::date AS day
+		SELECT vt.video_id, vt.share_code, vt.players, v.published_at::date AS day, v.published_at
 		FROM video_tagging vt JOIN videos v ON v.video_id = vt.video_id
-		WHERE vt.game_id IS NULL AND ($1 = '' OR vt.video_id = $1)
+		WHERE vt.game_id IS NULL AND vt.pulse_match_id IS NULL AND ($1 = '' OR vt.video_id = $1)
 		  AND (vt.share_code IS NOT NULL OR cardinality(vt.players) > 0)
 	), by_code AS (
 		SELECT w.video_id, g.game_id FROM waiting w JOIN games g ON g.share_code = w.share_code
@@ -126,9 +128,26 @@ const linkWaiting = `
 		GROUP BY w.video_id
 		HAVING count(*) = 1
 		   AND bool_and(b.source IS DISTINCT FROM 'load' OR (SELECT newest FROM extract) > w.day)
+	), games_found AS (
+		SELECT * FROM by_code UNION ALL SELECT * FROM by_players
+	), pulse_by_code AS (
+		SELECT w.video_id, m.match_id FROM waiting w JOIN pulse_matches m ON m.cge_game_code = w.share_code
+		WHERE m.state = 'finished' AND w.video_id NOT IN (SELECT video_id FROM games_found)
+	), pulse_by_players AS (
+		SELECT DISTINCT ON (w.video_id) w.video_id, m.match_id
+		FROM waiting w JOIN pulse_matches m ON m.state = 'finished'
+		 AND m.finished_at BETWEEN w.published_at - make_interval(days => $2::int) AND w.published_at
+		WHERE w.video_id NOT IN (SELECT video_id FROM games_found) AND w.share_code IS NULL
+		  AND EXISTS (SELECT 1 FROM video_tags t WHERE t.video_id = w.video_id AND t.tag = 'pulse')
+		  AND (SELECT array_agg(lower(p.name) ORDER BY lower(p.name))
+		       FROM pulse_match_players mp JOIN players p ON p.player_id = mp.player_id WHERE mp.match_id = m.match_id)
+		    = (SELECT array_agg(lower(n) ORDER BY lower(n)) FROM unnest(w.players) AS u(n))
+		ORDER BY w.video_id, m.finished_at DESC, m.match_id DESC
 	)
-	UPDATE video_tagging vt SET game_id = found.game_id
-	FROM (SELECT * FROM by_code UNION ALL SELECT * FROM by_players) found
+	UPDATE video_tagging vt SET game_id = found.game_id, pulse_match_id = found.match_id
+	FROM (SELECT video_id, game_id, NULL::bigint AS match_id FROM games_found
+	      UNION ALL SELECT video_id, NULL, match_id FROM pulse_by_code
+	      UNION ALL SELECT video_id, NULL, match_id FROM pulse_by_players) found
 	WHERE vt.video_id = found.video_id
 	RETURNING vt.video_id`
 
@@ -136,7 +155,7 @@ const linkWaiting = `
 // videos were waiting and how many it linked.
 func (a *AdminStore) LinkWaitingVideos(ctx context.Context) (checked, linked int, err error) {
 	if err := a.pool.QueryRow(ctx, `SELECT count(*) FROM video_tagging
-		WHERE game_id IS NULL AND (share_code IS NOT NULL OR cardinality(players) > 0)`).Scan(&checked); err != nil {
+		WHERE game_id IS NULL AND pulse_match_id IS NULL AND (share_code IS NOT NULL OR cardinality(players) > 0)`).Scan(&checked); err != nil {
 		return 0, 0, fmt.Errorf("counting videos waiting for their games: %w", err)
 	}
 	tag, err := a.pool.Exec(ctx, linkWaiting, "", linkDays)
@@ -357,15 +376,15 @@ func (a *AdminStore) UntaggedMovieVideos(ctx context.Context, limit int) ([]stri
 const frameTries = 3
 
 // VideosNeedingFrames returns the ids of up to limit shown videos (only videoID when it is not "") whose players
-// are still to be read from their frames, newest first: tagged by the tagger, with no replay code, game or
-// players, and tries left.
+// are still to be read from their frames, newest first: tagged by the tagger, with no replay code or game, at
+// most one player's name (a title often names only the opponent), and tries left.
 func (a *AdminStore) VideosNeedingFrames(ctx context.Context, videoID string, limit int) ([]string, error) {
 	rows, err := a.pool.Query(ctx, `
 		SELECT v.video_id
 		FROM video_tagging vt JOIN videos v ON v.video_id = vt.video_id
 		WHERE coalesce(v.tta_override, v.is_tta) AND ($1 = '' OR v.video_id = $1)
-		  AND vt.set_by = 'tagger' AND vt.share_code IS NULL AND vt.game_id IS NULL
-		  AND cardinality(vt.players) = 0 AND vt.frame_tries < $2
+		  AND vt.set_by = 'tagger' AND vt.share_code IS NULL AND vt.game_id IS NULL AND vt.pulse_match_id IS NULL
+		  AND cardinality(vt.players) < 2 AND vt.frame_tries < $2
 		ORDER BY v.published_at DESC, v.video_id
 		LIMIT $3`, videoID, frameTries, limit)
 	if err != nil {
@@ -392,7 +411,7 @@ func (a *AdminStore) NoteFrameTry(ctx context.Context, videoID string, final boo
 
 // SetVideoFramePlayers saves the players read from videoID's frames, in their starting order, with the tag for
 // how many they are, counts the try, and links the game linkWaiting finds. It reports whether it saved: not when
-// the video is no longer the tagger's to fill in (an admin tagged it, or it has a code, a game or players).
+// the video is no longer the tagger's to fill in (an admin tagged it, or it has a code, a game or two players).
 func (a *AdminStore) SetVideoFramePlayers(ctx context.Context, videoID string, players []string, now time.Time) (bool, error) {
 	if len(players) < 2 || len(players) > 4 {
 		return false, fmt.Errorf("saving video %s's players: a game has 2 to 4 players, not %d", videoID, len(players))
@@ -403,7 +422,8 @@ func (a *AdminStore) SetVideoFramePlayers(ctx context.Context, videoID string, p
 			UPDATE video_tagging
 			   SET players = $2, set_at = $3, frame_tries = frame_tries + 1,
 			       note = left(btrim(note || ' Gemini read the players, in starting order, from the video''s frames.'), 500)
-			 WHERE video_id = $1 AND set_by = 'tagger' AND share_code IS NULL AND game_id IS NULL AND cardinality(players) = 0`,
+			 WHERE video_id = $1 AND set_by = 'tagger' AND share_code IS NULL AND game_id IS NULL AND pulse_match_id IS NULL
+			   AND cardinality(players) < 2`,
 			videoID, players, now)
 		if err != nil {
 			return fmt.Errorf("saving video %s's players: %w", videoID, err)

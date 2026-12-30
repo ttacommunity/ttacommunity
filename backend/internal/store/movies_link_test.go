@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,6 +142,7 @@ func TestFramesAreReadOnlyForTheTaggersVideosWithoutACodeGameOrPlayers(t *testin
 		{name: "tried three times", tagging: &VideoTagging{By: "tagger"}, tries: 3},
 		{name: "with a replay code", tagging: &VideoTagging{Code: "FRAMECODEA", By: "tagger"}},
 		{name: "with players", tagging: &VideoTagging{Players: []string{"ann", "bob"}, By: "tagger"}},
+		{name: "with one player's name, as a title gives one", tagging: &VideoTagging{Players: []string{"ann"}, By: "tagger"}, want: true},
 		{name: "an admin's", tagging: &VideoTagging{By: "admin"}},
 		{name: "not tagged yet"},
 		{name: "hidden by an admin", tagging: &VideoTagging{By: "tagger"}, hidden: true},
@@ -215,5 +217,211 @@ func TestPlayersReadFromFramesAreSavedOnceWithTheirCount(t *testing.T) {
 	}
 	if _, _, tries := read(); tries < 3 {
 		t.Errorf("after a final try %d tries are counted, want no more to be made (3 or more)", tries)
+	}
+}
+
+func TestPlayersReadFromFramesReplaceTheOneNameATitleGave(t *testing.T) {
+	_, a, _, now, ids := pushSetup(t)
+	ctx := context.Background()
+	v := PushedVideo{VideoID: ids.video, ChannelID: ids.channel, Title: "Pulse vs ann", PublishedAt: now, ThumbnailURL: "x", TTA: true, Reason: "invented"}
+	if err := a.SaveMovieVideo(ctx, v, now); err != nil {
+		t.Fatalf("SaveMovieVideo: %v", err)
+	}
+	if err := a.SetVideoTagging(ctx, ids.video, VideoTagging{Tags: []string{"pulse"}, Players: []string{"ann"}, By: "tagger"}, now); err != nil {
+		t.Fatalf("SetVideoTagging: %v", err)
+	}
+	saved, err := a.SetVideoFramePlayers(ctx, ids.video, []string{"bob", "ann"}, now)
+	var players []string
+	if err := a.pool.QueryRow(ctx, "SELECT players FROM video_tagging WHERE video_id = $1", ids.video).Scan(&players); err != nil {
+		t.Fatalf("reading the video's players: %v", err)
+	}
+	if err != nil || !saved || !slices.Equal(players, []string{"bob", "ann"}) {
+		t.Errorf("SetVideoFramePlayers = %v, %v leaving players %q, want bob and ann saved", saved, err, players)
+	}
+}
+
+// pulseCode returns a share code of 10 letters that no other test uses.
+func pulseCode() string {
+	code, v := "", uniqueN.Add(1)
+	for range 8 {
+		code, v = string(rune('A'+v%26))+code, v/26
+	}
+	return "PU" + code
+}
+
+// linkPulseMatch adds a Pulse match in state, finished at finished, with a CGE code when code is not "", its
+// players seated in the order given, in a season of its own, and returns its id.
+func linkPulseMatch(t *testing.T, pool *pgxpool.Pool, state string, finished time.Time, code string, players ...string) int64 {
+	t.Helper()
+	ids := pulsePlayers(t, pool, players...)
+	slot := pulseOpenSlot(t, pool, "s"+snowflake())
+	var match int64
+	err := pool.QueryRow(context.Background(), `
+		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, cge_game_code, finished_at)
+		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', $2, nullif($3, ''), $4 FROM pulse_slots WHERE slot_id = $5 RETURNING match_id),
+		     p AS (INSERT INTO pulse_match_players (match_id, seat, player_id, result, standing, score)
+		           SELECT match_id, x.n, x.player, 'finished', x.n, 0 FROM m, unnest($6::bigint[]) WITH ORDINALITY AS x(player, n))
+		SELECT match_id FROM m`, "ref-"+snowflake(), state, code, finished, slot, ids).Scan(&match)
+	if err != nil {
+		t.Fatalf("adding a Pulse match: %v", err)
+	}
+	return match
+}
+
+func TestAPulseVideoIsLinkedToItsPulseMatch(t *testing.T) {
+	pool := shared(t)
+	ctx := context.Background()
+	a := NewAdminStore(asAdminLogin(t, pool))
+	day := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	channel := fmt.Sprintf("UC%022d", cgeUser())
+	if _, err := a.AddMovieChannel(ctx, channel, "Invented Caster", nil, false, day); err != nil {
+		t.Fatalf("AddMovieChannel: %v", err)
+	}
+	n := names()
+	codeA, codeB := pulseCode(), pulseCode()
+	type match struct {
+		state   string
+		hours   int // before the video, or after it when negative
+		code    string
+		players []string
+	}
+	tests := []struct {
+		name    string
+		tags    []string
+		players []string
+		code    string
+		matches []match
+		want    int // an index into matches, -1 for none
+	}{
+		{name: "the code of a finished match, whatever the tags", tags: []string{"casual game"}, code: codeA,
+			matches: []match{{"finished", 2000 * 24, codeA, []string{n("a1"), n("a2")}}}, want: 0},
+		{name: "the code of a cancelled match", tags: []string{"pulse"}, code: codeB,
+			matches: []match{{"cancelled", 2, codeB, []string{n("b1"), n("b2")}}}, want: -1},
+		{name: "its players' one finished match", tags: []string{"pulse"}, players: []string{n("c1"), n("c2")},
+			matches: []match{{"finished", 3 * 24, "", []string{n("c1"), n("c2")}}}, want: 0},
+		{name: "its players in another seat order and case", tags: []string{"pulse"}, players: []string{strings.ToUpper(n("d2")), n("d1")},
+			matches: []match{{"finished", 3, "", []string{n("d1"), n("d2")}}}, want: 0},
+		{name: "the latest of its players' matches before the video", tags: []string{"pulse"}, players: []string{n("e1"), n("e2")},
+			matches: []match{{"finished", 5 * 24, "", []string{n("e1"), n("e2")}}, {"finished", 2 * 24, "", []string{n("e1"), n("e2")}}, {"finished", -1, "", []string{n("e1"), n("e2")}}}, want: 1},
+		{name: "a match 90 days before", tags: []string{"pulse"}, players: []string{n("f1"), n("f2")},
+			matches: []match{{"finished", 90 * 24, "", []string{n("f1"), n("f2")}}}, want: 0},
+		{name: "a match 91 days before", tags: []string{"pulse"}, players: []string{n("g1"), n("g2")},
+			matches: []match{{"finished", 91 * 24, "", []string{n("g1"), n("g2")}}}, want: -1},
+		{name: "a match of more players", tags: []string{"pulse"}, players: []string{n("h1"), n("h2")},
+			matches: []match{{"finished", 3, "", []string{n("h1"), n("h2"), n("h3")}}}, want: -1},
+		{name: "a match still running", tags: []string{"pulse"}, players: []string{n("i1"), n("i2")},
+			matches: []match{{"running", 3, "", []string{n("i1"), n("i2")}}}, want: -1},
+		{name: "a video not tagged pulse", tags: []string{"casual game"}, players: []string{n("j1"), n("j2")},
+			matches: []match{{"finished", 3, "", []string{n("j1"), n("j2")}}}, want: -1},
+	}
+	for _, tt := range tests {
+		var ids []int64
+		for _, m := range tt.matches {
+			finished := day.Add(-time.Duration(m.hours) * time.Hour)
+			if m.state != "finished" {
+				finished = time.Time{}
+			}
+			ids = append(ids, linkPulseMatch(t, pool, m.state, finished, m.code, m.players...))
+		}
+		video := fmt.Sprintf("p%010d", cgeUser())
+		v := PushedVideo{VideoID: video, ChannelID: channel, Title: tt.name, PublishedAt: day, ThumbnailURL: "x", TTA: true, Reason: "invented"}
+		if err := a.SaveMovieVideo(ctx, v, day); err != nil {
+			t.Fatalf("SaveMovieVideo: %v", err)
+		}
+		if err := a.SetVideoTagging(ctx, video, VideoTagging{Tags: tt.tags, Players: tt.players, Code: tt.code, By: "tagger"}, day); err != nil {
+			t.Fatalf("SetVideoTagging %q: %v", tt.name, err)
+		}
+		var got *int64
+		if err := pool.QueryRow(ctx, "SELECT pulse_match_id FROM video_tagging WHERE video_id = $1", video).Scan(&got); err != nil {
+			t.Fatalf("reading video %s's Pulse match: %v", video, err)
+		}
+		gotAt := -1
+		if got != nil {
+			gotAt = slices.Index(ids, *got)
+		}
+		if gotAt != tt.want {
+			t.Errorf("%s: linked match %d, want %d", tt.name, gotAt, tt.want)
+		}
+	}
+}
+
+func TestTheMoviesFeedShowsAndFindsAPulseVideosMatch(t *testing.T) {
+	pool := shared(t)
+	ctx := context.Background()
+	a := NewAdminStore(asAdminLogin(t, pool))
+	r := NewRatingsReader(asReader(t, pool))
+	day := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	channel := fmt.Sprintf("UC%022d", cgeUser())
+	if _, err := a.AddMovieChannel(ctx, channel, "Invented Caster", nil, false, day); err != nil {
+		t.Fatalf("AddMovieChannel: %v", err)
+	}
+	n := names()
+	code := pulseCode()
+	match := linkPulseMatch(t, pool, "finished", day.Add(-time.Hour), code, n("ann"), n("bob"))
+	video := fmt.Sprintf("p%010d", cgeUser())
+	v := PushedVideo{VideoID: video, ChannelID: channel, Title: "Pulse vs bob", PublishedAt: day, ThumbnailURL: "x", TTA: true, Reason: "invented"}
+	if err := a.SaveMovieVideo(ctx, v, day); err != nil {
+		t.Fatalf("SaveMovieVideo: %v", err)
+	}
+	if err := a.SetVideoTagging(ctx, video, VideoTagging{Tags: []string{"pulse"}, Players: []string{n("bob"), n("ann")}, By: "tagger"}, day); err != nil {
+		t.Fatalf("SetVideoTagging: %v", err)
+	}
+	tests := []struct {
+		name string
+		q    MoviesQuery
+	}{
+		{name: "its creator's videos", q: MoviesQuery{Channels: []string{channel}}},
+		{name: "a player of its match", q: MoviesQuery{Channels: []string{channel}, Players: []string{n("ann")}}},
+		{name: "its match's code", q: MoviesQuery{Channels: []string{channel}, Search: strings.ToLower(code)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			feed, err := r.Movies(ctx, tt.q)
+			if err != nil || len(feed.Videos) != 1 {
+				t.Fatalf("Movies = %d videos, %v; want the Pulse video", len(feed.Videos), err)
+			}
+			m := feed.Videos[0].PulseMatch
+			if m == nil || m.MatchID != match || !slices.Equal(m.Players, []string{n("ann"), n("bob")}) {
+				t.Errorf("got Pulse match %+v, want match %d with ann and bob in their seats", m, match)
+			}
+		})
+	}
+}
+
+func TestSavingAVideoAgainLinksItsNewPulseMatch(t *testing.T) {
+	pool := shared(t)
+	ctx := context.Background()
+	a := NewAdminStore(asAdminLogin(t, pool))
+	day := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	channel := fmt.Sprintf("UC%022d", cgeUser())
+	if _, err := a.AddMovieChannel(ctx, channel, "Invented Caster", nil, false, day); err != nil {
+		t.Fatalf("AddMovieChannel: %v", err)
+	}
+	n := names()
+	first := linkPulseMatch(t, pool, "finished", day.Add(-2*time.Hour), pulseCode(), n("ann"), n("bob"))
+	second := linkPulseMatch(t, pool, "finished", day.Add(-time.Hour), pulseCode(), n("ann"), n("bob"))
+	video := fmt.Sprintf("p%010d", cgeUser())
+	v := PushedVideo{VideoID: video, ChannelID: channel, Title: "Pulse vs bob", PublishedAt: day, ThumbnailURL: "x", TTA: true, Reason: "invented"}
+	if err := a.SaveMovieVideo(ctx, v, day); err != nil {
+		t.Fatalf("SaveMovieVideo: %v", err)
+	}
+	var got *int64
+	for _, m := range []int64{first, second} {
+		var code string
+		if err := pool.QueryRow(ctx, "SELECT cge_game_code FROM pulse_matches WHERE match_id = $1", m).Scan(&code); err != nil {
+			t.Fatalf("reading match %d's code: %v", m, err)
+		}
+		if err := a.SetVideoTagging(ctx, video, VideoTagging{Tags: []string{"pulse"}, Code: code, By: "admin"}, day); err != nil {
+			t.Fatalf("SetVideoTagging with %s: %v", code, err)
+		}
+	}
+	if err := pool.QueryRow(ctx, "SELECT pulse_match_id FROM video_tagging WHERE video_id = $1", video).Scan(&got); err != nil {
+		t.Fatalf("reading the video's Pulse match: %v", err)
+	}
+	if got == nil {
+		t.Fatalf("after saving the second match's code the video shows no match, want %d", second)
+	}
+	if *got != second {
+		t.Errorf("after saving the second match's code the video shows match %d, want %d", *got, second)
 	}
 }
