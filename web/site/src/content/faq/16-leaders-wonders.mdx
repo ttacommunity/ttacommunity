@@ -60,6 +60,20 @@ import Panel from '../../components/Panel';
   </ul>
 </Panel>
 
+<Panel icon="💎" title="Card Elo (Joint Adjusted Strength)" stripe="bronze" holds="text">
+  <p>
+    <strong>Card Elo</strong> estimates each card's independent effect on the same Elo scale as player ratings, fitted across all eligible games at once.
+  </p>
+  <ul class="faq-list">
+    <li><strong>Controls for everything else on the board:</strong> Unlike single-card Glicko Δ, it adjusts for player ratings (as a fixed offset), starting seat, and every other leader and wonder held by both players (including skipped slots).</li>
+    <li><strong>Shrinks small samples gently:</strong> A prior centered at 0 Elo pulls low-count cards toward neutral until data supports a stronger claim, and displays a <strong>± SE</strong> uncertainty band.</li>
+    <li><strong>Easy to read:</strong> A card at <code>+20 ± 8</code> plays roughly like a 20-Elo edge after accounting for players, seat order, and opponents' cards.</li>
+  </ul>
+  <p>
+    Card Elo is a pool-level estimate, so it is hidden when filtering to a single player, starting seat, matchup band, or card combination. See the <a href="/ratings/methodology/">Methodology</a> for the exact model.
+  </p>
+</Panel>
+
 <Panel icon="⚠️" title="Caveats to Keep in Mind" stripe="bronze" holds="text">
   <ul class="faq-list">
     <li><strong>"No Age X Leader / Wonder" rows:</strong> For each age and card type, a synthetic skipped row lets you compare taking no card in that slot against playing one. For Age I–III, a game only counts toward those skipped rows when at least one player in that game logged a card from that age or later, so early resignations don't skew late-age numbers.</li>

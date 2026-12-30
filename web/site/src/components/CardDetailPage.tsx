@@ -9,6 +9,9 @@ import {
   buildCardDetailHref,
   buildCardsOverviewHref,
   deltaTone,
+  eloTone,
+  formatCardElo,
+  formatCardEloSe,
   formatPctDelta,
   formatScore,
   formatScoreDelta,
@@ -31,6 +34,8 @@ const SCORE_DELTA_NOTE =
   "Format-adjusted normalized score delta (prevents Simpson's Paradox): each appearance is compared against the baseline normalized score for that exact player count, then averaged.";
 const GLICKO_DELTA_NOTE =
   'Objective card strength above opponent rating: average of (actual normalized score − expected score) using continuous Glicko-D ratings from before each game.';
+const CARD_ELO_NOTE =
+  'Jointly adjusted card strength in Elo points (± standard error) from a Glicko-anchored pairwise logistic model controlling for all other cards held by both players, pre-game ratings, and starting seat. Regularized toward 0 Elo for small samples; pool-level only.';
 
 function initialParam(name: string): string {
   if (typeof window === 'undefined') return '';
@@ -631,6 +636,17 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
                 {formatScoreDelta(stats.glicko_delta)}
               </span>
               <span className="cdp-kpi-sub">{gApps > 0 ? `${gApps} rated` : 'No prior ratings'}</span>
+            </div>
+            <div className="cdp-kpi">
+              <span className="cdp-kpi-label">Card Elo <ColumnNote note={CARD_ELO_NOTE} /></span>
+              <span className={`cdp-kpi-value ${eloTone(stats.card_elo, stats.card_elo_se)}`}>
+                {formatCardElo(stats.card_elo)}
+              </span>
+              <span className="cdp-kpi-sub">
+                {stats.card_elo !== null && stats.card_elo !== undefined
+                  ? `${formatCardEloSe(stats.card_elo_se)} Elo SE`
+                  : 'Pool-level only'}
+              </span>
             </div>
           </div>
         )}

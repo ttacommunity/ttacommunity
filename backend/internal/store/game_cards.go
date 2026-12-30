@@ -198,6 +198,8 @@ type CardStat struct {
 	AvgScoreDelta     *float64
 	GlickoDelta       *float64
 	GlickoAppearances int
+	CardElo           *float64
+	CardEloSE         *float64
 }
 
 // CardStatsResult holds the matching card statistics, baseline summary, logged game count, and available filter options.
@@ -670,6 +672,7 @@ func prepareCardTargets(f CardStatsFilter, seats []cardStatsSeatRow, ratings map
 // computeCardStats aggregates Option B format-adjusted deltas and continuous Glicko-D expected score deltas.
 func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[histRatingKey]Rated, tiers []CardStatsTierOption) (int, CardStatsBaseline, []CardStat) {
 	loggedGames, baseline, baseWin, baseScore, targets := prepareCardTargets(f, seats, ratings, tiers)
+	cardElo := computeCardElo(f, seats, ratings, tiers)
 
 	type agg struct {
 		appearances   int
@@ -736,6 +739,12 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 				gDelta := a.glickoSum / float64(a.glickoApps)
 				stat.GlickoDelta = &gDelta
 				stat.GlickoAppearances = a.glickoApps
+				if est, ok := cardElo[c.ID]; ok {
+					elo := est.Elo
+					se := est.SE
+					stat.CardElo = &elo
+					stat.CardEloSE = &se
+				}
 			}
 		}
 		out = append(out, stat)
@@ -840,6 +849,16 @@ func computeCardDetail(card ttacards.Card, withCards []ttacards.Card, f CardStat
 			gd := total.glickoSum / float64(total.glickoApps)
 			stat.GlickoDelta = &gd
 			stat.GlickoAppearances = total.glickoApps
+			if len(withCards) == 0 {
+				if cardElo := computeCardElo(f, seats, ratings, tiers); cardElo != nil {
+					if est, ok := cardElo[card.ID]; ok {
+						elo := est.Elo
+						se := est.SE
+						stat.CardElo = &elo
+						stat.CardEloSE = &se
+					}
+				}
+			}
 		}
 	}
 

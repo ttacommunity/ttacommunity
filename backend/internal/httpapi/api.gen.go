@@ -5662,6 +5662,8 @@ type CardStat struct {
 	Appearances       int          `json:"appearances"`
 	AvgScore          float32      `json:"avg_score"`
 	AvgScoreDelta     *float32     `json:"avg_score_delta"`
+	CardElo           *float32     `json:"card_elo"`
+	CardEloSe         *float32     `json:"card_elo_se"`
 	GlickoAppearances *int         `json:"glicko_appearances,omitempty"`
 	GlickoDelta       *float32     `json:"glicko_delta"`
 	Id                string       `json:"id"`

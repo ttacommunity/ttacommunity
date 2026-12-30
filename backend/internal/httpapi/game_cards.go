@@ -137,6 +137,8 @@ func (s *server) GetCardStats(ctx context.Context, req GetCardStatsRequestObject
 			AvgScoreDelta:     optFloat32(c.AvgScoreDelta),
 			GlickoDelta:       optFloat32(c.GlickoDelta),
 			GlickoAppearances: &gApps,
+			CardElo:           optFloat32(c.CardElo),
+			CardEloSe:         optFloat32(c.CardEloSE),
 		}
 	}
 	availSeries := make([]CardStatsSeriesOption, len(res.AvailableSeries))
@@ -360,6 +362,8 @@ func (s *server) GetCardDetail(ctx context.Context, req GetCardDetailRequestObje
 				AvgScoreDelta:     optFloat32(res.Stats.AvgScoreDelta),
 				GlickoDelta:       optFloat32(res.Stats.GlickoDelta),
 				GlickoAppearances: &gApps,
+				CardElo:           optFloat32(res.Stats.CardElo),
+				CardEloSe:         optFloat32(res.Stats.CardEloSE),
 			},
 			ByFormat: byFmt,
 			Games: CardGamesPage{

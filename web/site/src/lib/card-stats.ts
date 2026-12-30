@@ -66,6 +66,26 @@ export function deltaTone(v: number | null | undefined): '' | 'up' | 'down' {
   return v > 0 ? 'up' : 'down';
 }
 
+/** formatCardElo formats a Card Elo estimate in Elo points with a leading sign. */
+export function formatCardElo(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—';
+  if (Math.abs(v) < 0.05) return '0.0';
+  return `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+}
+
+/** formatCardEloSe formats a Card Elo standard error as "±9.2", or empty string when absent. */
+export function formatCardEloSe(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '';
+  return `±${v.toFixed(1)}`;
+}
+
+/** eloTone returns 'up' or 'down' when Card Elo exceeds its 1-SE uncertainty band (or 0.05 without SE). */
+export function eloTone(elo: number | null | undefined, se?: number | null): '' | 'up' | 'down' {
+  if (elo === null || elo === undefined || Number.isNaN(elo) || Math.abs(elo) < 0.05) return '';
+  if (se !== null && se !== undefined && !Number.isNaN(se) && Math.abs(elo) < se) return '';
+  return elo > 0 ? 'up' : 'down';
+}
+
 export type CardSortKey =
   | 'appearances'
   | 'wins'
@@ -74,6 +94,7 @@ export type CardSortKey =
   | 'avg_score'
   | 'avg_score_delta'
   | 'glicko_delta'
+  | 'card_elo'
   | 'name'
   | 'age';
 
@@ -95,6 +116,8 @@ function numericValue(c: CardStat, key: CardSortKey): number | null {
       return c.avg_score_delta ?? null;
     case 'glicko_delta':
       return c.glicko_delta ?? null;
+    case 'card_elo':
+      return c.card_elo ?? null;
     default:
       return null;
   }

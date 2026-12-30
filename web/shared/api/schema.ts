@@ -11721,6 +11721,8 @@ export interface components {
             avg_score_delta?: number | null;
             glicko_delta?: number | null;
             glicko_appearances?: number;
+            card_elo?: number | null;
+            card_elo_se?: number | null;
         };
         CardStatsTierOption: {
             id: string;

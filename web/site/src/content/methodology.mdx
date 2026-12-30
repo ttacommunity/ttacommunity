@@ -311,4 +311,26 @@ All Formats:
   - glicko2_std (Standard Baseline)   0.2210          62.8%
 ```
 
+---
+
+## 5. Card Elo (Joint Card Strength Model)
+
+While **Glicko Δ** averages each card's residual performance one card at a time, it can still be influenced by other strong cards drafted alongside it, the cards faced across the table, or starting-seat advantage. **Card Elo** isolates each card's marginal effect by fitting a Glicko-anchored regularized pairwise logistic regression jointly across all eligible games.
+
+For every pair of seats $(i, j)$ in a logged game of $N$ players where all participants have pre-month continuous Glicko-D ratings $(\mu, \phi)$ and both seats have logged cards, the win probability is modeled as:
+
+$$
+P(i \succ j) = \sigma\!\left(g_{\mathrm{pair}}(\phi_i, \phi_j)\,(\mu_i - \mu_j) + \beta^{\top}(x_i - x_j)\right)
+$$
+
+where $g_{\mathrm{pair}}(\phi_i, \phi_j) = \left(1 + \frac{3(\phi_i^2 + \phi_j^2)}{\pi^2}\right)^{-1/2}$ is the symmetric Glicko-2 uncertainty factor, and $x_i - x_j$ encodes the difference in leaders, wonders, skipped-age slots, and starting-seat indicators (with the last seat of each format fixed to 0).
+
+Each pair receives weight $w = 1 / (N - 1)$, matching the total number of seats per game. Parameters minimize the L2-regularized negative log-likelihood via damped Newton-Raphson (IRLS), using a Gaussian prior of $\sigma_{\mathrm{card}} = 50$ Elo on cards ($\lambda_{\mathrm{card}} = (173.7178 / 50)^2 \approx 12.07$) and $\lambda_{\mathrm{seat}} = 4.0$ on seat indicators. Estimates and standard errors are reported on the Elo scale:
+
+$$
+\mathrm{Card\ Elo}_k = 173.7178\,\hat{\beta}_k, \qquad \mathrm{SE}_k = 173.7178\,\sqrt{(H^{-1})_{k,k}}
+$$
+
+where $H$ is the regularized Hessian at convergence. Card Elo requires at least 10 fitted pairs and is defined only at the pool level (hidden for player, starting-seat, matchup, or card-combination filters).
+
 

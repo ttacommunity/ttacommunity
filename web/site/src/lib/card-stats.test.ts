@@ -5,6 +5,9 @@ import {
   buildCardsOverviewHref,
   deltaTone,
   draftFromSeats,
+  eloTone,
+  formatCardElo,
+  formatCardEloSe,
   formatPctDelta,
   formatScore,
   formatScoreDelta,
@@ -46,12 +49,29 @@ describe('card stats formatting and sorting', () => {
   it('keeps unlogged cards below logged ones on numeric sorts', () => {
     const rows: CardStat[] = [
       { id: 'homer', name: 'Homer', age: 'A', kind: 'leader', appearances: 0, wins: 0, avg_score: 0 },
-      { id: 'moses', name: 'Moses', age: 'A', kind: 'leader', appearances: 2, wins: 1, avg_score: 0.75, glicko_delta: -0.05 },
-      { id: 'aristotle', name: 'Aristotle', age: 'A', kind: 'leader', appearances: 1, wins: 1, avg_score: 1.0, glicko_delta: 0.25 },
+      { id: 'moses', name: 'Moses', age: 'A', kind: 'leader', appearances: 2, wins: 1, avg_score: 0.75, glicko_delta: -0.05, card_elo: -4.2, card_elo_se: 8.5 },
+      { id: 'aristotle', name: 'Aristotle', age: 'A', kind: 'leader', appearances: 1, wins: 1, avg_score: 1.0, glicko_delta: 0.25, card_elo: 18.4, card_elo_se: 9.1 },
     ];
     expect(sortCardStats(rows, 'avg_score', true).map((r) => r.id)).toEqual(['aristotle', 'moses', 'homer']);
     expect(sortCardStats(rows, 'avg_score', false).map((r) => r.id)).toEqual(['moses', 'aristotle', 'homer']);
     expect(sortCardStats(rows, 'glicko_delta', true).map((r) => r.id)).toEqual(['aristotle', 'moses', 'homer']);
+    expect(sortCardStats(rows, 'card_elo', true).map((r) => r.id)).toEqual(['aristotle', 'moses', 'homer']);
+    expect(sortCardStats(rows, 'card_elo', false).map((r) => r.id)).toEqual(['moses', 'aristotle', 'homer']);
+  });
+
+  it('formats Card Elo estimates, standard errors, and tones', () => {
+    expect(formatCardElo(null)).toBe('—');
+    expect(formatCardElo(18.44)).toBe('+18.4');
+    expect(formatCardElo(-5.24)).toBe('-5.2');
+    expect(formatCardElo(0.01)).toBe('0.0');
+    expect(formatCardEloSe(null)).toBe('');
+    expect(formatCardEloSe(9.16)).toBe('±9.2');
+    expect(eloTone(null, 5)).toBe('');
+    expect(eloTone(0.01, 5)).toBe('');
+    expect(eloTone(4.0, 9.0)).toBe('');
+    expect(eloTone(12.0, 9.0)).toBe('up');
+    expect(eloTone(-12.0, 9.0)).toBe('down');
+    expect(eloTone(3.0)).toBe('up');
   });
 
   it('formats signed deltas and tone classes', () => {

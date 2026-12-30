@@ -9,6 +9,9 @@ import ScrollTable from './ScrollTable';
 import {
   buildCardDetailHref,
   deltaTone,
+  eloTone,
+  formatCardElo,
+  formatCardEloSe,
   formatPctDelta,
   formatScore,
   formatScoreDelta,
@@ -33,6 +36,8 @@ const SCORE_DELTA_NOTE =
   "Format-adjusted normalized score delta (prevents Simpson's Paradox): each appearance is compared against the baseline normalized score for that exact player count, then averaged.";
 const GLICKO_DELTA_NOTE =
   'Objective card strength above opponent rating: average of (actual normalized score − expected score) using continuous Glicko-D ratings from before each game.';
+const CARD_ELO_NOTE =
+  'Jointly adjusted card strength in Elo points (± standard error) from a Glicko-anchored pairwise logistic model controlling for all other cards held by both players, pre-game ratings, and starting seat. Regularized toward 0 Elo for small samples; hidden for player, seat, or matchup slices.';
 
 function initialParam(name: string): string {
   if (typeof window === 'undefined') return '';
@@ -454,19 +459,22 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
                 <SortHeader col="glicko_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
                   Glicko Δ <ColumnNote note={GLICKO_DELTA_NOTE} />
                 </SortHeader>
+                <SortHeader col="card_elo" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
+                  Card Elo <ColumnNote note={CARD_ELO_NOTE} />
+                </SortHeader>
               </tr>
             </thead>
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={10} className="cell-empty">
+                  <td colSpan={11} className="cell-empty">
                     Loading card statistics…
                   </td>
                 </tr>
               )}
               {!loading && sorted.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="cell-empty">
+                  <td colSpan={11} className="cell-empty">
                     No matching cards.
                   </td>
                 </tr>
@@ -510,6 +518,20 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
                         <strong className={`csp-delta ${deltaTone(c.glicko_delta)}`}>
                           {formatScoreDelta(c.glicko_delta)}
                         </strong>
+                      </td>
+                      <td
+                        title={
+                          c.card_elo !== null && c.card_elo !== undefined
+                            ? `Joint adjusted card strength: ${formatCardElo(c.card_elo)} Elo${c.card_elo_se !== null && c.card_elo_se !== undefined ? ` (${formatCardEloSe(c.card_elo_se)} SE)` : ''}`
+                            : 'Pool-level metric (requires ≥10 rated pairs and no player/seat/matchup filter)'
+                        }
+                      >
+                        <strong className={`csp-delta ${eloTone(c.card_elo, c.card_elo_se)}`}>
+                          {formatCardElo(c.card_elo)}
+                        </strong>
+                        {c.card_elo_se !== null && c.card_elo_se !== undefined && (
+                          <span className="csp-elo-se"> {formatCardEloSe(c.card_elo_se)}</span>
+                        )}
                       </td>
                     </tr>
                   );

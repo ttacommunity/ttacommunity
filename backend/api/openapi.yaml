@@ -20226,6 +20226,12 @@ components:
           nullable: true
         glicko_appearances:
           type: integer
+        card_elo:
+          type: number
+          nullable: true
+        card_elo_se:
+          type: number
+          nullable: true
     CardStatsTierOption:
       type: object
       additionalProperties: false

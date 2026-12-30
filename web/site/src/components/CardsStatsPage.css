@@ -69,6 +69,13 @@
   color: var(--loss);
 }
 
+.csp-elo-se {
+  font-family: var(--font-stats);
+  font-size: 0.78em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .csp-error {
   color: var(--text-danger, var(--text-accent));
   margin: 0 0 0.75rem;

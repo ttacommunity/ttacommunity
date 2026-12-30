@@ -32,12 +32,12 @@ func (f *fakeRatings) GameCards(_ context.Context, gameID int64) (store.GameCard
 
 func (f *fakeRatings) CardStats(_ context.Context, filter store.CardStatsFilter) (store.CardStatsResult, error) {
 	if filter.Format == "2v2" && filter.Series == "team_cup" && filter.Year == 2026 {
-		wd, sd, gd := 0.125, 0.08, 0.15
+		wd, sd, gd, elo, eloSE := 0.125, 0.08, 0.15, 18.4, 9.2
 		minR := 1900.0
 		return store.CardStatsResult{
 			LoggedGames:     2,
 			Baseline:        store.CardStatsBaseline{LoggedSeats: 2, WinRate: 0.5, AvgScore: 0.67, GlickoDelta: &gd, GlickoSeats: 2},
-			Cards:           []store.CardStat{{ID: "homer", Name: "Homer", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 2, Wins: 1, AvgScore: 0.75, WinRateDelta: &wd, AvgScoreDelta: &sd, GlickoDelta: &gd, GlickoAppearances: 2}},
+			Cards:           []store.CardStat{{ID: "homer", Name: "Homer", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 2, Wins: 1, AvgScore: 0.75, WinRateDelta: &wd, AvgScoreDelta: &sd, GlickoDelta: &gd, GlickoAppearances: 2, CardElo: &elo, CardEloSE: &eloSE}},
 			AvailableSeries: []store.CardStatsSeriesOption{{Slug: "team_cup", Name: "Team Cup", Games: 2}},
 			AvailableYears:  []int{2026},
 			AvailableTiers:  []store.CardStatsTierOption{{ID: "top_15", Label: "Top 15 (1900+)", MinRating: &minR}},
@@ -78,14 +78,14 @@ func (f *fakeRatings) CardDetail(_ context.Context, cardID string, withIDs []str
 			withCards = append(withCards, wc)
 		}
 	}
-	gd := 0.12
+	gd, elo, eloSE := 0.12, 14.5, 8.3
 	code := "ABCDE"
 	return store.CardDetailResult{
 		Card:        card,
 		WithCards:   withCards,
 		LoggedGames: 1,
 		Baseline:    store.CardStatsBaseline{LoggedSeats: 2, WinRate: 0.5, AvgScore: 0.5, GlickoDelta: &gd, GlickoSeats: 2},
-		Stats:       store.CardStat{ID: card.ID, Name: card.Name, Age: card.Age, Kind: card.Kind, Appearances: 1, Wins: 1, AvgScore: 1.0, GlickoDelta: &gd, GlickoAppearances: 1},
+		Stats:       store.CardStat{ID: card.ID, Name: card.Name, Age: card.Age, Kind: card.Kind, Appearances: 1, Wins: 1, AvgScore: 1.0, GlickoDelta: &gd, GlickoAppearances: 1, CardElo: &elo, CardEloSE: &eloSE},
 		ByFormat:    []store.CardFormatStat{{Format: "2p", Appearances: 1, Wins: 1, AvgScore: 1.0}, {Format: "3p"}, {Format: "4p"}},
 		Games: store.CardGamesPage{
 			Page:  page,
@@ -314,6 +314,8 @@ func TestGetCardStatsForwardsFormatSeriesYear(t *testing.T) {
 	}
 	wantJSON(t, rec.Body.Bytes(), "logged_games", `2`)
 	wantJSON(t, rec.Body.Bytes(), "cards.0.id", `"homer"`)
+	wantJSON(t, rec.Body.Bytes(), "cards.0.card_elo", `18.4`)
+	wantJSON(t, rec.Body.Bytes(), "cards.0.card_elo_se", `9.2`)
 	wantJSON(t, rec.Body.Bytes(), "available_series.0.slug", `"team_cup"`)
 	wantJSON(t, rec.Body.Bytes(), "available_years.0", `2026`)
 
@@ -343,6 +345,8 @@ func TestGetCardDetailAndPlayerMatchesCardFilter(t *testing.T) {
 		t.Fatalf("GET /v1/cards/hammurabi = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 	wantJSON(t, rec.Body.Bytes(), "card.id", `"hammurabi"`)
+	wantJSON(t, rec.Body.Bytes(), "stats.card_elo", `14.5`)
+	wantJSON(t, rec.Body.Bytes(), "stats.card_elo_se", `8.3`)
 	wantJSON(t, rec.Body.Bytes(), "with_cards.0.id", `"pyramids"`)
 	wantJSON(t, rec.Body.Bytes(), "games.items.0.superblitz", `true`)
 	wantJSON(t, rec.Body.Bytes(), "games.items.0.seats.1.player", `"Deleted player"`)
