@@ -332,6 +332,40 @@ func TestPulseMatchesInOneState(t *testing.T) {
 	}
 }
 
+func TestPulseMatchesOpenOnThePageHoldingAGame(t *testing.T) {
+	pool := shared(t)
+	n := names()
+	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
+	slug := "s" + snowflake()
+	slot := pulseOpenSlot(t, pool, slug)
+	for range 5 {
+		addPulseMatch(t, pool, slot, "finished", ids[0], ids[1])
+	}
+	addPulseMatch(t, pool, slot, "failed", ids[0], ids[1])
+	r := NewRatingsReader(asReader(t, pool))
+	all, err := r.PulseMatches(context.Background(), slug, "", 10, signInAt)
+	if err != nil || len(all) != 6 {
+		t.Fatalf("PulseMatches = %d matches, %v; want 6", len(all), err)
+	}
+	failed, newest, oldest := all[0].MatchID, all[1].MatchID, all[5].MatchID
+	for _, tt := range []struct {
+		name string
+		game int64
+		want int
+	}{{"the newest", newest, 1}, {"the oldest", oldest, 3}, {"one the filters leave out", failed, 1}} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := r.PulseMatchesPage(context.Background(), PulseMatchFilter{SeasonSlug: slug, State: "finished", Game: tt.game, Limit: 2}, signInAt)
+			if err != nil {
+				t.Fatalf("PulseMatchesPage: %v", err)
+			}
+			holds := slices.ContainsFunc(got.Matches, func(m PulseMatchRow) bool { return m.MatchID == tt.game })
+			if got.Page != tt.want || holds != (tt.game != failed) {
+				t.Errorf("page = %d, holds the game = %t; want page %d", got.Page, holds, tt.want)
+			}
+		})
+	}
+}
+
 func TestPulsePlayersAreThoseWhoFinishedAMatch(t *testing.T) {
 	pool := shared(t)
 	n := names()

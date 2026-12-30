@@ -484,6 +484,15 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 		}
 		filter.State = string(*req.Params.State)
 	}
+	if req.Params.WithVideo != nil {
+		filter.WithVideo = *req.Params.WithVideo
+	}
+	if req.Params.Game != nil {
+		if *req.Params.Game < 1 {
+			return GetPulseMatches400JSONResponse{badRequest400("bad parameter: game")}, nil
+		}
+		filter.Game = *req.Params.Game
+	}
 	if req.Params.Player != nil {
 		filter.Players = *req.Params.Player
 	}
@@ -766,6 +775,7 @@ func toPulseMatch(m store.PulseMatchRow) PulseMatch {
 		RulingForfeitPlayer: m.RulingForfeitPlayer,
 		RulingNote:          m.RulingNote,
 		RuledAt:             m.RuledAt,
+		Videos:              m.Videos,
 		Age:                 (*PulseMatchAge)(m.Age),
 		Players:             players,
 	}

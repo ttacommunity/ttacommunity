@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PulseMatch, PulseMatchPlayer } from './pulse';
-import { pulseGameRow } from './pulse-games';
+import { linkedPulseGame, pulseGameHref, pulseGameRow } from './pulse-games';
 
 const seat = (n: number, player: string, over: Partial<PulseMatchPlayer> = {}): PulseMatchPlayer =>
   ({ seat: n, player, result: 'finished', score: 100 + n, ...over }) as PulseMatchPlayer;
@@ -16,6 +16,7 @@ const game = (over: Partial<PulseMatch> = {}): PulseMatch =>
     created_at: '2026-12-29T22:30:00Z',
     finished_at: '2026-12-29T23:10:00Z',
     ruling_note: '',
+    videos: 0,
     players: [seat(1, 'Alpha'), seat(2, 'Beta')],
     ...over,
   }) as PulseMatch;
@@ -74,5 +75,28 @@ describe('pulseGameRow', () => {
     const hidden = row(m, false);
     expect(hidden.seats.map((s) => [s.score, s.note])).toEqual([[null, ''], [null, '']]);
     expect(hidden.ruling).toBeUndefined();
+  });
+});
+
+describe('a Pulse game’s videos', () => {
+  it.each([[0, undefined], [2, { pulseMatch: 7, count: 2 }]])('with %i of them', (videos, want) => {
+    expect(row(game({ videos })).video).toEqual(want);
+  });
+});
+
+describe('a link to one Pulse game', () => {
+  it('opens the page at that game', () => {
+    const href = pulseGameHref(7);
+    expect(href).toBe('/pulse/games/?game=7');
+    expect(linkedPulseGame(href.slice(href.indexOf('?')))).toBe(7);
+  });
+
+  it.each(['', '?game=x', '?game=0', '?game=1.5'])('names no game in %j', (search) => {
+    expect(linkedPulseGame(search)).toBeNull();
+  });
+
+  it('singles out that game only', () => {
+    expect(pulseGameRow(game(), SEASONS, 'UTC', true, 7).chosen).toBe(true);
+    expect(pulseGameRow(game(), SEASONS, 'UTC', true, 8).chosen).toBeUndefined();
   });
 });

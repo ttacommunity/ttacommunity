@@ -12,11 +12,13 @@ export type MovieGame = components['schemas']['MovieGame'];
 export type MovieTournament = components['schemas']['MovieTournament'];
 export type VideoTag = components['schemas']['VideoTag'];
 
+/** The words naming a video's Pulse match: its season and players. */
+export type MoviePulseMatch = Pick<components['schemas']['MoviePulseMatch'], 'season_name' | 'players'>;
 export type MovieSort = components['schemas']['MovieSort'];
 
 /**
  * A view of the Movies page: the creators or player chosen (every creator when neither is), the search, the sort and the page,
- * and the filters: tags, the game's tournament, season and stage, up to four players who all played in it, or one game.
+ * and the filters: tags, the game's tournament, season and stage, up to four players who all played in it, or one game or TTA Pulse match.
  */
 export interface MoviesView {
   creators: string[];
@@ -31,6 +33,7 @@ export interface MoviesView {
   stage: string;
   players: string[];
   game: number | null;
+  pulseMatch: number | null;
 }
 
 /** The most players a view filters by. */
@@ -51,7 +54,11 @@ export function moviesView(search: string): MoviesView {
   const page = Number(q.get('page') ?? '1');
   const tournament = (q.get('tournament') ?? '').trim();
   const season = tournament === '' ? '' : (q.get('season') ?? '').trim();
-  const game = Number(q.get('game') ?? '');
+  const id = (key: string) => {
+    const n = Number(q.get(key) ?? '');
+    return Number.isInteger(n) && n >= 1 ? n : null;
+  };
+  const game = id('game');
   return {
     creators: q.getAll('creator'),
     player: q.get('player') ?? '',
@@ -63,7 +70,8 @@ export function moviesView(search: string): MoviesView {
     season,
     stage: season === '' ? '' : (q.get('stage') ?? '').trim(),
     players: q.getAll('players').reduce<string[]>((names, n) => withName(names, n), []),
-    game: Number.isInteger(game) && game >= 1 ? game : null,
+    game,
+    pulseMatch: game === null ? id('pulse_match') : null,
   };
 }
 
@@ -88,6 +96,7 @@ export function moviesParams(view: MoviesView): URLSearchParams {
   if (view.stage !== '') q.set('stage', view.stage);
   for (const p of view.players) q.append('players', p);
   if (view.game !== null) q.set('game', String(view.game));
+  if (view.pulseMatch !== null) q.set('pulse_match', String(view.pulseMatch));
   return q;
 }
 
@@ -132,17 +141,17 @@ export function withoutPlayer(view: MoviesView, name: string): MoviesView {
 
 /** Clears the creators and every filter, keeping the search and sort, back on the first page. */
 export function withoutFilters(view: MoviesView): MoviesView {
-  return { ...view, creators: [], player: '', tags: [], tournament: '', season: '', stage: '', players: [], game: null, page: 1 };
+  return { ...view, creators: [], player: '', tags: [], tournament: '', season: '', stage: '', players: [], game: null, pulseMatch: null, page: 1 };
 }
 
-/** Shows every game's videos again, back on the first page. */
+/** Shows every game's and Pulse match's videos again, back on the first page. */
 export function withoutGame(view: MoviesView): MoviesView {
-  return { ...view, game: null, page: 1 };
+  return { ...view, game: null, pulseMatch: null, page: 1 };
 }
 
-/** How many kinds of filter a view has chosen: creators, tags, a tournament, players and a game, each once. */
+/** How many kinds of filter a view has chosen: creators, tags, a tournament, players and a game or Pulse match, each once. */
 export function filtersChosen(view: MoviesView): number {
-  return [view.creators.length > 0 || view.player !== '', view.tags.length > 0, view.tournament !== '', view.players.length > 0, view.game !== null].filter(Boolean)
+  return [view.creators.length > 0 || view.player !== '', view.tags.length > 0, view.tournament !== '', view.players.length > 0, view.game !== null || view.pulseMatch !== null].filter(Boolean)
     .length;
 }
 
@@ -154,8 +163,8 @@ export interface ChosenFilter {
   next: MoviesView;
 }
 
-/** Each chosen filter of a view, in the drawer's order, the game last; the search and sort are not filters. */
-export function chosenFilters(view: MoviesView, creators: readonly MovieCreator[], tournaments: readonly MovieTournament[], game: MovieGame | null): ChosenFilter[] {
+/** Each chosen filter of a view, in the drawer's order, the game or Pulse match last (named when given); the search and sort are not filters. */
+export function chosenFilters(view: MoviesView, creators: readonly MovieCreator[], tournaments: readonly MovieTournament[], game: MovieGame | null, pulseMatch: MoviePulseMatch | null = null): ChosenFilter[] {
   const out: ChosenFilter[] = [];
   const add = (key: string, label: string, name: string, next: MoviesView) => out.push({ key, label, removeLabel: tr('Remove {name}', { name }), next });
   for (const t of view.tags) add(`tag:${t}`, `🏷️ ${t}`, t, { ...view, tags: view.tags.filter((x) => x !== t), page: 1 });
@@ -172,6 +181,10 @@ export function chosenFilters(view: MoviesView, creators: readonly MovieCreator[
   }
   if (view.game !== null) {
     const name = game === null ? `game ${view.game}` : game.name;
+    add('game', `🎲 ${name}`, name, withoutGame(view));
+  }
+  if (view.pulseMatch !== null) {
+    const name = pulseMatch === null ? `game ${view.pulseMatch}` : pulseMatchLine(pulseMatch);
     add('game', `🎲 ${name}`, name, withoutGame(view));
   }
   return out;
@@ -212,13 +225,13 @@ export function waitingLine(players: readonly string[]): string {
 }
 
 /** The line naming the TTA Pulse match a video shows: its season and its players in seat order. */
-export function pulseMatchLine(match: { season_name: string; players: readonly string[] }): string {
+export function pulseMatchLine(match: MoviePulseMatch): string {
   return tr('TTA Pulse · {season} · {players}', { season: match.season_name, players: match.players.join(', ') });
 }
 
 /** What the page says when a view finds no video. */
 export function nothingFound(view: MoviesView): string {
-  const filtered = view.tags.length > 0 || view.tournament !== '' || view.players.length > 0 || view.game !== null;
+  const filtered = view.tags.length > 0 || view.tournament !== '' || view.players.length > 0 || view.game !== null || view.pulseMatch !== null;
   const some = view.creators.length > 0 || view.player !== '';
   if (view.search !== '') {
     const search = view.search;
@@ -267,7 +280,10 @@ export function gameVideosLabel(n: number): string {
   return n === 1 ? tr('Video') : tr('{count} videos', { count: count(n) });
 }
 
-/** The Movies page showing the videos of one game. */
-export function moviesGameHref(matchId: number): string {
-  return `/movies/?${new URLSearchParams({ game: String(matchId) })}`;
+/** What a videos link is for: a tournament game, by its match_id, or a TTA Pulse match. */
+export type VideosOf = { game: number } | { pulseMatch: number };
+
+/** The Movies page showing the videos of one game or Pulse match. */
+export function moviesGameHref(of: VideosOf): string {
+  return `/movies/?${new URLSearchParams('game' in of ? { game: String(of.game) } : { pulse_match: String(of.pulseMatch) })}`;
 }

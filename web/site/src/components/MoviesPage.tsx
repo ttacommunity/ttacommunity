@@ -23,9 +23,11 @@ import {
   type MoviesFeed,
   type MoviesView,
   type MovieVideo,
-  waitingLine, pulseMatchLine,
+  waitingLine,
+  pulseMatchLine,
 } from '../lib/movies';
 import { tournamentGameHref } from '../lib/catalogue-view';
+import { pulseGameHref } from '../lib/pulse-games';
 import './MoviesPage.css';
 import PageHeader from '@ttac/shared/PageHeader';
 import Segmented from '@ttac/shared/Segmented';
@@ -143,7 +145,8 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
 
   const { creators, videos } = list;
   const shownGame = view.game === null ? null : (videos.find((v) => v.game?.match_id === view.game)?.game ?? null);
-  const chosen = chosenFilters(view, creators, list.tournaments, shownGame);
+  const shownMatch = view.pulseMatch === null ? null : (videos.find((v) => v.pulse_match?.match_id === view.pulseMatch)?.pulse_match ?? null);
+  const chosen = chosenFilters(view, creators, list.tournaments, shownGame, shownMatch);
 
   return (
     <div className="movies-page">
@@ -230,7 +233,9 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
                     <a href={tournamentGameHref(v.game)}>{v.game.name}</a>
                   </p>
                 ) : v.pulse_match !== null ? (
-                  <p className="movie-game">{pulseMatchLine(v.pulse_match)}</p>
+                  <p className="movie-game">
+                    <a href={pulseGameHref(v.pulse_match.match_id)}>{pulseMatchLine(v.pulse_match)}</a>
+                  </p>
                 ) : v.players.length > 0 && <p className="movie-game">{waitingLine(v.players)}</p>}
                 {v.share_code !== null && <CopyCode code={v.share_code} what="share code" />}
                 {v.tags.length > 0 && (

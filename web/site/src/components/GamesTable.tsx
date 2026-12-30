@@ -78,7 +78,7 @@ export default function GamesTable({
                 )}
                 {r.video !== undefined && (
                   <span className="game-video">
-                    <VideosLink game={r.video.game} videos={r.video.count} />
+                    <VideosLink of={r.video} videos={r.video.count} />
                   </span>
                 )}
               </td>

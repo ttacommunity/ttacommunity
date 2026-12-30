@@ -1,4 +1,4 @@
-/** The Pulse games page: every finished Pulse game, newest first, narrowed by season, mode and player. */
+/** The Pulse games page: every finished Pulse game, newest first, narrowed by season, mode, player and whether it has a video; a link can open it at one game. */
 import { tr } from '@ttac/shared/i18n';
 import NewerOlder from '@ttac/shared/NewerOlder';
 import { count } from '@ttac/shared/numbers';
@@ -9,8 +9,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { seemsSignedIn, sharedMe } from '../lib/account';
 import { GAMES_PER_PAGE } from '../lib/games-table';
 import { fetchPulseMatchesQuery, fetchPulseSeasonList, pulseMatchesQueryParams, type PulseMatchMode } from '../lib/pulse';
-import { pulseGameRow } from '../lib/pulse-games';
-import GamesFilterBar from './GamesFilterBar';
+import { linkedPulseGame, pulseGameRow } from '../lib/pulse-games';
+import GamesFilterBar, { GamesOnly } from './GamesFilterBar';
 import GamesTable from './GamesTable';
 import Panel from './Panel';
 import Panels from './Panels';
@@ -27,7 +27,11 @@ export default function PulseGamesPage({ apiUrl }: { apiUrl: string }) {
   const shown = useSpoilers();
   const [season, setSeason] = useState('');
   const [mode, setMode] = useState<PulseMatchMode | 'all'>('all');
-  const [page, setPage] = useState(1);
+  const [withVideo, setWithVideo] = useState(false);
+  const [linked] = useState(() => linkedPulseGame(window.location.search));
+  /** The page asked for: a number, or the one holding the linked game until a filter or page is chosen. */
+  const [at, setAt] = useState<{ page: number; game: number | null }>({ page: 1, game: linked });
+  const setPage = (page: number) => setAt({ page, game: null });
   const [me, setMe] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,9 +47,13 @@ export default function PulseGamesPage({ apiUrl }: { apiUrl: string }) {
   const players = useMemo(() => names.map((name) => ({ name })), [names]);
   const { filter, box } = usePulsePlayerFilter(names, me, () => setPage(1));
 
-  const query = pulseMatchesQueryParams({ season, mode, state: 'finished', ...filter, page, limit: GAMES_PER_PAGE });
-  const load = useLoad(query, () => fetchPulseMatchesQuery(apiUrl, query, page));
+  const query = pulseMatchesQueryParams({ season, mode, state: 'finished', withVideo, ...filter, ...at, limit: GAMES_PER_PAGE });
+  const load = useLoad(query, () => fetchPulseMatchesQuery(apiUrl, query, at.page));
   const data = load.kind === 'ready' && list.kind !== 'loading' ? load.data : null;
+  const reached = data !== null && at.game !== null;
+  useEffect(() => {
+    if (reached) document.getElementById('chosen-game')?.scrollIntoView({ block: 'center' });
+  }, [reached]);
   const waitingFor = load.kind === 'ready' ? ({ kind: 'loading' } as const) : load;
 
   return (
@@ -103,11 +111,19 @@ export default function PulseGamesPage({ apiUrl }: { apiUrl: string }) {
               </select>
             </label>
             <PulsePlayerFilter players={players} {...box} />
+            <GamesOnly
+              label={tr('Only games with a video')}
+              checked={withVideo}
+              onChange={(checked) => {
+                setWithVideo(checked);
+                setPage(1);
+              }}
+            />
           </GamesFilterBar>
           <GamesTable
             caption={tr('The games these filters keep, newest first')}
             context={tr('Season')}
-            rows={data?.matches.map((m) => pulseGameRow(m, seasons, zone, shown)) ?? []}
+            rows={data?.matches.map((m) => pulseGameRow(m, seasons, zone, shown, linked)) ?? []}
             waiting={data === null ? <Waiting load={waitingFor} what="the games" form="row" colSpan={5} /> : undefined}
             empty={tr('No games match these filters.')}
           />

@@ -34,8 +34,19 @@ function pulseSeat(m: PulseMatch, p: PulseMatchPlayer, shown: boolean): GameSeat
   };
 }
 
-/** pulseGameRow turns a finished Pulse match into a games-table row, dated by the day it finished in zone; shown is whether results may show. */
-export function pulseGameRow(m: PulseMatch, seasons: readonly Pick<PulseSeasonInfo, 'slug' | 'name'>[], zone: string, shown: boolean): GameRow {
+/** pulseGameHref is the Pulse games page opened at one game, singled out. */
+export function pulseGameHref(matchId: number): string {
+  return `/pulse/games/?${new URLSearchParams({ game: String(matchId) })}`;
+}
+
+/** linkedPulseGame reads the game an address from pulseGameHref names; null for none. */
+export function linkedPulseGame(search: string): number | null {
+  const game = Number(new URLSearchParams(search).get('game') ?? '');
+  return Number.isSafeInteger(game) && game >= 1 ? game : null;
+}
+
+/** pulseGameRow turns a finished Pulse match into a games-table row, dated by the day it finished in zone; shown is whether results may show, and chosen the game the reader was sent to. */
+export function pulseGameRow(m: PulseMatch, seasons: readonly Pick<PulseSeasonInfo, 'slug' | 'name'>[], zone: string, shown: boolean, chosen: number | null = null): GameRow {
   return {
     key: String(m.match_id),
     date: clockOrUtc(zone, m.finished_at ?? m.created_at).day,
@@ -45,6 +56,8 @@ export function pulseGameRow(m: PulseMatch, seasons: readonly Pick<PulseSeasonIn
     unplayed: false,
     seats: m.players.map((p) => pulseSeat(m, p, shown)),
     code: m.game_code ?? null,
+    video: m.videos === 0 ? undefined : { pulseMatch: m.match_id, count: m.videos },
+    chosen: m.match_id === chosen ? true : undefined,
     ruling: shown && m.ruling_note !== '' ? m.ruling_note : undefined,
   };
 }

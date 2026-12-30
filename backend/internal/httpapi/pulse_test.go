@@ -559,7 +559,7 @@ func TestGetPulseMatchesForwardsPlayerFilterAndPaging(t *testing.T) {
 	r := &recordingPulseRatings{}
 	mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?player=Alice&player=Bob&match_all=true&page=2&limit=20&season=s1-2026&mode=1v1&state=finished", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?player=Alice&player=Bob&match_all=true&page=2&limit=20&season=s1-2026&mode=1v1&state=finished&with_video=true&game=7", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -569,18 +569,31 @@ func TestGetPulseMatchesForwardsPlayerFilterAndPaging(t *testing.T) {
 	if r.got.State != "finished" {
 		t.Errorf("got state = %q, want finished", r.got.State)
 	}
+	if !r.got.WithVideo || r.got.Game != 7 {
+		t.Errorf("got with video = %t, game = %d; want true and 7", r.got.WithVideo, r.got.Game)
+	}
 	if len(r.got.Players) != 2 || r.got.Players[0] != "Alice" || r.got.Players[1] != "Bob" {
 		t.Errorf("got players = %v, want [Alice Bob]", r.got.Players)
 	}
 }
 
-func TestGetPulseMatchesRefusesAnUnknownState(t *testing.T) {
-	r := &recordingPulseRatings{}
-	mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, time.Now)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?state=lost", nil))
-	if rec.Code != http.StatusBadRequest || r.got.Limit != 0 {
-		t.Errorf("status = %d, filter read = %+v; want 400 and no read", rec.Code, r.got)
+func TestGetPulseMatchesRefusesABadFilter(t *testing.T) {
+	for _, query := range []string{"state=lost", "game=0"} {
+		t.Run(query, func(t *testing.T) {
+			r := &recordingPulseRatings{}
+			mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, time.Now)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?"+query, nil))
+			if rec.Code != http.StatusBadRequest || r.got.Limit != 0 {
+				t.Errorf("status = %d, filter read = %+v; want 400 and no read", rec.Code, r.got)
+			}
+		})
+	}
+}
+
+func TestGetPulseMatchesSaysHowManyVideosShowAMatch(t *testing.T) {
+	if got := toPulseMatch(store.PulseMatchRow{Videos: 2}).Videos; got != 2 {
+		t.Errorf("videos = %d, want 2", got)
 	}
 }
 

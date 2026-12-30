@@ -72,7 +72,7 @@ type MovieTournament struct {
 
 // MoviesQuery picks a page of the Movies feed: the creators' channels or a player's (all when both are empty),
 // words each in the title or the game's code, in any order (any title when empty), tags (any of each kind named),
-// the game's tournament slug, season and stage, players who all played in it, or one game; then the sort (newest, oldest, title or creator;
+// the game's tournament slug, season and stage, players who all played in it, one game or one Pulse match; then the sort (newest, oldest, title or creator;
 // newest when empty) and the page. Empty fields do not narrow.
 type MoviesQuery struct {
 	Channels                  []string
@@ -82,6 +82,7 @@ type MoviesQuery struct {
 	Tournament, Season, Stage string
 	Players                   []string
 	Game                      int64
+	PulseMatch                int64
 	Sort                      string
 	Page                      int
 }
@@ -142,6 +143,9 @@ func moviesWhere(q MoviesQuery) (string, []any) {
 	if q.Game != 0 {
 		conds = append(conds, "vt.game_id = "+arg(q.Game))
 	}
+	if q.PulseMatch != 0 {
+		conds = append(conds, "vt.pulse_match_id = "+arg(q.PulseMatch))
+	}
 	if q.Tournament != "" {
 		place := "se.slug = " + arg(q.Tournament)
 		if q.Season != "" {
@@ -175,7 +179,7 @@ func lowerNames(names []string) []string {
 // Movies returns every creator, with their count of shown videos the filters keep, the tournaments shown videos
 // are from, and one page of the chosen creators' videos the filters keep.
 // It returns ErrNoChannel when a channel is not linked or the player has none, ErrTournamentNotFound for an
-// unknown tournament, season or stage, ErrNoGame for an unknown game, and ErrNoPlayer for a player not known
+// unknown tournament, season or stage, ErrNoGame for an unknown game or Pulse match, and ErrNoPlayer for a player not known
 // or hidden.
 func (s *RatingsReader) Movies(ctx context.Context, q MoviesQuery) (MoviesFeed, error) {
 	order, ok := movieOrders[q.Sort]
@@ -251,9 +255,10 @@ func (s *RatingsReader) checkMovieFilters(ctx context.Context, q MoviesQuery) er
 		                          LEFT JOIN tournaments s ON s.series_id = se.series_id
 		                          LEFT JOIN stages st ON st.tournament_id = s.tournament_id
 		                          WHERE se.slug = $1 AND ($2 = '' OR s.label = $2) AND ($3 = '' OR st.label = $3)),
-		       $4::bigint = 0 OR EXISTS (SELECT 1 FROM games WHERE game_id = $4::bigint),
+		       ($4::bigint = 0 OR EXISTS (SELECT 1 FROM games WHERE game_id = $4::bigint))
+		       AND ($6::bigint = 0 OR EXISTS (SELECT 1 FROM pulse_matches WHERE match_id = $6::bigint)),
 		       (SELECT count(DISTINCT lower(p.name)) FROM players p WHERE lower(p.name) = ANY($5) AND `+notHiddenPlayer+`)`,
-		q.Tournament, q.Season, q.Stage, q.Game, names).Scan(&place, &game, &players)
+		q.Tournament, q.Season, q.Stage, q.Game, names, q.PulseMatch).Scan(&place, &game, &players)
 	if err != nil {
 		return fmt.Errorf("checking movie filters: %w", err)
 	}

@@ -584,6 +584,9 @@ export interface PulseMatchQuery {
   season?: string;
   mode?: PulseMatchMode | 'all';
   state?: PulseMatch['state'];
+  withVideo?: boolean;
+  /** Opens the page holding this match, over page. */
+  game?: number | null;
   players?: readonly string[];
   matchAll?: boolean;
   page?: number;
@@ -602,6 +605,8 @@ export function pulseMatchesQueryParams(query: PulseMatchQuery = {}): string {
   if (query.season) params.set('season', query.season);
   if (query.mode && query.mode !== 'all') params.set('mode', query.mode);
   if (query.state) params.set('state', query.state);
+  if (query.withVideo) params.set('with_video', 'true');
+  if (query.game != null) params.set('game', String(query.game));
   if (query.players && query.players.length > 0) {
     let hasPlayer = false;
     for (const p of query.players) {

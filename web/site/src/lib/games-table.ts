@@ -2,6 +2,7 @@
 import { tr } from '@ttac/shared/i18n';
 import { count } from '@ttac/shared/numbers';
 import type { Track } from '@ttac/shared/tracks';
+import type { VideosOf } from './movies';
 
 /** GameSeat is one player in a row: the name shown, the player to link (null for none) and the ratings their page opens at (the standard ones when left out), a muted detail after the name, the score (null with no game) and how the seat ended. */
 export type GameSeat = { label: string; link: string | null; ranking?: Track; detail: string; score: number | null; note: string };
@@ -17,7 +18,7 @@ export type GameRow = {
   seats: GameSeat[];
   code: string | null;
   you?: string;
-  video?: { game: number; count: number };
+  video?: VideosOf & { count: number };
   chosen?: true;
   ruling?: string;
 };

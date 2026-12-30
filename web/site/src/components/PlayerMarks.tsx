@@ -3,7 +3,7 @@ import { tr } from '@ttac/shared/i18n';
 import type { LeaderboardRow, TitleCode } from '@ttac/shared/ratings';
 import { useTip } from '@ttac/shared/Tip';
 import { badgeHover, flagSrc, titleBadge } from '../lib/leaderboard-display';
-import { gameVideosLabel, moviesGameHref, moviesHref } from '../lib/movies';
+import { gameVideosLabel, moviesGameHref, moviesHref, type VideosOf } from '../lib/movies';
 
 /** TitleBadge shows a title in its colour: its code where room is short, its name when long, or a dash for none; the reason, else the name, on hover. */
 export function TitleBadge({ title, long = false }: { title: { code: TitleCode; reason?: string } | null; long?: boolean }) {
@@ -54,12 +54,12 @@ function PlayIcon() {
   );
 }
 
-/** VideosLink is a play icon, as tall as capitals, linking to videos on the Movies page: a player's, after their name, drawn only when they have some; or a game's, with how many, drawn only when it has some. */
-export function VideosLink(props: { name: string; hasVideos: boolean } | { game: number; videos: number }) {
-  if ('game' in props) {
+/** VideosLink is a play icon, as tall as capitals, linking to videos on the Movies page: a player's, after their name, drawn only when they have some; or a game's or Pulse match's, with how many, drawn only when it has some. */
+export function VideosLink(props: { name: string; hasVideos: boolean } | { of: VideosOf; videos: number }) {
+  if ('of' in props) {
     if (props.videos < 1) return null;
     return (
-      <a className="videos-link videos-link-game" href={moviesGameHref(props.game)}>
+      <a className="videos-link videos-link-game" href={moviesGameHref(props.of)}>
         <PlayIcon /> {gameVideosLabel(props.videos)}
       </a>
     );

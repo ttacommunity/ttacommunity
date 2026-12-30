@@ -57,6 +57,7 @@ func TestMoviesPassesTheFiltersToTheStore(t *testing.T) {
 			store.MoviesQuery{Page: 1, Tournament: "worlds", Season: "2024", Stage: "Stage 4"}},
 		{"players, trimmed", "/v1/movies?players=%20ann%20&players=bob", store.MoviesQuery{Page: 1, Players: []string{"ann", "bob"}}},
 		{"one game", "/v1/movies?game=41", store.MoviesQuery{Page: 1, Game: 41}},
+		{"one Pulse match", "/v1/movies?pulse_match=7", store.MoviesQuery{Page: 1, PulseMatch: 7}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -88,6 +89,8 @@ func TestMoviesRefusesBadFilters(t *testing.T) {
 		{"a blank player", "/v1/movies?players=ann&players=%20"},
 		{"a player name too long", "/v1/movies?players=" + strings.Repeat("a", 201)},
 		{"game zero", "/v1/movies?game=0"},
+		{"Pulse match zero", "/v1/movies?pulse_match=0"},
+		{"a game and a Pulse match", "/v1/movies?game=41&pulse_match=7"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -61,6 +61,7 @@ type PulseMatchRow struct {
 	RuledAt             *time.Time
 	Age                 *string // the Age CGE last reported the game in: A, I, II, III or IV
 	Players             []PulseMatchPlayerRow
+	Videos              int // how many videos on the Movies page show it
 }
 
 // PulsePactReportRow is one pact violation report shown to moderators.
@@ -83,6 +84,8 @@ type PulseMatchFilter struct {
 	SeasonSlug string
 	Mode       string
 	State      string // "" for every state
+	WithVideo  bool   // only matches a video on the Movies page shows
+	Game       int64  // opens the page holding this match instead of Page, when the filters keep it; 0 for none
 	Players    []string
 	MatchAll   bool
 	Page       int
@@ -145,13 +148,12 @@ func (r *RatingsReader) PulseMatchesPage(ctx context.Context, filter PulseMatchF
 	seasonSlug := strings.TrimSpace(filter.SeasonSlug)
 	mode := strings.TrimSpace(filter.Mode)
 	players := normalizePulseFilterPlayers(filter.Players)
-	offset := (page - 1) * limit
 
-	whereClause := `
+	where := `
 		WHERE ($1 = '' OR s.slug = $1)
 		  AND ($2 = '' OR m.mode = $2)
-		  AND ($6 = '' OR m.state = $6)
-		  AND ($3 = 0 OR m.match_id = $3)
+		  AND ($3 = '' OR m.state = $3)
+		  AND (NOT $6::bool OR EXISTS (SELECT 1 FROM ` + shownVideosOfMatch + `))
 		  AND (
 		    cardinality($4::text[]) = 0
 		    OR (
@@ -175,13 +177,14 @@ func (r *RatingsReader) PulseMatchesPage(ctx context.Context, filter PulseMatchF
 		      ) = cardinality($4::text[])
 		    )
 		  )`
+	args := []any{seasonSlug, mode, filter.State, players, filter.MatchAll, filter.WithVideo}
 
 	var total int
 	err := r.pool.QueryRow(ctx, `
 		SELECT count(*)
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
-		`+whereClause, seasonSlug, mode, int64(0), players, filter.MatchAll, filter.State).Scan(&total)
+		`+where, args...).Scan(&total)
 	if err != nil {
 		return PulseMatchPage{}, fmt.Errorf("pulse matches count: %w", err)
 	}
@@ -189,7 +192,20 @@ func (r *RatingsReader) PulseMatchesPage(ctx context.Context, filter PulseMatchF
 	if total > 0 {
 		pages = (total + limit - 1) / limit
 	}
-	matches, err := r.pulseMatchesQuery(ctx, whereClause, seasonSlug, mode, 0, players, filter.MatchAll, filter.State, limit, offset, asOf)
+	if filter.Game != 0 {
+		err := r.pool.QueryRow(ctx, `
+			SELECT (n - 1) / $8 + 1 FROM (
+			    SELECT m.match_id, row_number() OVER (ORDER BY `+pulseMatchesOrder+`) AS n
+			    FROM pulse_matches m
+			    JOIN pulse_seasons s USING (season_id)
+			    LEFT JOIN pulse_slots sl USING (slot_id)
+			    `+where+`) o
+			WHERE match_id = $7`, append(args, filter.Game, limit)...).Scan(&page)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return PulseMatchPage{}, fmt.Errorf("pulse match's page: %w", err)
+		}
+	}
+	matches, err := r.pulseMatchesQuery(ctx, where, args, limit, (page-1)*limit, asOf)
 	if err != nil {
 		return PulseMatchPage{}, err
 	}
@@ -198,32 +214,35 @@ func (r *RatingsReader) PulseMatchesPage(ctx context.Context, filter PulseMatchF
 
 // PulseMatchByID returns the Pulse match id, and false when there is none.
 func (r *RatingsReader) PulseMatchByID(ctx context.Context, id int64, asOf time.Time) (PulseMatchRow, bool, error) {
-	whereClause := `
-		WHERE ($1 = '' OR s.slug = $1)
-		  AND ($2 = '' OR m.mode = $2)
-		  AND ($6 = '' OR m.state = $6)
-		  AND ($3 = 0 OR m.match_id = $3)
-		  AND (cardinality($4::text[]) = 0 OR $5::bool IS NOT NULL)`
-	matches, err := r.pulseMatchesQuery(ctx, whereClause, "", "", id, nil, false, "", 1, 0, asOf)
+	matches, err := r.pulseMatchesQuery(ctx, "WHERE m.match_id = $1", []any{id}, 1, 0, asOf)
 	if err != nil || len(matches) == 0 {
 		return PulseMatchRow{}, false, err
 	}
 	return matches[0], true, nil
 }
 
-// pulseMatchesQuery reads up to limit matches matching whereClause starting at offset.
-func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seasonSlug, mode string, id int64, players []string, matchAll bool, state string, limit, offset int, asOf time.Time) ([]PulseMatchRow, error) {
+// pulseMatchesOrder is the order Pulse matches m, with their slots sl, are listed in, newest first.
+const pulseMatchesOrder = "coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC"
+
+// shownVideosOfMatch is the videos on the Movies page that show Pulse match m.
+const shownVideosOfMatch = `video_tagging vt JOIN videos v USING (video_id)
+	WHERE vt.pulse_match_id = m.match_id AND coalesce(v.tta_override, v.is_tta)`
+
+// pulseMatchesQuery reads up to limit matches that meet where, whose arguments are args, starting at offset.
+func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, where string, args []any, limit, offset int, asOf time.Time) ([]PulseMatchRow, error) {
+	n := len(args)
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state, m.failure_code,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
-		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_forfeit_player_id, m.ruling_note, m.ruled_at, m.age
+		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_forfeit_player_id, m.ruling_note, m.ruled_at, m.age,
+		       (SELECT count(*) FROM `+shownVideosOfMatch+`)::int
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
 		LEFT JOIN pulse_slots sl USING (slot_id)
 		LEFT JOIN players fp ON fp.player_id = m.ruling_forfeit_player_id
-		`+whereClause+`
-		ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
-		LIMIT $7 OFFSET $8`, seasonSlug, mode, id, players, matchAll, state, limit, offset)
+		`+where+`
+		ORDER BY `+pulseMatchesOrder+fmt.Sprintf(`
+		LIMIT $%d OFFSET $%d`, n+1, n+2), append(args, limit, offset)...)
 	if err != nil {
 		return nil, fmt.Errorf("pulse matches query: %w", err)
 	}
@@ -239,7 +258,7 @@ func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seas
 		if err := rows.Scan(
 			&m.MatchID, &m.SeasonSlug, &m.Mode, &m.GameCode, &m.GameName, &m.State, &m.FailureCode,
 			&m.CreatedAt, &m.StartedAt, &m.FinishedAt,
-			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &forfeitPID, &m.RulingNote, &m.RuledAt, &m.Age,
+			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &forfeitPID, &m.RulingNote, &m.RuledAt, &m.Age, &m.Videos,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse match: %w", err)
 		}

@@ -11133,6 +11133,8 @@ export interface components {
             /** Format: date-time */
             ruled_at?: string | null;
             players: components["schemas"]["PulseMatchPlayer"][];
+            /** @description How many videos on the Movies page show the match */
+            videos: number;
         };
         PulseMatchList: {
             matches: components["schemas"]["PulseMatch"][];
@@ -13572,6 +13574,8 @@ export interface operations {
                 players?: string[];
                 /** @description The game the video shows */
                 game?: number;
+                /** @description The TTA Pulse match the video shows; not together with game */
+                pulse_match?: number;
             };
             header?: never;
             path?: never;
@@ -14042,6 +14046,10 @@ export interface operations {
                 mode?: components["schemas"]["PulseMatchMode"];
                 /** @description Only matches in this state; every state when left out. */
                 state?: components["schemas"]["PulseMatchState"];
+                /** @description When true, only matches a video on the Movies page shows. */
+                with_video?: boolean;
+                /** @description Open on the page holding this match (its match_id), when the filters keep it */
+                game?: number;
                 /** @description Filter to matches containing these player names (case-insensitive). */
                 player?: string[];
                 /** @description When true, require all listed players in the same match; when false (default), match any listed player. */

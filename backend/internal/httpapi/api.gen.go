@@ -7775,6 +7775,9 @@ type PulseMatch struct {
 	Team1Score          *int                   `json:"team1_score"`
 	Team2Score          *int                   `json:"team2_score"`
 	TeamOutcome         *PulseMatchTeamOutcome `json:"team_outcome"`
+
+	// Videos How many videos on the Movies page show the match
+	Videos int `json:"videos"`
 }
 
 // PulseMatchAge The Age CGE last reported the game in; empty before its first report.
@@ -9945,6 +9948,9 @@ type GetMoviesParams struct {
 
 	// Game The game the video shows
 	Game *int64 `form:"game,omitempty" json:"game,omitempty"`
+
+	// PulseMatch The TTA Pulse match the video shows; not together with game
+	PulseMatch *int64 `form:"pulse_match,omitempty" json:"pulse_match,omitempty"`
 }
 
 // ConfirmMovieHubParams defines parameters for ConfirmMovieHub.
@@ -9968,6 +9974,12 @@ type GetPulseMatchesParams struct {
 
 	// State Only matches in this state; every state when left out.
 	State *PulseMatchState `form:"state,omitempty" json:"state,omitempty"`
+
+	// WithVideo When true, only matches a video on the Movies page shows.
+	WithVideo *bool `form:"with_video,omitempty" json:"with_video,omitempty"`
+
+	// Game Open on the page holding this match (its match_id), when the filters keep it
+	Game *int64 `form:"game,omitempty" json:"game,omitempty"`
 
 	// Player Filter to matches containing these player names (case-insensitive).
 	Player *[]string `form:"player,omitempty" json:"player,omitempty"`
@@ -18075,6 +18087,19 @@ func (siw *ServerInterfaceWrapper) GetMovies(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// ------------- Optional query parameter "pulse_match" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pulse_match", r.URL.Query(), &params.PulseMatch, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pulse_match"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pulse_match", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMovies(w, r, params)
 	}))
@@ -18370,6 +18395,32 @@ func (siw *ServerInterfaceWrapper) GetPulseMatches(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "with_video" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "with_video", r.URL.Query(), &params.WithVideo, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with_video"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with_video", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "game" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "game", r.URL.Query(), &params.Game, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "game"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game", Err: err})
 		}
 		return
 	}

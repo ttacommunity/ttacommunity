@@ -63,7 +63,7 @@ const creators: MovieCreator[] = [
   { channel_id: 'UC4', name: 'No Player', player: null, videos: 0 },
 ];
 
-const start: MoviesView = { creators: [], player: '', search: '', sort: 'newest', page: 1, tags: [], tournament: '', season: '', stage: '', players: [], game: null };
+const start: MoviesView = { creators: [], player: '', search: '', sort: 'newest', page: 1, tags: [], tournament: '', season: '', stage: '', players: [], game: null, pulseMatch: null };
 
 describe('moviesView', () => {
   it.each<[string, string, MoviesView]>([
@@ -85,6 +85,8 @@ describe('moviesView', () => {
     ['at most four players', '?players=a&players=b&players=c&players=d&players=e', { ...start, players: ['a', 'b', 'c', 'd'] }],
     ['a game', '?game=41', { ...start, game: 41 }],
     ['a game that is not a number', '?game=x', start],
+    ['a Pulse match', '?pulse_match=7', { ...start, pulseMatch: 7 }],
+    ['a game before a Pulse match', '?game=41&pulse_match=7', { ...start, game: 41 }],
   ])('reads %s', (_name, search, want) => {
     expect(moviesView(search)).toEqual(want);
   });
@@ -213,6 +215,10 @@ describe('withPlayer and withoutPlayer', () => {
 });
 
 describe('withoutGame', () => {
+  it('shows every Pulse match again, from the first page', () => {
+    expect(withoutGame({ ...start, pulseMatch: 7, page: 2 })).toEqual(start);
+  });
+
   it('shows every game again, from the first page', () => {
     expect(withoutGame({ ...start, game: 41, page: 2 })).toEqual(start);
   });
@@ -273,7 +279,11 @@ describe('gameVideosLabel', () => {
 
 describe('moviesGameHref', () => {
   it("links to the Movies page showing one game's videos", () => {
-    expect(moviesGameHref(41)).toBe('/movies/?game=41');
+    expect(moviesGameHref({ game: 41 })).toBe('/movies/?game=41');
+  });
+
+  it("links to the Movies page showing one Pulse match's videos", () => {
+    expect(moviesGameHref({ pulseMatch: 7 })).toBe('/movies/?pulse_match=7');
   });
 });
 
@@ -330,6 +340,22 @@ describe('chosenFilters', () => {
 
   it('has no chip when nothing is chosen, the search and sort included', () => {
     expect(chosenFilters({ ...start, search: 'final', sort: 'title' }, creators, tournaments, null)).toEqual([]);
+  });
+});
+
+describe('a Pulse match filter', () => {
+  const view: MoviesView = { ...start, pulseMatch: 7 };
+  it.each([
+    ['named by its season and players', { season_name: 'Winter Season', players: ['Eve', 'Dan'] }, '🎲 TTA Pulse · Winter Season · Eve, Dan'],
+    ['not among those shown', null, '🎲 game 7'],
+  ])('is a chip, %s, that removes it', (_name, match, want) => {
+    const [chip] = chosenFilters(view, [], [], null, match);
+    expect([chip?.label, chip?.next]).toEqual([want, start]);
+  });
+
+  it('counts as a filter, in what an empty page says too', () => {
+    expect(filtersChosen(view)).toBe(1);
+    expect(nothingFound(view)).toBe(nothingFound({ ...start, game: 41 }));
   });
 });
 
