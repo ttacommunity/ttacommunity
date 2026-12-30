@@ -564,6 +564,10 @@ a new or renamed tournament needs no code change:
   those points in place of the stage's, so standings and podiums follow at
   the next run. Scores and places stay as played, so ratings do not move.
   The site shows the reason beside the game
+- **Who won a stage, where games cannot say**: `stages.champion_id`, for a
+  tournament that keeps a champion a stage, such as a ladder's round. Admin
+  or the organisers' record sets it, and the next run names that player over
+  the one the games give
 - **How it presents itself**: its card (icon, short description,
   information box, page subtitle, cadence), Format & Regulations, and
   stories

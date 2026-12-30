@@ -110,6 +110,34 @@ func (a *AdminStore) SetNote(ctx context.Context, slug, season, stage, note stri
 	return nil
 }
 
+// SetStageChampion records a stage's champion by name, which the next run names over the one its games give, or
+// removes it for an empty name. It returns ErrNoTournament for a stage that does not exist, or ErrNoPlayer for a
+// name that is no player's.
+func (a *AdminStore) SetStageChampion(ctx context.Context, slug, season, stage, name string) error {
+	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		var player *int64
+		if name != "" {
+			err := tx.QueryRow(ctx, "SELECT player_id FROM players WHERE name = $1", name).Scan(&player)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNoPlayer
+			}
+			if err != nil {
+				return fmt.Errorf("finding the champion of %s %s %s: %w", slug, season, stage, err)
+			}
+		}
+		tag, err := tx.Exec(ctx, `UPDATE stages st SET champion_id = $4, champion_date = CASE WHEN $4::bigint IS NOT NULL THEN champion_date END
+			FROM series t JOIN tournaments se USING (series_id)
+			WHERE st.tournament_id = se.tournament_id AND t.slug = $1 AND se.label = $2 AND st.label = $3`, slug, season, stage, player)
+		if err != nil {
+			return fmt.Errorf("recording the champion of %s %s %s: %w", slug, season, stage, err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNoTournament
+		}
+		return nil
+	})
+}
+
 // ErrSeasonExists means the tournament already has a season with that label.
 var ErrSeasonExists = errors.New("the tournament already has that season")
 
@@ -192,9 +220,11 @@ type SeasonChange struct {
 	MissedRoundPoints *float64
 	Note              *string
 	StageNotes        map[string]string
-	StageLabels       map[string]string
-	MoveToTournament  *string
-	NewSeason         *string
+	// StageChampions are players' names by stage label, "" to remove a stage's.
+	StageChampions   map[string]string
+	StageLabels      map[string]string
+	MoveToTournament *string
+	NewSeason        *string
 }
 
 // ChangeSeason sets every part of c on a tournament's season in one transaction, so a refused part changes
@@ -229,6 +259,11 @@ func (a *AdminStore) ChangeSeason(ctx context.Context, slug, season string, c Se
 		}
 		for stage, note := range c.StageNotes {
 			if err := tx.SetNote(ctx, slug, season, stage, note); err != nil {
+				return err
+			}
+		}
+		for stage, name := range c.StageChampions {
+			if err := tx.SetStageChampion(ctx, slug, season, stage, name); err != nil {
 				return err
 			}
 		}

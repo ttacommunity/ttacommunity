@@ -38,6 +38,7 @@ describe('admin requests', () => {
     ['removing a sign-up', req.removeSignUp('us_open', '2027', 3), '/api/tournaments/us_open/seasons/2027/sign-ups/3', 'DELETE', undefined],
     ['moving a season', req.moveSeason('worlds', '2024', 'worlds_group'), '/api/tournaments/worlds/seasons/2024', 'PATCH', { move_to_tournament: 'worlds_group' }],
     ['renaming a season in place, trimmed', req.renameSeason('worlds', '1', ' 2022 '), '/api/tournaments/worlds/seasons/1', 'PATCH', { new_season: '2022' }],
+    ["a stage's champion, trimmed", req.setStageChampion('ladder', '1', 'Round 1', ' alder440 '), '/api/tournaments/ladder/seasons/1', 'PATCH', { stage_champions: { 'Round 1': 'alder440' } }],
     ['renaming a stage, trimmed', req.renameStage('wimbledon', '2026', 'Stage 1', ' Qualification '), '/api/tournaments/wimbledon/seasons/2026', 'PATCH', { stage_labels: { 'Stage 1': 'Qualification' } }],
     ['naming a season\'s main stage', req.renameStage('wimbledon', '2025', '', 'Round 1'), '/api/tournaments/wimbledon/seasons/2025', 'PATCH', { stage_labels: { '': 'Round 1' } }],
     ['moving and renaming a season', req.moveSeason('worlds', '2024', 'worlds_group', '2024 Final'), '/api/tournaments/worlds/seasons/2024', 'PATCH', { move_to_tournament: 'worlds_group', new_season: '2024 Final' }],

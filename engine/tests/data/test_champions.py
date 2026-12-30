@@ -152,3 +152,36 @@ def test_a_run_names_each_finished_top_group_s_champions(conn, add_match):
         ("Round 1", "Ann", "ladder", date(2024, 1, 5)),
         ("Round 3", "Cat", "ladder", date(2024, 1, 1)),
     ]
+
+
+def test_a_recorded_champion_is_named_over_the_games(conn, add_match):
+    """A round's recorded champion counts whether its games name another, name nobody or are not held."""
+    top = next(CGE_GROUP)
+    for stage, group, cge, day in (
+        ("Round 1", "Rung 1", top, date(2024, 1, 1)),
+        ("Round 2", "", None, date(2024, 2, 1)),
+        ("Round 3", "", None, date(2024, 3, 1)),
+    ):
+        in_group(conn, add_match, (("Ann", 100), ("Bob", 100)), series="ladder", stage=stage, group=group, cge_group=cge, day=day)  # fmt: skip
+    conn.execute(
+        "INSERT INTO stages (tournament_id, label) SELECT tournament_id, 'Round 0' FROM stages WHERE label = 'Round 1'"
+    )
+    conn.execute(
+        "UPDATE stages SET champion_id = (SELECT player_id FROM players WHERE name = 'Bob'), "
+        "champion_date = CASE label WHEN 'Round 0' THEN date '2023-12-01' END WHERE label <> 'Round 3'"
+    )
+    conn.execute("UPDATE series SET season_champions = true WHERE slug = 'ladder'")
+    run_id = new_run(conn)
+
+    derive_season_champions(conn=conn, run_id=run_id)
+
+    rows = conn.execute(
+        "SELECT st.label AS stage, p.name, c.shared, c.decided FROM tournament_season_champions c "
+        "JOIN stages st USING (stage_id) JOIN players p USING (player_id) WHERE c.run_id = %s ORDER BY st.label",
+        (run_id,),
+    ).fetchall()
+    assert [(r["stage"], r["name"], r["shared"], r["decided"]) for r in rows] == [
+        ("Round 0", "Bob", False, date(2023, 12, 1)),
+        ("Round 1", "Bob", False, date(2024, 1, 1)),
+        ("Round 2", "Bob", False, date(2024, 2, 1)),
+    ]

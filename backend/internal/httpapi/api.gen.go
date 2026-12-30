@@ -3520,6 +3520,9 @@ type AdminSignUps struct {
 
 // AdminStage defines model for AdminStage.
 type AdminStage struct {
+	// Champion Its champion as admin or the organisers recorded it; empty for none
+	Champion string `json:"champion"`
+
 	// Finished How many of its games were played
 	Finished int    `json:"finished"`
 	Games    int    `json:"games"`
@@ -3614,6 +3617,9 @@ type AdminTournament struct {
 
 	// RulesetId The ruleset its podiums are worked out by; null for none
 	RulesetId *int64 `json:"ruleset_id"`
+
+	// SeasonChampions It keeps a champion for each stage, or each season of one stage, such as a ladder's round
+	SeasonChampions bool `json:"season_champions"`
 
 	// SeasonName What it calls a season, as admin set it; empty for the default, Season
 	SeasonName string        `json:"season_name"`
@@ -8387,6 +8393,10 @@ type SeasonChange struct {
 
 	// SortDate The date it is placed by among the tournament's seasons, instead of its first game's
 	SortDate *openapi_types.Date `json:"sort_date,omitempty"`
+
+	// StageChampions Champions by stage label, each a player's name; an empty name removes one, so the games decide it
+	// again. From the next run, in a tournament that keeps a champion a stage
+	StageChampions *map[string]string `json:"stage_champions,omitempty"`
 
 	// StageLabels New names by stage label ("" is its main stage), trimmed, 1 to 64 characters; a stage's note goes with
 	// it. A name another stage of the season has, or one another rename here gives up, is refused. Applied
