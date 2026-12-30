@@ -452,7 +452,7 @@ type openIDSignIn interface {
 // cgeSignIn starts and finishes connecting a CGE account, or with devCGE standing in for CGE.
 type cgeSignIn interface {
 	AuthCodeURL(state, verifier string) string
-	Login(ctx context.Context, code, verifier string) (id, login string, err error)
+	Login(ctx context.Context, code, verifier string) (cge.Account, error)
 }
 
 // signInDeps signs players in with Discord, Microsoft or Google (openID holds those set up, by provider) or an
@@ -579,8 +579,8 @@ func (d signInDeps) CGEAuthURL(state, verifier string) string {
 	return d.cge.AuthCodeURL(state, verifier)
 }
 
-// CGELogin finishes connecting with the code CGE sent back, and returns CGE's id for the player and their CGE login.
-func (d signInDeps) CGELogin(ctx context.Context, code, verifier string) (id, login string, err error) {
+// CGELogin finishes connecting with the code CGE sent back, and returns who signed in there.
+func (d signInDeps) CGELogin(ctx context.Context, code, verifier string) (cge.Account, error) {
 	return d.cge.Login(ctx, code, verifier)
 }
 
@@ -771,12 +771,12 @@ func (d devCGE) AuthCodeURL(state, _ string) string {
 	return d.callback + "?code=dev&state=" + url.QueryEscape(state)
 }
 
-func (d devCGE) Login(_ context.Context, code, _ string) (id, login string, err error) {
+func (d devCGE) Login(_ context.Context, code, _ string) (cge.Account, error) {
 	if code != "dev" {
-		return "", "", errors.New("the CGE stand-in sent no such code")
+		return cge.Account{}, errors.New("the CGE stand-in sent no such code")
 	}
 	sum := sha256.Sum256([]byte(strings.ToLower(d.login)))
-	return hex.EncodeToString(sum[:16]), d.login, nil
+	return cge.Account{ID: hex.EncodeToString(sum[:16]), Login: d.login}, nil
 }
 
 // devGuard refuses setting, a stand-in for local development, unless the api listens on 127.0.0.1 (API_ADDR), the

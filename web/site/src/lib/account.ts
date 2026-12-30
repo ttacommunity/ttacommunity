@@ -95,8 +95,11 @@ export function signedInAs(me: Me): { heading: string; detail: string } {
 }
 
 
-/** WayIn is one way into the account as the page lists it, whether it may be removed (only while another remains), and whether it may be changed (an email address, for a new one). */
-export type WayIn = { provider: Provider; label: string; removable: boolean; changeable: boolean };
+/** WayIn is one way into the account as the page lists it, whether it may be removed (only while another remains), whether it may be changed (an email address, for a new one), and for a CGE account what CGE says of the New Leaders & Wonders expansion (null for any other). */
+export type WayIn = { provider: Provider; label: string; removable: boolean; changeable: boolean; expansion: Expansion | null };
+
+/** Expansion is what CGE says of the player's New Leaders & Wonders expansion; unknown until they next go through CGE's sign-in. */
+export type Expansion = 'owned' | 'missing' | 'unknown';
 
 /** waysIn lists the account's ways in, and which kinds may be added beside them; a CGE account is added by connecting it (cgeAccount). */
 export function waysIn(me: Me): { ways: WayIn[]; canAdd: Record<Exclude<Provider, 'cge'>, boolean> } {
@@ -104,10 +107,15 @@ export function waysIn(me: Me): { ways: WayIn[]; canAdd: Record<Exclude<Provider
   const ways = me.logins.map((l) => {
     const also = isOpenID(l.provider) ? l.email : l.display_name;
     const name = also === '' || also === l.username ? l.username : `${l.username} (${also})`;
-    return { provider: l.provider, label: `${PROVIDER_NAMES[l.provider]}: ${name}`, removable, changeable: l.provider === 'email' };
+    return { provider: l.provider, label: `${PROVIDER_NAMES[l.provider]}: ${name}`, removable, changeable: l.provider === 'email', expansion: l.provider === 'cge' ? expansionOf(l.owns_expansion) : null };
   });
   const has = (p: Provider) => me.logins.some((l) => l.provider === p);
   return { ways, canAdd: { discord: !has('discord'), email: !has('email'), microsoft: !has('microsoft'), google: !has('google') } };
+}
+
+function expansionOf(owns: boolean | null): Expansion {
+  if (owns === null) return 'unknown';
+  return owns ? 'owned' : 'missing';
 }
 
 /** removeQuestion asks before removing the way in listed as label; for a CGE account it says where to withdraw CGE's leave to put the player into games. */
@@ -138,14 +146,9 @@ export function signInHref(apiUrl: string, provider: Signer | 'cge', back: strin
   return `${apiUrl.replace(/\/+$/, '')}/v1/auth/${provider}?${new URLSearchParams({ return: back })}`;
 }
 
-/** addWayInHref opens the api's sign-in with provider to add it to the signed-in account, which comes back to the account page. */
-export function addWayInHref(apiUrl: string, provider: Signer): string {
+/** addWayInHref opens the api's sign-in with provider to add it to the signed-in account, or to read a CGE account there again, which comes back to the account page. */
+export function addWayInHref(apiUrl: string, provider: Signer | 'cge'): string {
   return `${apiUrl.replace(/\/+$/, '')}/v1/auth/${provider}?add=true`;
-}
-
-/** needsContact says whether the account gives organisers no way to reach the player: no Discord, and no email from any way in. */
-export function needsContact(me: Me): boolean {
-  return !me.logins.some((l) => l.provider === 'discord' || l.email !== '');
 }
 
 const ACCOUNT = '/account/';

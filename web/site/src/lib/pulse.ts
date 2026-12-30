@@ -749,44 +749,11 @@ export function pulseFailureNotice(match: Pick<PulseMatch, 'mode' | 'failure_cod
   return tr('CGE could not start your {mode} game, so it does not count for anyone. You can join the next slot.', { mode: match.mode });
 }
 
-/** seasonExpansionNotice returns true when the season needs the expansion and the player has not already queued, confirmed, or played a match in it. */
-export function seasonExpansionNotice(
-  season: Pick<PulseSeasonInfo, 'card_set'> & Partial<Pick<PulseSeasonInfo, 'slug'>> | null | undefined,
-  mine?: Pick<MyPulseQueue, 'queued' | 'one_account_confirmed' | 'latest_match' | 'my_seats'> | null,
-  matches?: readonly Pick<PulseMatch, 'match_id' | 'season_slug' | 'state'>[],
-): boolean {
-  if (season?.card_set !== 'mix' && season?.card_set !== 'expansion') return false;
-  if (!mine) return true;
-  if (mine.queued || mine.one_account_confirmed === true) return false;
-  const latest = mine.latest_match;
-  if (
-    latest &&
-    (season.slug == null || latest.season_slug === season.slug) &&
-    (latest.state === 'running' || latest.state === 'finished')
-  ) {
-    return false;
-  }
-  if (mine.my_seats && mine.my_seats.length > 0 && matches && matches.length > 0) {
-    const myIds = new Set(mine.my_seats.map((s) => s.match_id));
-    if (
-      matches.some(
-        (m) =>
-          myIds.has(m.match_id) &&
-          (season.slug == null || m.season_slug === season.slug) &&
-          (m.state === 'running' || m.state === 'finished'),
-      )
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
 /** pulseCGEBlockMessage explains why a member's queue is paused for the active Pulse season, or null when allowed. */
 export function pulseCGEBlockMessage(reason: string | null | undefined): string | null {
   if (!reason) return null;
   if (reason === 'expansion_missing') {
-    return tr("Your queue is paused for this season because CGE reported your account doesn't own the New Leaders & Wonders expansion yet. Once you have it on CGE, reach out to an admin to re-enable Pulse.");
+    return tr("This season uses the New Leaders & Wonders expansion, and CGE says your account doesn't own it. Once you have it, check again: CGE sends you straight back here.");
   }
   if (reason === 'player_not_linked') {
     return tr('Your queue is paused because CGE did not allow seating your account. Reconnect your CGE account in Account Settings, then reach out to an admin to re-enable Pulse.');
@@ -1003,6 +970,8 @@ export function pulseLaunchModal(
   storage: NoticeStorage | null,
 ): PulseLaunchModal | null {
   if (mine === null) return null;
+  // The note above the queue is enough for a missing expansion that has stopped no game.
+  if (mine.cge_block_reason === 'expansion_missing' && mine.latest_match?.failure_code !== 'expansion_missing') return null;
   if (mine.cge_block_reason) {
     const key = `blocked:${mine.cge_block_reason}:${mine.latest_match?.match_id ?? 0}`;
     if (storage?.getItem(LAUNCH_FAILURE_SEEN_KEY) === key) return null;

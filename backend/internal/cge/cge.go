@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -87,42 +88,58 @@ func (c *Client) AuthCodeURL(state, verifier string) string {
 	return c.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
 }
 
-// Login exchanges the code CGE sent back, with the verifier its challenge came from, and returns CGE's id for the
-// player who signed in (32 lowercase hexadecimal characters, the application's own for that player) and their
-// login. Another id, no login, one over 100 characters or one with a control character is an error.
-func (c *Client) Login(ctx context.Context, code, verifier string) (id, login string, err error) {
+// expansion is CGE's name for Through the Ages: New Leaders & Wonders.
+const expansion = "tta2"
+
+// Account is who signed in at CGE: its id for the player (32 lowercase hexadecimal characters, the application's own
+// for that player), their login, and whether they own the New Leaders & Wonders expansion, nil when CGE does not say.
+type Account struct {
+	ID, Login     string
+	OwnsExpansion *bool
+}
+
+// Login exchanges the code CGE sent back, with the verifier its challenge came from, and returns who signed in.
+// Another kind of id, no login, one over 100 characters or one with a control character is an error.
+func (c *Client) Login(ctx context.Context, code, verifier string) (Account, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, c.http)
 	tok, err := c.oauth.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return "", "", fmt.Errorf("cge: exchanging the code: %w", err)
+		return Account{}, fmt.Errorf("cge: exchanging the code: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.api+"/me", nil)
 	if err != nil {
-		return "", "", fmt.Errorf("cge: asking who signed in: %w", err)
+		return Account{}, fmt.Errorf("cge: asking who signed in: %w", err)
 	}
 	tok.SetAuthHeader(req)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", "", fmt.Errorf("cge: asking who signed in: %w", err)
+		return Account{}, fmt.Errorf("cge: asking who signed in: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("cge: asking who signed in: status %d", resp.StatusCode)
+		return Account{}, fmt.Errorf("cge: asking who signed in: status %d", resp.StatusCode)
 	}
 	var me struct {
 		ID    string `json:"id"`
 		Login string `json:"login"`
+		// Expansions is nil when the player has not allowed us to put them into games.
+		Expansions *[]string `json:"expansions"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&me); err != nil {
-		return "", "", fmt.Errorf("cge: reading who signed in: %w", err)
+		return Account{}, fmt.Errorf("cge: reading who signed in: %w", err)
 	}
 	if me.Login == "" || utf8.RuneCountInString(me.Login) > 100 || strings.ContainsFunc(me.Login, unicode.IsControl) {
-		return "", "", errors.New("cge: the account has no usable login")
+		return Account{}, errors.New("cge: the account has no usable login")
 	}
 	if !isPlayerID(me.ID) {
-		return "", "", errors.New("cge: the account has no usable id")
+		return Account{}, errors.New("cge: the account has no usable id")
 	}
-	return me.ID, me.Login, nil
+	who := Account{ID: me.ID, Login: me.Login}
+	if me.Expansions != nil {
+		owns := slices.Contains(*me.Expansions, expansion)
+		who.OwnsExpansion = &owns
+	}
+	return who, nil
 }
 
 // isPlayerID reports whether id is 32 lowercase hexadecimal characters, as CGE's id for a player is.

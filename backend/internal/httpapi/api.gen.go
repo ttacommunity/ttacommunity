@@ -6419,6 +6419,9 @@ type MyDataLogin struct {
 	// Id Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or CGE's id for the player with this site
 	Id string `json:"id"`
 
+	// OwnsExpansion Whether CGE says the player owns the New Leaders & Wonders expansion; null when it has not said, and for every other way in
+	OwnsExpansion *bool `json:"owns_expansion"`
+
 	// Provider Where a player signs in
 	Provider LoginProvider `json:"provider"`
 
@@ -6600,6 +6603,9 @@ type MyLogin struct {
 
 	// Email The address we may write to through this way in, the email login's or the one Microsoft or Google vouches for; empty when none
 	Email string `json:"email"`
+
+	// OwnsExpansion Whether CGE says the player owns the New Leaders & Wonders expansion; null when it has not said, and for every other way in
+	OwnsExpansion *bool `json:"owns_expansion"`
 
 	// Provider Where a player signs in
 	Provider LoginProvider `json:"provider"`

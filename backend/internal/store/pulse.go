@@ -41,7 +41,7 @@ type PulseCGEBlockedError struct{ Reason string }
 func (e PulseCGEBlockedError) Error() string {
 	switch e.Reason {
 	case "expansion_missing":
-		return "this TTA Pulse season requires the New Leaders & Wonders expansion, which CGE reported missing on your account"
+		return "this TTA Pulse season requires the New Leaders & Wonders expansion, which CGE says your account does not own: once you own it, sign in with CGE again"
 	case "player_not_linked":
 		return "CGE could not seat your account — reconnect your CGE account in Account Settings"
 	default:
@@ -1320,12 +1320,13 @@ type AdminPulseBlock struct {
 	BlockedAt time.Time
 }
 
-// ListAdminPulseBlocks returns members barred from TTA Pulse, newest first.
+// ListAdminPulseBlocks returns the members CGE's refusals still bar from TTA Pulse, newest first.
 func (a *AdminStore) ListAdminPulseBlocks(ctx context.Context) ([]AdminPulseBlock, error) {
 	rows, err := a.pool.Query(ctx, `
 		SELECT b.member_id, m.tta_name, b.reason, b.card_set, b.match_id, b.blocked_at
 		FROM pulse_cge_blocks b
 		JOIN members m USING (member_id)
+		WHERE pulse_cge_block_for(b.member_id, b.card_set) IS NOT NULL
 		ORDER BY b.blocked_at DESC, b.member_id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list admin pulse blocks: %w", err)

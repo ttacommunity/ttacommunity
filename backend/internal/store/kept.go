@@ -63,6 +63,7 @@ type KeptAccount struct {
 type KeptLogin struct {
 	Provider, Subject, Username, DisplayName, Email string
 	CreatedAt, SignedInAt                           time.Time
+	OwnsExpansion                                   *bool
 }
 
 // KeptSignUp is a sign-up waiting for the account to be linked: the tournament (its series' name and the edition), the
@@ -166,14 +167,14 @@ func forgetPast(ctx context.Context, tx pgx.Tx, account int64, now time.Time) er
 // keptLogins is every way into account, by provider.
 func keptLogins(ctx context.Context, tx pgx.Tx, account int64) ([]KeptLogin, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT provider, subject, username, display_name, email, created_at, signed_in_at
+		SELECT provider, subject, username, display_name, email, created_at, signed_in_at, owns_expansion
 		FROM logins WHERE account_id = $1 ORDER BY provider`, account)
 	if err != nil {
 		return nil, fmt.Errorf("reading ways in: %w", err)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (KeptLogin, error) {
 		var l KeptLogin
-		err := r.Scan(&l.Provider, &l.Subject, &l.Username, &l.DisplayName, &l.Email, &l.CreatedAt, &l.SignedInAt)
+		err := r.Scan(&l.Provider, &l.Subject, &l.Username, &l.DisplayName, &l.Email, &l.CreatedAt, &l.SignedInAt, &l.OwnsExpansion)
 		return l, err
 	})
 }

@@ -16327,7 +16327,7 @@ components:
     MyLogin:
       description: A way into the signed-in player's account
       type: object
-      required: [provider, username, display_name, email]
+      required: [provider, username, display_name, email, owns_expansion]
       properties:
         provider:
           $ref: "#/components/schemas/LoginProvider"
@@ -16340,6 +16340,10 @@ components:
         email:
           description: The address we may write to through this way in, the email login's or the one Microsoft or Google vouches for; empty when none
           type: string
+        owns_expansion:
+          description: Whether CGE says the player owns the New Leaders & Wonders expansion; null when it has not said, and for every other way in
+          type: boolean
+          nullable: true
     EmailSignInAsk:
       type: object
       additionalProperties: false
@@ -16744,7 +16748,7 @@ components:
     MyDataLogin:
       description: A way into the account, with everything kept about it
       type: object
-      required: [provider, id, username, display_name, email, created_at, signed_in_at]
+      required: [provider, id, username, display_name, email, created_at, signed_in_at, owns_expansion]
       properties:
         provider:
           $ref: "#/components/schemas/LoginProvider"
@@ -16766,6 +16770,10 @@ components:
           description: When it was last used to sign in
           type: string
           format: date-time
+        owns_expansion:
+          description: Whether CGE says the player owns the New Leaders & Wonders expansion; null when it has not said, and for every other way in
+          type: boolean
+          nullable: true
     MyDataMember:
       description: The member the account is linked to, with every field it holds
       type: object

@@ -22,7 +22,6 @@ import {
   isFirstSignIn,
   sharedMe,
   myPlayer, navLabel,
-  needsContact,
   showsAdminLink,
   rememberSignedIn,
   removeQuestion,
@@ -40,16 +39,16 @@ import {
   accountMenu,
 } from './account';
 
-const discord = { provider: 'discord' as const, username: 'player_one', display_name: '', email: '' };
-const email = { provider: 'email' as const, username: 'player@example.test', display_name: '', email: 'player@example.test' };
+const discord = { provider: 'discord' as const, username: 'player_one', display_name: '', email: '', owns_expansion: null };
+const email = { provider: 'email' as const, username: 'player@example.test', display_name: '', email: 'player@example.test', owns_expansion: null };
 const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, admin_role: null, country: null, zone: 'Unknown', cge_ready: true, rating_decimals: 0, rating_delta: 'none' };
 const byEmail: Me = { ...base, provider: 'email', username: 'player@example.test', logins: [email] };
-const microsoft = { provider: 'microsoft' as const, username: 'Player One', display_name: '', email: 'player@example.test' };
+const microsoft = { provider: 'microsoft' as const, username: 'Player One', display_name: '', email: 'player@example.test', owns_expansion: null };
 const unnamed = { ...microsoft, username: 'Microsoft account', email: '' };
 const byMicrosoft: Me = { ...base, provider: 'microsoft', username: 'Player One', logins: [microsoft] };
-const google = { provider: 'google' as const, username: 'Player One', display_name: '', email: 'player@example.test' };
+const google = { provider: 'google' as const, username: 'Player One', display_name: '', email: 'player@example.test', owns_expansion: null };
 const byGoogle: Me = { ...base, provider: 'google', username: 'Player One', logins: [google] };
-const cge = { provider: 'cge' as const, username: 'Player_One', display_name: '', email: '' };
+const cge = { provider: 'cge' as const, username: 'Player_One', display_name: '', email: '', owns_expansion: null };
 const byCGE: Me = { ...base, provider: 'cge', username: 'Player_One', logins: [cge] };
 const ann = { name: 'ann', player: 'Ann', banned: false, ban_reason: '' };
 
@@ -203,6 +202,16 @@ describe('waysIn', () => {
   });
 });
 
+describe("waysIn's expansion", () => {
+  it.each([
+    { said: true, want: 'owned' },
+    { said: false, want: 'missing' },
+    { said: null, want: 'unknown' },
+  ])('is $want for a CGE account when CGE says $said, and null for another way in', ({ said, want }) => {
+    expect(waysIn({ ...base, logins: [{ ...cge, owns_expansion: said }, discord] }).ways.map((w) => w.expansion)).toEqual([want, null]);
+  });
+});
+
 describe('cgeAccount', () => {
   it.each([
     ['CGE is set up and none is connected: connect one', base, { kind: 'connect', href: 'https://api.example/v1/auth/cge?add=true' }],
@@ -243,19 +252,6 @@ describe('signInHref', () => {
     ['cge' as const, 'https://api.example/v1/auth/cge?return=%2Fblitz%2F'],
   ])('opens the api, which sends the browser to %s and back to the page', (provider, want) => {
     expect(signInHref('https://api.example/', provider, '/blitz/')).toBe(want);
-  });
-});
-
-describe('needsContact', () => {
-  it.each([
-    ['Discord', base, false],
-    ['an email way in', byEmail, false],
-    ['Microsoft with an email', byMicrosoft, false],
-    ['Microsoft with none', { ...byMicrosoft, logins: [unnamed] }, true],
-    ['Google with an email', byGoogle, false],
-    ['Google with none', { ...byGoogle, logins: [{ ...google, email: '' }] }, true],
-  ])('%s', (_name, me, want) => {
-    expect(needsContact(me)).toBe(want);
   });
 });
 

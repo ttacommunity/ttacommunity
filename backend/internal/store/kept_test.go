@@ -40,6 +40,7 @@ var keptColumns = map[string]string{
 	"logins.email":               "shown: the email each way in gave us",
 	"logins.created_at":          "shown: when each way in was added",
 	"logins.signed_in_at":        "shown: when each way in was last used",
+	"logins.owns_expansion":      "shown: whether CGE says the player owns the expansion",
 	"members.member_id":          "omitted: our own number for the record",
 	"members.tta_name":           "shown: the TTA username",
 	"members.cge_user":           "shown: the CGE user number",
@@ -269,6 +270,20 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 		}
 		if diff := cmp.Diff([]KeptSession{{Provider: "discord", CreatedAt: signInAt, Ends: signInAt.Add(SessionLife), ThisBrowser: true}}, k.Sessions); diff != "" {
 			t.Errorf("sessions (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("the account and its kept data say the player owns the expansion", func(t *testing.T) {
+		_, _, p, b := playersFixture(t)
+		owns := true
+		id := cgeID(b.n("Ann"))
+		id.OwnsExpansion = &owns
+		signedIn(t, p, id, b.n("cge"))
+		if a, err := p.Session(context.Background(), tokenHash(b.n("cge")), signInAt); err != nil || len(a.Logins) != 1 || a.Logins[0].OwnsExpansion == nil || !*a.Logins[0].OwnsExpansion {
+			t.Errorf("the account's logins = %+v, %v; want one that owns the expansion", a.Logins, err)
+		}
+		if k := keptBy(t, p, b.n("cge")); len(k.Logins) != 1 || k.Logins[0].OwnsExpansion == nil || !*k.Logins[0].OwnsExpansion {
+			t.Errorf("logins = %+v, want one that owns the expansion", k.Logins)
 		}
 	})
 

@@ -23,7 +23,7 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 		UnseenMovies: &l.UnseenMovies, UnseenNews: &l.UnseenNews, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady(),
 		RatingDecimals: RatingDecimals(l.RatingDecimals), RatingDelta: ratingDelta}
 	for i, w := range l.Logins {
-		me.Logins[i] = MyLogin{Provider: LoginProvider(w.Provider), Username: w.Username, DisplayName: w.DisplayName, Email: w.Email}
+		me.Logins[i] = MyLogin{Provider: LoginProvider(w.Provider), Username: w.Username, DisplayName: w.DisplayName, Email: w.Email, OwnsExpansion: w.OwnsExpansion}
 	}
 	if l.Member != nil {
 		me.Member = &MyMember{Name: l.Member.Name, Player: l.Member.Player, Banned: l.Banned, BanReason: l.BanReason}
@@ -62,7 +62,7 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 	}
 	for i, l := range k.Logins {
 		d.Logins[i] = MyDataLogin{Provider: LoginProvider(l.Provider), Id: l.Subject, Username: l.Username, DisplayName: l.DisplayName,
-			Email: l.Email, CreatedAt: l.CreatedAt, SignedInAt: l.SignedInAt}
+			Email: l.Email, CreatedAt: l.CreatedAt, SignedInAt: l.SignedInAt, OwnsExpansion: l.OwnsExpansion}
 	}
 	if m := k.Member; m != nil {
 		d.Member = &MyDataMember{Name: m.Name, CgeUser: m.CGEUser, Player: m.Player, DiscordName: m.DiscordName, Email: m.Email,

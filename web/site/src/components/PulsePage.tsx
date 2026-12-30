@@ -8,7 +8,7 @@ import type { OutcomeKind } from '@ttac/shared/outcome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Note from '@ttac/shared/Note';
-import { sharedMe, type Me } from '../lib/account';
+import { sharedMe, signInHref, type Me } from '../lib/account';
 import {
   confirmPulseReady,
   dismissLaunchFailureModal,
@@ -33,7 +33,6 @@ import {
   pulseCGEBlockMessage,
   pulseFailureNotice,
   pulseLaunchModal,
-  seasonExpansionNotice,
   slotClock,
   normalizePartners,
   pulseJoinBlockReason,
@@ -459,18 +458,21 @@ export default function PulsePage({ apiUrl }: Props) {
               }
             >
               <PulseQueueBanner status={queueStatus} slot={state.slot} />
-              {seasonExpansionNotice(state.season, mine, recentMatches) && cgeBlockMessage === null && (
-                <Note title={tr('Expansion required for this season')}>
-                  {tr('This season uses the New Leaders & Wonders expansion. Make sure you own it on your CGE account before joining — games cannot start in the Through the Ages app without it.')}
-                </Note>
-              )}
               <section id="pulse-queue" className="pulse-queue" aria-labelledby="pulse-queue-heading">
                 <h3 id="pulse-queue-heading">
                   <span aria-hidden="true">🎯</span>{' '}
                   {onboarding.needsOnboarding ? tr('Get Started with TTA Pulse') : isQueued ? tr("You're in the Queue") : tr('Join the Next Slot')}
                 </h3>
                 {cgeBlockMessage !== null && (
-                  <Note title={tr('Queue unavailable')}>{cgeBlockMessage}</Note>
+                  <Note title={mine?.cge_block_reason === 'expansion_missing' ? tr('Expansion required for this season') : tr('Queue unavailable')}>
+                    {cgeBlockMessage}
+                    {mine?.cge_block_reason === 'expansion_missing' && (
+                      <>
+                        {' '}
+                        <a href={signInHref(apiUrl, 'cge', '/pulse/')}>{tr('Check with CGE again')}</a>
+                      </>
+                    )}
+                  </Note>
                 )}
                 {failedMatch !== null && currentMatch === null && cgeBlockMessage === null && (
                   <Note title={tr('Your last game did not start')}>{pulseFailureNotice(failedMatch)}</Note>
@@ -607,6 +609,7 @@ export default function PulsePage({ apiUrl }: Props) {
 
         {launchModal !== null && (
           <PulseLaunchFailureSheet
+            apiUrl={apiUrl}
             modal={launchModal}
             opener={joinButton.current ?? document.body}
             onClose={() => {
