@@ -762,7 +762,7 @@ export function pulseCGEBlockMessage(reason: string | null | undefined): string 
   if (reason === 'player_not_linked') {
     return tr('Your queue is paused because CGE did not allow seating your account. Reconnect your CGE account in Account Settings, then reach out to an admin to re-enable Pulse.');
   }
-  return tr('Your queue is paused because CGE could not launch a game for your account ({reason}). Please reach out to an admin and we will help get you back in.', { reason });
+  return tr('Reload this page first: it may be out of date. If you still see this, CGE could not launch a game for your account ({reason}): reach out to an admin and we will help get you back in.', { reason });
 }
 
 /** formatSeatScore formats a finished seat's culture score or maps CGE negative sentinel scores / outcomes to readable labels. */
@@ -968,14 +968,21 @@ export interface PulseLaunchModal {
   mode?: PulseMatchMode;
 }
 
+/** pulseBlockAction is what a member does about why they may not play: check with CGE, or reload a page that does not know the reason; null when the note says it all. */
+export function pulseBlockAction(reason: string | null | undefined): 'check' | 'check-again' | 'reload' | null {
+  if (!reason || reason === 'cge_not_connected' || reason === 'player_not_linked') return null;
+  if (reason === 'expansion_missing') return 'check-again';
+  return reason === 'expansion_unchecked' ? 'check' : 'reload';
+}
+
 /** pulseLaunchModal returns the unseen modal notice for a paused account or failed latest match, or null. */
 export function pulseLaunchModal(
   mine: Pick<MyPulseQueue, 'cge_block_reason' | 'latest_match'> | null,
   storage: NoticeStorage | null,
 ): PulseLaunchModal | null {
-  if (mine === null || mine.cge_block_reason === 'expansion_unchecked' || mine.cge_block_reason === 'cge_not_connected') return null;
-  // The note above the queue is enough for a missing expansion that has stopped no game.
-  if (mine.cge_block_reason === 'expansion_missing' && mine.latest_match?.failure_code !== 'expansion_missing') return null;
+  if (mine === null) return null;
+  // The note above the queue is enough for a reason that has stopped no game.
+  if (mine.cge_block_reason && mine.latest_match?.failure_code !== mine.cge_block_reason) return null;
   if (mine.cge_block_reason) {
     const key = `blocked:${mine.cge_block_reason}:${mine.latest_match?.match_id ?? 0}`;
     if (storage?.getItem(LAUNCH_FAILURE_SEEN_KEY) === key) return null;

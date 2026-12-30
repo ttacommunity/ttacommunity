@@ -30,6 +30,7 @@ import {
   mySeatIn,
   dismissLaunchFailureModal,
   myFailedMatch,
+  pulseBlockAction,
   pulseCGEBlockMessage,
   pulseFailureNotice,
   pulseLaunchModal,
@@ -270,6 +271,7 @@ describe('pulse match results and spoiler-free mode', () => {
 
     expect(pulseLaunchModal({ cge_block_reason: 'expansion_missing', latest_match: { ...base2v2, state: 'finished' } }, null)).toBeNull();
     expect(pulseLaunchModal({ cge_block_reason: 'expansion_unchecked' }, null)).toBeNull();
+    expect(pulseLaunchModal({ cge_block_reason: 'a_reason_added_later' }, null)).toBeNull();
 
     const failedMine = {
       cge_block_reason: null,
@@ -300,6 +302,17 @@ describe('pulse match results and spoiler-free mode', () => {
     { code: null, contains: 'CGE could not start your 1v1 game' },
   ])('pulseFailureNotice explains failure_code=$code', ({ code, contains }) => {
     expect(pulseFailureNotice({ mode: '1v1', failure_code: code })).toContain(contains);
+  });
+
+  it.each([
+    { reason: null, want: null },
+    { reason: 'cge_not_connected', want: null },
+    { reason: 'player_not_linked', want: null },
+    { reason: 'expansion_unchecked', want: 'check' },
+    { reason: 'expansion_missing', want: 'check-again' },
+    { reason: 'a_reason_added_later', want: 'reload' },
+  ])('pulseBlockAction for $reason is $want', ({ reason, want }) => {
+    expect(pulseBlockAction(reason)).toBe(want);
   });
 
   it.each([
