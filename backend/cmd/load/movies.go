@@ -1,5 +1,5 @@
 // The daily Movies job: it reads every channel's videos again, renews every channel's subscription to
-// YouTube's pushes, drops the videos YouTube no longer shows, reads the details still missing, and has Claude
+// YouTube's pushes, drops the videos YouTube no longer shows, reads the details still missing, and has Gemini
 // tag the shown videos that have no tags.
 package main
 
@@ -149,8 +149,8 @@ func (j movieJob) check(ctx context.Context, includeAll map[string]bool, tournam
 type movieJobConfig struct {
 	databaseURL, youtubeKey, callback string
 	hubSecret                         []byte
-	// claudeKey is ANTHROPIC_API_KEY; without it the job tags nothing.
-	claudeKey string
+	// geminiKey is GEMINI_API_KEY; without it the job tags nothing.
+	geminiKey string
 }
 
 // String names the type without its secrets.
@@ -163,13 +163,13 @@ func (c movieJobConfig) GoString() string { return c.String() }
 
 // movieJobConfigFrom reads RATINGS_ADMIN_DATABASE_URL, YOUTUBE_API_KEY, MOVIES_HUB_SECRET and API_ORIGIN, whose
 // https callback the hub checks and pushes to. Any missing, a short secret or a plain-http origin is an error.
-// ANTHROPIC_API_KEY is read too, and may be missing: the job then tags nothing.
+// GEMINI_API_KEY is read too, and may be missing: the job then tags nothing.
 func movieJobConfigFrom(getenv func(string) string) (movieJobConfig, error) {
 	c := movieJobConfig{
 		databaseURL: getenv("RATINGS_ADMIN_DATABASE_URL"),
 		youtubeKey:  getenv("YOUTUBE_API_KEY"),
 		hubSecret:   []byte(getenv("MOVIES_HUB_SECRET")),
-		claudeKey:   getenv("ANTHROPIC_API_KEY"),
+		geminiKey:   getenv("GEMINI_API_KEY"),
 	}
 	origin := getenv("API_ORIGIN")
 	for name, v := range map[string]string{"RATINGS_ADMIN_DATABASE_URL": c.databaseURL, "YOUTUBE_API_KEY": c.youtubeKey, "API_ORIGIN": origin} {
@@ -215,8 +215,8 @@ func runMovies(now time.Time, only string) error {
 		now:  now.UTC(),
 		only: only,
 	}
-	if cfg.claudeKey != "" {
-		job.tag = movietag.Tagger{Store: admin, YouTube: youtube, Claude: movies.NewClaude(nil, movies.ClaudeAPI, cfg.claudeKey)}.Untagged
+	if cfg.geminiKey != "" {
+		job.tag = movietag.Tagger{Store: admin, YouTube: youtube, Reader: movies.NewGemini(nil, movies.GeminiAPI, cfg.geminiKey)}.Untagged
 	}
 	r, err := job.run(ctx)
 	fmt.Printf("channels: %d, subscribed: %d, failed: %d; videos filled in: %d, removed: %d, classified: %d, tagged: %d, not read: %d\n",

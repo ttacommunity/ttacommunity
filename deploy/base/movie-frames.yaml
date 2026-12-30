@@ -1,8 +1,8 @@
-# The Movies frames job: for a video whose text gave no replay code, it takes up to three frames and has Claude
+# The Movies frames job: for a video whose text gave no replay code, it takes up to three frames and has Gemini
 # read the game's players from them, in starting order, then links every video waiting for its game. The api
 # starts one for a video YouTube just pushed (args: -video <id>, to the list container); the daily run takes
 # what is left. Three containers share a folder: list (which videos), frames (yt-dlp and ffmpeg, with no
-# database login and no API key), read (Claude, and the writes, through the api's admin login). A run by hand:
+# database login and no API key), read (Gemini, and the writes, through the api's admin login). A run by hand:
 #   kubectl -n ttacommunity create job --from=cronjob/movie-frames movie-frames-manual-1
 apiVersion: batch/v1
 kind: CronJob
@@ -78,11 +78,11 @@ spec:
                       name: movies
                       key: youtube-api-key
                 # Without the key the job lists nothing and reads nothing.
-                - name: ANTHROPIC_API_KEY
+                - name: GEMINI_API_KEY
                   valueFrom:
                     secretKeyRef:
                       name: movies
-                      key: anthropic-api-key
+                      key: gemini-api-key
                       optional: true
               volumeMounts:
                 - name: work
@@ -133,11 +133,11 @@ spec:
                       name: movies
                       key: youtube-api-key
                 # Without the key the job lists nothing and reads nothing.
-                - name: ANTHROPIC_API_KEY
+                - name: GEMINI_API_KEY
                   valueFrom:
                     secretKeyRef:
                       name: movies
-                      key: anthropic-api-key
+                      key: gemini-api-key
                       optional: true
               volumeMounts:
                 - name: work

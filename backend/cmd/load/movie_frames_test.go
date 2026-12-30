@@ -11,11 +11,11 @@ import (
 	"ttacommunity/backend/internal/movietag"
 )
 
-func TestTheFramesJobNeedsItsDatabaseAndDataAPIButNotClaude(t *testing.T) {
+func TestTheFramesJobNeedsItsDatabaseAndDataAPIButNotGemini(t *testing.T) {
 	full := map[string]string{
 		"RATINGS_ADMIN_DATABASE_URL": "postgres://invented",
 		"YOUTUBE_API_KEY":            "invented-key",
-		"ANTHROPIC_API_KEY":          "invented-claude-key",
+		"GEMINI_API_KEY":             "invented-gemini-key",
 	}
 	tests := []struct {
 		name, unset   string
@@ -24,7 +24,7 @@ func TestTheFramesJobNeedsItsDatabaseAndDataAPIButNotClaude(t *testing.T) {
 		{"all set", "", ""},
 		{"no database", "RATINGS_ADMIN_DATABASE_URL", "RATINGS_ADMIN_DATABASE_URL"},
 		{"no Data API key", "YOUTUBE_API_KEY", "YOUTUBE_API_KEY"},
-		{"no Claude key, so no frames", "ANTHROPIC_API_KEY", ""},
+		{"no Gemini key, so no frames", "GEMINI_API_KEY", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

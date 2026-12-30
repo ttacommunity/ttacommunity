@@ -240,7 +240,7 @@ func TestStartSyncWithoutACronJobIsNotSetUp(t *testing.T) {
 func TestTheTaggerIsOffWithoutItsKeyLoginOrDataAPI(t *testing.T) {
 	youtube := movies.NewYouTube(nil, movies.DataAPI, "invented-api-key")
 	admin := &store.AdminStore{}
-	key := func(name string) string { return map[string]string{"ANTHROPIC_API_KEY": "invented-claude-key"}[name] }
+	key := func(name string) string { return map[string]string{"GEMINI_API_KEY": "invented-gemini-key"}[name] }
 	none := func(string) string { return "" }
 	tests := []struct {
 		name    string
@@ -275,7 +275,7 @@ func TestTagPushedTagsInTheBackgroundAndStartsFramesOnlyWhenAsked(t *testing.T) 
 		{name: "a replay code in the text", want: []string{"tag vid00000001 2026-12-05T09:00:00Z"}},
 		{name: "no replay code", needsFrames: true, want: []string{"tag vid00000001 2026-12-05T09:00:00Z", "frames vid00000001"}},
 		{name: "no replay code, no frames job here", needsFrames: true, noStarter: true, want: []string{"tag vid00000001 2026-12-05T09:00:00Z"}},
-		{name: "tagging failed", needsFrames: true, tagErr: errors.New("the Claude API answered HTTP 529 (overloaded_error)"), want: []string{"tag vid00000001 2026-12-05T09:00:00Z"}},
+		{name: "tagging failed", needsFrames: true, tagErr: errors.New("the Gemini API answered HTTP 503 (UNAVAILABLE)"), want: []string{"tag vid00000001 2026-12-05T09:00:00Z"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

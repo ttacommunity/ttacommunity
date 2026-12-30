@@ -1,5 +1,5 @@
 // The Movies frames job, in two steps around the container that takes the frames: list writes which videos'
-// frames to take, and read has Claude read the players from the frames taken, then links the waiting videos.
+// frames to take, and read has Gemini read the players from the frames taken, then links the waiting videos.
 package main
 
 import (
@@ -34,8 +34,8 @@ var videoID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 // framesConfig is what the frames job needs from its environment.
 type framesConfig struct {
 	databaseURL, youtubeKey string
-	// claudeKey is ANTHROPIC_API_KEY; without it the job takes and reads no frames.
-	claudeKey string
+	// geminiKey is GEMINI_API_KEY; without it the job takes and reads no frames.
+	geminiKey string
 }
 
 // String names the type without its secrets.
@@ -45,12 +45,12 @@ func (c framesConfig) String() string { return "framesConfig{secrets: redacted}"
 func (c framesConfig) GoString() string { return c.String() }
 
 // framesConfigFrom reads RATINGS_ADMIN_DATABASE_URL and YOUTUBE_API_KEY, an error when either is missing, and
-// ANTHROPIC_API_KEY, which may be.
+// GEMINI_API_KEY, which may be.
 func framesConfigFrom(getenv func(string) string) (framesConfig, error) {
 	c := framesConfig{
 		databaseURL: getenv("RATINGS_ADMIN_DATABASE_URL"),
 		youtubeKey:  getenv("YOUTUBE_API_KEY"),
-		claudeKey:   getenv("ANTHROPIC_API_KEY"),
+		geminiKey:   getenv("GEMINI_API_KEY"),
 	}
 	for name, v := range map[string]string{"RATINGS_ADMIN_DATABASE_URL": c.databaseURL, "YOUTUBE_API_KEY": c.youtubeKey} {
 		if v == "" {
@@ -119,7 +119,7 @@ func noFramesAtAll(asked int, r movietag.FramesReport) bool {
 }
 
 // runMovieFrames runs one step of the job at now in dir, the folder its containers share: "list" (video alone
-// when it is not "") or "read". Without ANTHROPIC_API_KEY it lists nothing and reads nothing.
+// when it is not "") or "read". Without GEMINI_API_KEY it lists nothing and reads nothing.
 func runMovieFrames(now time.Time, step, dir, video string) error {
 	if step != "list" && step != "read" {
 		return errors.New("-step is list or read")
@@ -131,8 +131,8 @@ func runMovieFrames(now time.Time, step, dir, video string) error {
 	if err != nil {
 		return err
 	}
-	if cfg.claudeKey == "" {
-		fmt.Println("no frames are read: ANTHROPIC_API_KEY is not set")
+	if cfg.geminiKey == "" {
+		fmt.Println("no frames are read: GEMINI_API_KEY is not set")
 		if step == "list" {
 			return writeFrameList(dir, nil)
 		}
@@ -152,7 +152,7 @@ func runMovieFrames(now time.Time, step, dir, video string) error {
 	f := movietag.Frames{
 		Store:   admin,
 		YouTube: movies.NewYouTube(nil, movies.DataAPI, cfg.youtubeKey),
-		Claude:  movies.NewClaude(nil, movies.ClaudeAPI, cfg.claudeKey),
+		Reader:  movies.NewGemini(nil, movies.GeminiAPI, cfg.geminiKey),
 	}
 	if step == "list" {
 		ids, err := f.List(ctx, video)

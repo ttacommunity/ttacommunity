@@ -177,7 +177,7 @@ func main() {
 	}
 	tagger := openTagger(os.Getenv, admins.AdminStore, admins.youtube)
 	if tagger == nil {
-		log.Info("pushed Movies videos are not tagged: ANTHROPIC_API_KEY, the admin login or YOUTUBE_API_KEY is not set")
+		log.Info("pushed Movies videos are not tagged: GEMINI_API_KEY, the admin login or YOUTUBE_API_KEY is not set")
 	}
 	frames, err := openFrames(os.Getenv, enginejob.InCluster)
 	if err != nil {

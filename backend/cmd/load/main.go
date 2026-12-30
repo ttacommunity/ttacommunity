@@ -123,7 +123,7 @@ var commands = []command{
 		}
 		return runMovies(time.Now(), *only)
 	}},
-	{"movie-frames", "-step list|read -dir <folder> [-video <id>]", "the Movies frames job, around the container that takes the frames: list writes into the folder which videos' frames to take (the tagger's, with no replay code, game or players; -video's alone when given), read has Claude read the players in starting order from the frames taken there, then links the videos waiting for their games; needs RATINGS_ADMIN_DATABASE_URL and YOUTUBE_API_KEY, does nothing without ANTHROPIC_API_KEY, and applies no migration", func(fs *flag.FlagSet, args []string) error {
+	{"movie-frames", "-step list|read -dir <folder> [-video <id>]", "the Movies frames job, around the container that takes the frames: list writes into the folder which videos' frames to take (the tagger's, with no replay code, game or players; -video's alone when given), read has Gemini read the players in starting order from the frames taken there, then links the videos waiting for their games; needs RATINGS_ADMIN_DATABASE_URL and YOUTUBE_API_KEY, does nothing without GEMINI_API_KEY, and applies no migration", func(fs *flag.FlagSet, args []string) error {
 		step := fs.String("step", "", "list or read")
 		dir := fs.String("dir", "", "the folder the job's containers share")
 		video := fs.String("video", "", "one video's id, to list that video alone")

@@ -67,12 +67,12 @@ spec:
                     secretKeyRef:
                       name: movies
                       key: youtube-api-key
-                # Claude tags the videos that have no tags. Without the key, the job tags nothing.
-                - name: ANTHROPIC_API_KEY
+                # Gemini tags the videos that have no tags. Without the key, the job tags nothing.
+                - name: GEMINI_API_KEY
                   valueFrom:
                     secretKeyRef:
                       name: movies
-                      key: anthropic-api-key
+                      key: gemini-api-key
                       optional: true
                 - name: API_ORIGIN
                   value: https://api.ttacommunity.org

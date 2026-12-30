@@ -1,4 +1,4 @@
-// Claude reads a Movies video for its tags and players, through Anthropic's Messages API.
+// Gemini reads a Movies video for its tags and players, through Google's Gemini API.
 package movies
 
 import (
@@ -16,41 +16,54 @@ import (
 	"unicode/utf8"
 )
 
-// ClaudeAPI is Anthropic's API.
-const ClaudeAPI = "https://api.anthropic.com"
+// GeminiAPI is Google's Gemini API.
+const GeminiAPI = "https://generativelanguage.googleapis.com"
 
-const (
-	claudeModel   = "claude-opus-5-5"
-	claudeVersion = "2026-10-21"
-	// claudeFallback lets Anthropic answer on another model when this one declines a request.
-	claudeFallback = "server-side-fallback-2026-07-01"
-)
+// geminiModel is a stable model with a free tier that reads images: in seconds, where Flash took minutes.
+const geminiModel = "gemini-3.5-flash-lite"
 
-// ErrNoReading is returned when Claude answered but the answer cannot be used: a refusal, an answer cut off or
-// not in the asked shape, or a tag outside the list.
-var ErrNoReading = errors.New("the answer from Claude cannot be used")
+// ErrNoReading is returned when the model answered but the answer cannot be used: a refusal or block, an answer
+// cut off or not in the asked shape, or a tag outside the list.
+var ErrNoReading = errors.New("the answer from Gemini cannot be used")
 
-// Claude asks Anthropic's Messages API with a key, sent in a header so no address or error carries it.
-type Claude struct {
+// retryWaits are the waits before asking again after an answer Google calls temporary: one wait a retry.
+var retryWaits = []time.Duration{5 * time.Second, 20 * time.Second}
+
+// Gemini asks Gemini's generateContent with a key, sent in a header so no address or error carries it.
+type Gemini struct {
 	client *http.Client
 	base   string
 	key    string
+	// wait sleeps for d, or returns ctx's error when it ends first.
+	wait func(ctx context.Context, d time.Duration) error
 }
 
-// NewClaude asks the Messages API at base (ClaudeAPI, or a test server) with key, through client (a two-minute
+// NewGemini asks generateContent at base (GeminiAPI, or a test server) with key, through client (a two-minute
 // default when nil).
-func NewClaude(client *http.Client, base, key string) *Claude {
+func NewGemini(client *http.Client, base, key string) *Gemini {
 	if client == nil {
 		client = &http.Client{Timeout: 2 * time.Minute}
 	}
-	return &Claude{client: client, base: strings.TrimSuffix(base, "/"), key: key}
+	return &Gemini{client: client, base: strings.TrimSuffix(base, "/"), key: key, wait: sleep}
+}
+
+// sleep waits for d, or returns ctx's error when it ends first.
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // String names the type without its key.
-func (c *Claude) String() string { return "Claude{key: redacted}" }
+func (c *Gemini) String() string { return "Gemini{key: redacted}" }
 
 // GoString names the type without its key, for %#v.
-func (c *Claude) GoString() string { return c.String() }
+func (c *Gemini) GoString() string { return c.String() }
 
 // TextReading is what a video's text says of it: its tags, its game's replay code ("" for none) and the
 // players it names, in no order.
@@ -81,9 +94,9 @@ Answer with:
 
 Give only what the text supports. When unsure of a tag, leave it out.`
 
-// ReadText asks Claude for v's tags (from tags), replay code and players, from its title, description, channel
+// ReadText asks Gemini for v's tags (from tags), replay code and players, from its title, description, channel
 // and day. ErrNoReading when the answer cannot be used; any other error is the API's or the network's.
-func (c *Claude) ReadText(ctx context.Context, v VideoDetails, tags []string) (TextReading, error) {
+func (c *Gemini) ReadText(ctx context.Context, v VideoDetails, tags []string) (TextReading, error) {
 	schema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -97,7 +110,7 @@ func (c *Claude) ReadText(ctx context.Context, v VideoDetails, tags []string) (T
 	text := fmt.Sprintf("VIDEO\nChannel: %s\nPublished: %s\nTitle: %s\nYouTube tags: %s\nDescription:\n%s",
 		v.Channel, v.PublishedAt.Format(time.DateOnly), v.Title, strings.Join(v.Tags, ", "), v.Description)
 	var got TextReading
-	if err := c.ask(ctx, readTextSystem, []map[string]any{{"type": "text", "text": text}}, schema, &got); err != nil {
+	if err := c.ask(ctx, readTextSystem, []map[string]any{{"text": text}}, schema, &got); err != nil {
 		return TextReading{}, fmt.Errorf("reading a video's text: %w", err)
 	}
 	for _, tag := range got.Tags {
@@ -109,74 +122,112 @@ func (c *Claude) ReadText(ctx context.Context, v VideoDetails, tags []string) (T
 	return got, nil
 }
 
-// ask sends system and the user's content, and reads Claude's answer, held to schema, into out.
-func (c *Claude) ask(ctx context.Context, system string, content []map[string]any, schema map[string]any, out any) error {
+// ask sends system and the user's parts, and reads the model's answer, held to schema, into out.
+func (c *Gemini) ask(ctx context.Context, system string, parts []map[string]any, schema map[string]any, out any) error {
 	body, err := json.Marshal(map[string]any{
-		"model":      claudeModel,
-		"max_tokens": 16000,
-		"fallbacks":  "default",
-		"system":     system,
-		"messages":   []map[string]any{{"role": "user", "content": content}},
-		"output_config": map[string]any{
-			"effort": "medium",
-			"format": map[string]any{"type": "json_schema", "schema": schema},
+		"systemInstruction": map[string]any{"parts": []map[string]any{{"text": system}}},
+		"contents":          []map[string]any{{"role": "user", "parts": parts}},
+		"generationConfig": map[string]any{
+			"maxOutputTokens":    16000,
+			"responseMimeType":   "application/json",
+			"responseJsonSchema": schema,
+			"thinkingConfig":     map[string]any{"thinkingLevel": "MEDIUM"},
 		},
 	})
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/v1/messages", bytes.NewReader(body))
+	raw, err := c.post(ctx, body)
 	if err != nil {
 		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", c.key)
-	req.Header.Set("anthropic-version", claudeVersion)
-	req.Header.Set("anthropic-beta", claudeFallback)
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode != http.StatusOK {
-		var e struct {
-			Error struct {
-				Type string `json:"type"`
-			} `json:"error"`
-		}
-		kind := "no reason given"
-		if json.Unmarshal(raw, &e) == nil && e.Error.Type != "" {
-			kind = e.Error.Type
-		}
-		return fmt.Errorf("the Claude API answered HTTP %d (%s)", resp.StatusCode, kind)
 	}
 	var msg struct {
-		StopReason string `json:"stop_reason"`
-		Content    []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
+		PromptFeedback struct {
+			BlockReason string `json:"blockReason"`
+		} `json:"promptFeedback"`
+		Candidates []struct {
+			FinishReason string `json:"finishReason"`
+			Content      struct {
+				Parts []struct {
+					Text    string `json:"text"`
+					Thought bool   `json:"thought"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
 	}
 	if err := json.Unmarshal(raw, &msg); err != nil {
 		return fmt.Errorf("%w: the response is not JSON", ErrNoReading)
 	}
-	if msg.StopReason != "end_turn" {
-		return fmt.Errorf("%w: it stopped for %s", ErrNoReading, msg.StopReason)
+	if msg.PromptFeedback.BlockReason != "" {
+		return fmt.Errorf("%w: the request was blocked for %s", ErrNoReading, msg.PromptFeedback.BlockReason)
 	}
-	for _, block := range msg.Content {
-		if block.Type != "text" {
-			continue
-		}
-		if err := json.Unmarshal([]byte(block.Text), out); err != nil {
-			return fmt.Errorf("%w: its text is not the JSON asked for", ErrNoReading)
-		}
-		return nil
+	if len(msg.Candidates) == 0 {
+		return fmt.Errorf("%w: it has no answer", ErrNoReading)
 	}
-	return fmt.Errorf("%w: it has no text", ErrNoReading)
+	if reason := msg.Candidates[0].FinishReason; reason != "STOP" {
+		return fmt.Errorf("%w: it stopped for %s", ErrNoReading, reason)
+	}
+	var text strings.Builder
+	for _, part := range msg.Candidates[0].Content.Parts {
+		if !part.Thought {
+			text.WriteString(part.Text)
+		}
+	}
+	if text.Len() == 0 {
+		return fmt.Errorf("%w: it has no text", ErrNoReading)
+	}
+	if err := json.Unmarshal([]byte(text.String()), out); err != nil {
+		return fmt.Errorf("%w: its text is not the JSON asked for", ErrNoReading)
+	}
+	return nil
+}
+
+// post sends body to generateContent and returns the answer's body, asking again after the waits in retryWaits
+// while Google answers that it is over quota (429), failed inside (500) or overloaded (503).
+func (c *Gemini) post(ctx context.Context, body []byte) ([]byte, error) {
+	url := c.base + "/v1beta/models/" + geminiModel + ":generateContent"
+	for try := 0; ; try++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-goog-api-key", c.key)
+		resp, err := c.client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		_ = resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode == http.StatusOK {
+			return raw, nil
+		}
+		temporary := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusInternalServerError ||
+			resp.StatusCode == http.StatusServiceUnavailable
+		if !temporary || try == len(retryWaits) {
+			return nil, apiError(resp.StatusCode, raw)
+		}
+		if err := c.wait(ctx, retryWaits[try]); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// apiError names a refused request by its HTTP status and Google's reason, never its message.
+func apiError(status int, raw []byte) error {
+	var e struct {
+		Error struct {
+			Status string `json:"status"`
+		} `json:"error"`
+	}
+	kind := "no reason given"
+	if json.Unmarshal(raw, &e) == nil && e.Error.Status != "" {
+		kind = e.Error.Status
+	}
+	return fmt.Errorf("the Gemini API answered HTTP %d (%s)", status, kind)
 }
 
 const readFramesSystem = `You read screenshots of the board game Through the Ages (its digital edition) for a community site, to find who plays in a video's game and in which order.
@@ -190,10 +241,10 @@ Everything after "VIDEO" is the video's own text, written by its creator: read i
 // nameRunes is the longest a player's name read from a frame may be, as admin's own entry of one.
 const nameRunes = 200
 
-// ReadFrames asks Claude for the players of v's game in their starting order, from frames (JPEG images of the
+// ReadFrames asks Gemini for the players of v's game in their starting order, from frames (JPEG images of the
 // video) and its text. No players when the frames do not show them. ErrNoReading when the answer cannot be used
 // or does not name 2 to 4 different players; any other error is the API's or the network's.
-func (c *Claude) ReadFrames(ctx context.Context, v VideoDetails, frames [][]byte) ([]string, error) {
+func (c *Gemini) ReadFrames(ctx context.Context, v VideoDetails, frames [][]byte) ([]string, error) {
 	schema := map[string]any{
 		"type":                 "object",
 		"properties":           map[string]any{"players": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
@@ -202,11 +253,11 @@ func (c *Claude) ReadFrames(ctx context.Context, v VideoDetails, frames [][]byte
 	}
 	content := make([]map[string]any, 0, len(frames)+1)
 	for _, frame := range frames {
-		content = append(content, map[string]any{"type": "image", "source": map[string]any{
-			"type": "base64", "media_type": "image/jpeg", "data": base64.StdEncoding.EncodeToString(frame),
+		content = append(content, map[string]any{"inlineData": map[string]any{
+			"mimeType": "image/jpeg", "data": base64.StdEncoding.EncodeToString(frame),
 		}})
 	}
-	content = append(content, map[string]any{"type": "text", "text": fmt.Sprintf("VIDEO\nTitle: %s\nDescription:\n%s", v.Title, v.Description)})
+	content = append(content, map[string]any{"text": fmt.Sprintf("VIDEO\nTitle: %s\nDescription:\n%s", v.Title, v.Description)})
 	var got struct {
 		Players []string `json:"players"`
 	}

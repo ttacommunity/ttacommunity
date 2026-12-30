@@ -402,7 +402,7 @@ func (a *AdminStore) SetVideoFramePlayers(ctx context.Context, videoID string, p
 		tag, err := tx.Exec(ctx, `
 			UPDATE video_tagging
 			   SET players = $2, set_at = $3, frame_tries = frame_tries + 1,
-			       note = left(btrim(note || ' Claude read the players, in starting order, from the video''s frames.'), 500)
+			       note = left(btrim(note || ' Gemini read the players, in starting order, from the video''s frames.'), 500)
 			 WHERE video_id = $1 AND set_by = 'tagger' AND share_code IS NULL AND game_id IS NULL AND cardinality(players) = 0`,
 			videoID, players, now)
 		if err != nil {

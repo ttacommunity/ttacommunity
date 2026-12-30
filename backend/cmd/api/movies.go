@@ -1,5 +1,5 @@
-// The Movies wiring: the Data API key, hub secret and Claude key from config, a pushed video's verdict from its
-// channel, the tournaments' names and what the Data API says of it, and its tags from Claude.
+// The Movies wiring: the Data API key, hub secret and Gemini key from config, a pushed video's verdict from its
+// channel, the tournaments' names and what the Data API says of it, and its tags from Gemini.
 package main
 
 import (
@@ -25,17 +25,17 @@ func openYouTube(getenv func(string) string) *movies.YouTube {
 	return movies.NewYouTube(nil, movies.DataAPI, key)
 }
 
-// tagTimeout is how long tagging one pushed video may take: the Data API's answer, Claude's and the save.
+// tagTimeout is how long tagging one pushed video may take: the Data API's answer, Gemini's and the save.
 const tagTimeout = 3 * time.Minute
 
-// openTagger returns what tags a pushed video from its text, or nil without ANTHROPIC_API_KEY, the admin login
+// openTagger returns what tags a pushed video from its text, or nil without GEMINI_API_KEY, the admin login
 // or the Data API, which the description is read from.
 func openTagger(getenv func(string) string, admin *store.AdminStore, youtube *movies.YouTube) *movietag.Tagger {
-	key := getenv("ANTHROPIC_API_KEY")
+	key := getenv("GEMINI_API_KEY")
 	if key == "" || admin == nil || youtube == nil {
 		return nil
 	}
-	return &movietag.Tagger{Store: admin, YouTube: youtube, Claude: movies.NewClaude(nil, movies.ClaudeAPI, key)}
+	return &movietag.Tagger{Store: admin, YouTube: youtube, Reader: movies.NewGemini(nil, movies.GeminiAPI, key)}
 }
 
 // framesContainer is the frames job's container that takes the video to read: the one that lists what to take.

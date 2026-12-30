@@ -69,14 +69,14 @@ func (s streams) Videos(_ context.Context, ids []string) (map[string]movies.Vide
 	return out, nil
 }
 
-// frameClaude answers each video by its id with players or an error, and keeps how many frames it was sent.
-type frameClaude struct {
+// frameReader answers each video by its id with players or an error, and keeps how many frames it was sent.
+type frameReader struct {
 	players map[string][]string
 	errs    map[string]error
 	sent    map[string]int
 }
 
-func (f *frameClaude) ReadFrames(_ context.Context, v movies.VideoDetails, frames [][]byte) ([]string, error) {
+func (f *frameReader) ReadFrames(_ context.Context, v movies.VideoDetails, frames [][]byte) ([]string, error) {
 	if f.sent == nil {
 		f.sent = map[string]int{}
 	}
@@ -111,7 +111,7 @@ func TestListLeavesOutStreamsNotOverAndVideosYouTubeNoLongerHas(t *testing.T) {
 
 func TestReadSavesPlayersCountsTheOtherTriesAndLinks(t *testing.T) {
 	s := &fakeFrameStore{}
-	c := &frameClaude{
+	c := &frameReader{
 		players: map[string][]string{"vidplayers0": {"cat", "ann", "bob"}},
 		errs:    map[string]error{"vidnotread0": movies.ErrNoReading},
 	}
@@ -121,7 +121,7 @@ func TestReadSavesPlayersCountsTheOtherTriesAndLinks(t *testing.T) {
 		"vidnotread0": {[]byte("a")},
 	}
 	ids := []string{"vidplayers0", "vidnopanel0", "vidnoframe0", "vidnotread0"}
-	r, err := movietag.Frames{Store: s, YouTube: streams{}, Claude: c}.Read(context.Background(), ids,
+	r, err := movietag.Frames{Store: s, YouTube: streams{}, Reader: c}.Read(context.Background(), ids,
 		func(id string) ([][]byte, error) { return taken[id], nil }, now)
 	if want := (movietag.FramesReport{Players: 1, NoPlayers: 1, NoFrames: 1, NotRead: 1, Linked: 2}); err != nil || r != want {
 		t.Fatalf("Read = %+v, %v, want %+v", r, err, want)
@@ -133,21 +133,21 @@ func TestReadSavesPlayersCountsTheOtherTriesAndLinks(t *testing.T) {
 		t.Errorf("tries counted = %q, want %q: only frames with no players end the tries", s.tries, want)
 	}
 	if _, asked := c.sent["vidnoframe0"]; asked || !s.linked {
-		t.Errorf("Claude asked about a video with no frames: %v; waiting videos linked: %v; want false and true", asked, s.linked)
+		t.Errorf("Gemini asked about a video with no frames: %v; waiting videos linked: %v; want false and true", asked, s.linked)
 	}
 }
 
 func TestReadStopsWhenTheAPIFailsAndLinksWithNothingToRead(t *testing.T) {
-	down := errors.New("the Claude API answered HTTP 401 (authentication_error)")
+	down := errors.New("the Gemini API answered HTTP 403 (PERMISSION_DENIED)")
 	s := &fakeFrameStore{}
-	c := &frameClaude{errs: map[string]error{"vid00000001": down}}
-	_, err := movietag.Frames{Store: s, YouTube: streams{}, Claude: c}.Read(context.Background(), []string{"vid00000001", "vid00000002"},
+	c := &frameReader{errs: map[string]error{"vid00000001": down}}
+	_, err := movietag.Frames{Store: s, YouTube: streams{}, Reader: c}.Read(context.Background(), []string{"vid00000001", "vid00000002"},
 		func(string) ([][]byte, error) { return [][]byte{[]byte("a")}, nil }, now)
 	if !errors.Is(err, down) || len(c.sent) != 1 || len(s.tries) != 0 {
 		t.Errorf("Read: %v after %d requests and %d tries counted, want the API's error after one request, no try counted", err, len(c.sent), len(s.tries))
 	}
 	idle := &fakeFrameStore{}
-	r, err := movietag.Frames{Store: idle, YouTube: streams{}, Claude: c}.Read(context.Background(), nil, nil, now)
+	r, err := movietag.Frames{Store: idle, YouTube: streams{}, Reader: c}.Read(context.Background(), nil, nil, now)
 	if err != nil || !idle.linked || r.Linked != 2 {
 		t.Errorf("Read of no videos = %+v, %v, linked %v; want the waiting videos linked", r, err, idle.linked)
 	}

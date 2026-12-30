@@ -189,7 +189,7 @@ func TestPlayersReadFromFramesAreSavedOnceWithTheirCount(t *testing.T) {
 	if err := a.SaveMovieVideo(ctx, v, now); err != nil {
 		t.Fatalf("SaveMovieVideo: %v", err)
 	}
-	if err := a.SetVideoTagging(ctx, ids.video, VideoTagging{Tags: []string{"tournament game", "2p"}, By: "tagger", Note: "Claude read the video's text."}, now); err != nil {
+	if err := a.SetVideoTagging(ctx, ids.video, VideoTagging{Tags: []string{"tournament game", "2p"}, By: "tagger", Note: "Gemini read the video's text."}, now); err != nil {
 		t.Fatalf("SetVideoTagging: %v", err)
 	}
 	read := func() (players, tags []string, tries int) {

@@ -19,8 +19,8 @@ type FrameStore interface {
 	LinkWaitingVideos(ctx context.Context) (checked, linked int, err error)
 }
 
-// FrameClaude reads a game's players, in starting order, from a video's frames.
-type FrameClaude interface {
+// FrameReader reads a game's players, in starting order, from a video's frames.
+type FrameReader interface {
 	ReadFrames(ctx context.Context, v movies.VideoDetails, frames [][]byte) ([]string, error)
 }
 
@@ -28,7 +28,7 @@ type FrameClaude interface {
 type Frames struct {
 	Store   FrameStore
 	YouTube YouTube
-	Claude  FrameClaude
+	Reader  FrameReader
 }
 
 // FramesReport counts what reading frames did: videos whose players were saved, whose frames show no players,
@@ -58,7 +58,7 @@ func (f Frames) List(ctx context.Context, videoID string) ([]string, error) {
 	return ready, nil
 }
 
-// Read has Claude read the frames taken of each of ids (frames returns a video's, none when none were taken),
+// Read has Gemini read the frames taken of each of ids (frames returns a video's, none when none were taken),
 // saves the players it finds, counts a try for the rest, and then links every waiting video it can. An answer
 // that cannot be used is counted and the run carries on; the API's or the store's failure ends it.
 func (f Frames) Read(ctx context.Context, ids []string, frames func(videoID string) ([][]byte, error), now time.Time) (FramesReport, error) {
@@ -91,7 +91,7 @@ func (f Frames) one(ctx context.Context, id string, v movies.VideoDetails, frame
 		r.NoFrames++
 		return f.Store.NoteFrameTry(ctx, id, false)
 	}
-	players, err := f.Claude.ReadFrames(ctx, v, images)
+	players, err := f.Reader.ReadFrames(ctx, v, images)
 	switch {
 	case errors.Is(err, movies.ErrNoReading):
 		r.NotRead++

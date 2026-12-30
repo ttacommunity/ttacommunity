@@ -1,4 +1,4 @@
-// Package movietag saves what Claude reads in a Movies video as the tagger's: its tags and replay code from its
+// Package movietag saves what Gemini reads in a Movies video as the tagger's: its tags and replay code from its
 // text, for the api (a video YouTube just pushed) and the daily job (every shown video still without tags), and
 // its players in starting order from its frames, for the frames job.
 package movietag
@@ -33,8 +33,8 @@ type YouTube interface {
 	Videos(ctx context.Context, ids []string) (map[string]movies.VideoDetails, error)
 }
 
-// Claude reads a video's text for its tags, replay code and players.
-type Claude interface {
+// Gemini reads a video's text for its tags, replay code and players.
+type TextReader interface {
 	ReadText(ctx context.Context, v movies.VideoDetails, tags []string) (movies.TextReading, error)
 }
 
@@ -42,7 +42,7 @@ type Claude interface {
 type Tagger struct {
 	Store   Store
 	YouTube YouTube
-	Claude  Claude
+	Reader  TextReader
 }
 
 // Report counts what a run over the untagged videos did: those tagged, and those whose answer could not be used.
@@ -52,7 +52,7 @@ type Report struct {
 
 // Pushed tags videoID from its text at now. It reports whether it did (not when the Movies page does not show
 // it, it already has tags, or YouTube no longer has it), and whether its frames are now to be read: when it was
-// tagged and its text gave no replay code. movies.ErrNoReading when Claude's answer cannot be used.
+// tagged and its text gave no replay code. movies.ErrNoReading when Gemini's answer cannot be used.
 func (t Tagger) Pushed(ctx context.Context, videoID string, now time.Time) (tagged, needsFrames bool, err error) {
 	untagged, err := t.Store.MovieVideoUntagged(ctx, videoID)
 	if err != nil || !untagged {
@@ -100,10 +100,10 @@ func (t Tagger) Untagged(ctx context.Context, now time.Time) (Report, error) {
 	return r, nil
 }
 
-// text saves what Claude reads in v's text as the tagger's, without a code the store refuses, and returns the
+// text saves what Gemini reads in v's text as the tagger's, without a code the store refuses, and returns the
 // code saved and whether it saved: not when an admin tagged the video meanwhile.
 func (t Tagger) text(ctx context.Context, v movies.VideoDetails, now time.Time) (string, bool, error) {
-	read, err := t.Claude.ReadText(ctx, v, slices.Concat(store.VideoTagGroups...))
+	read, err := t.Reader.ReadText(ctx, v, slices.Concat(store.VideoTagGroups...))
 	if err != nil {
 		return "", false, err
 	}
@@ -119,10 +119,10 @@ func (t Tagger) text(ctx context.Context, v movies.VideoDetails, now time.Time) 
 	return vt.Code, err == nil, err
 }
 
-// note says for an admin what Claude read in the text besides the tags: the players it names, and badCode, a
+// note says for an admin what Gemini read in the text besides the tags: the players it names, and badCode, a
 // code that is not a replay code.
 func note(read movies.TextReading, badCode string) string {
-	parts := []string{"Claude read the video's text."}
+	parts := []string{"Gemini read the video's text."}
 	if len(read.Players) > 0 {
 		parts = append(parts, fmt.Sprintf("Players it names, in no order: %s.", strings.Join(read.Players, ", ")))
 	}
