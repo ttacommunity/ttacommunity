@@ -12,13 +12,19 @@ if ! ffmpeg=$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_
   echo "grab: ffmpeg is missing" >&2
   exit 1
 fi
+# yt-dlp needs a JavaScript runtime, and yt-dlp-ejs's scripts for it, for YouTube: without them YouTube refuses
+# the streams it finds.
+if ! deno=$(python -c 'import deno; print(deno.find_deno_bin())'); then
+  echo "grab: deno is missing" >&2
+  exit 1
+fi
 
 asked=0
 taken=0
 while read -r id; do
   case $id in '' | *[!A-Za-z0-9_-]*) continue ;; esac
   asked=$((asked + 1))
-  if ! url=$(timeout 90 python -m yt_dlp --no-cache-dir --no-warnings -g -f 'bv*[height<=1080]' -- "$id"); then
+  if ! url=$(timeout 90 python -m yt_dlp --no-cache-dir --no-warnings --js-runtimes "deno:$deno" -g -f 'bv*[height<=1080]' -- "$id"); then
     echo "grab: no stream for video $id" >&2
     continue
   fi

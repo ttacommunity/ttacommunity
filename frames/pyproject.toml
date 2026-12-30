@@ -1,11 +1,13 @@
 [project]
 name = "ttac-frames"
 version = "1.0.0"
-description = "The tools the Movies frames job takes a video's frames with: yt-dlp and ffmpeg"
+description = "The tools the Movies frames job takes a video's frames with: yt-dlp, the Deno runtime and scripts it needs for YouTube, and ffmpeg"
 requires-python = "==3.12.*"
 dependencies = [
+    "deno>=2.9",
     "imageio-ffmpeg>=0.6",
     "yt-dlp>=2026.11.23",
+    "yt-dlp-ejs>=0.3",
 ]
 
 [tool.uv]
