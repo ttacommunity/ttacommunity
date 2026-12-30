@@ -23,12 +23,12 @@ func make2PGame(gid int64, date time.Time, p1, p2 int64, p1Place, p2Place int, l
 	return []cardStatsSeatRow{
 		{
 			gameID: gid, gameName: "Test", date: date, rated: true,
-			seat: 1, playerID: p1, player: fmt.Sprintf("P%d", p1),
+			seat: 1, startingSeat: 1, playerID: p1, player: fmt.Sprintf("P%d", p1),
 			place: p1Place, culture: 100, hasCards: true, leaders: l1, wonders: w1,
 		},
 		{
 			gameID: gid, gameName: "Test", date: date, rated: true,
-			seat: 2, playerID: p2, player: fmt.Sprintf("P%d", p2),
+			seat: 2, startingSeat: 2, playerID: p2, player: fmt.Sprintf("P%d", p2),
 			place: p2Place, culture: 100, hasCards: true, leaders: l2, wonders: w2,
 		},
 	}
@@ -243,5 +243,89 @@ func TestComputeCardEloSpeed1000Games(t *testing.T) {
 	}
 	if elapsed > 100*time.Millisecond {
 		t.Fatalf("computeCardElo on 1000 2P games took %s, want < 100ms", elapsed)
+	}
+}
+
+func TestComputeCardEloIgnoresUnknownStartingSeat(t *testing.T) {
+	d := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+	ratings := synthRatings([]int64{1, 2}, 2, "2026-06-01", nil)
+	var seats []cardStatsSeatRow
+	// Storage seat always equals finishing place (seat 1 always wins), while startingSeat is unknown (0).
+	// Moses wins 50% and Homer wins 50%, so both should stay near 0 Elo despite seat=place.
+	for i := int64(1); i <= 40; i++ {
+		if i%2 == 0 {
+			seats = append(seats,
+				cardStatsSeatRow{gameID: i, gameName: "Test", date: d, rated: true, seat: 1, startingSeat: 0, playerID: 1, player: "P1", place: 1, culture: 100, hasCards: true, leaders: []string{"moses"}},
+				cardStatsSeatRow{gameID: i, gameName: "Test", date: d, rated: true, seat: 2, startingSeat: 0, playerID: 2, player: "P2", place: 2, culture: 90, hasCards: true, leaders: []string{"homer"}},
+			)
+		} else {
+			seats = append(seats,
+				cardStatsSeatRow{gameID: i, gameName: "Test", date: d, rated: true, seat: 1, startingSeat: 0, playerID: 2, player: "P2", place: 1, culture: 100, hasCards: true, leaders: []string{"homer"}},
+				cardStatsSeatRow{gameID: i, gameName: "Test", date: d, rated: true, seat: 2, startingSeat: 0, playerID: 1, player: "P1", place: 2, culture: 90, hasCards: true, leaders: []string{"moses"}},
+			)
+		}
+	}
+	// Add a strong card vs weak card where storage seat is inverted against startingSeat to prove
+	// unknown startingSeat does not trigger a fake seat bonus.
+	est := computeCardElo(CardStatsFilter{}, seats, ratings, nil)
+	if est == nil {
+		t.Fatal("expected estimates, got nil")
+	}
+	if math.Abs(est["moses"].Elo) > 5 || math.Abs(est["homer"].Elo) > 5 {
+		t.Fatalf("expected near-zero Card Elo when startingSeat is unknown, got moses=%.1f homer=%.1f", est["moses"].Elo, est["homer"].Elo)
+	}
+	// Also test asymmetric storage seat=place with 50% win rate: card in storage seat 2 more often must not get boosted.
+	var asym []cardStatsSeatRow
+	for i := int64(1); i <= 40; i++ {
+		if i <= 30 {
+			// Winner stored in seat 1, loser in seat 2. Split wins 50/50 between moses and homer.
+			wCard, lCard := "moses", "homer"
+			if i%2 == 0 {
+				wCard, lCard = "homer", "moses"
+			}
+			asym = append(asym,
+				cardStatsSeatRow{gameID: i, gameName: "Test", date: d, rated: true, seat: 1, startingSeat: 0, playerID: 1, player: "P1", place: 1, culture: 100, hasCards: true, leaders: []string{wCard}},
+				cardStatsSeatRow{gameID: i, gameName: "Test", date: d, rated: true, seat: 2, startingSeat: 0, playerID: 2, player: "P2", place: 2, culture: 90, hasCards: true, leaders: []string{lCard}},
+			)
+		} else {
+			// Winner stored in seat 1 (always aristotle), loser in seat 2 (always cleopatra).
+			asym = append(asym,
+				cardStatsSeatRow{gameID: i, gameName: "Test", date: d, rated: true, seat: 1, startingSeat: 0, playerID: 1, player: "P1", place: 1, culture: 100, hasCards: true, leaders: []string{"aristotle"}},
+				cardStatsSeatRow{gameID: i, gameName: "Test", date: d, rated: true, seat: 2, startingSeat: 0, playerID: 2, player: "P2", place: 2, culture: 90, hasCards: true, leaders: []string{"cleopatra"}},
+			)
+		}
+	}
+	estAsym := computeCardElo(CardStatsFilter{}, asym, ratings, nil)
+	if estAsym == nil {
+		t.Fatal("expected asymmetric estimates, got nil")
+	}
+	if estAsym["aristotle"].Elo <= estAsym["cleopatra"].Elo+20 {
+		t.Fatalf("expected aristotle (10-0) well above cleopatra (0-10) when startingSeat=0, got aristotle=%.1f cleopatra=%.1f", estAsym["aristotle"].Elo, estAsym["cleopatra"].Elo)
+	}
+}
+
+func TestCardStatsStartingSeatFilter(t *testing.T) {
+	d := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+	ratings := synthRatings([]int64{1, 2}, 2, "2026-06-01", nil)
+	rows := []cardStatsSeatRow{
+		// Storage seat=1 is homer, but real startingSeat=2; moses has storage seat=2, startingSeat=1.
+		{gameID: 1, gameName: "Known", date: d, rated: true, seat: 1, startingSeat: 2, playerID: 1, player: "P1", place: 1, culture: 100, hasCards: true, leaders: []string{"homer"}},
+		{gameID: 1, gameName: "Known", date: d, rated: true, seat: 2, startingSeat: 1, playerID: 2, player: "P2", place: 2, culture: 90, hasCards: true, leaders: []string{"moses"}},
+		// Unknown startingSeat=0 must be excluded when filtering by Seat: 1.
+		{gameID: 2, gameName: "Unknown", date: d, rated: true, seat: 1, startingSeat: 0, playerID: 1, player: "P1", place: 1, culture: 100, hasCards: true, leaders: []string{"aristotle"}},
+		{gameID: 2, gameName: "Unknown", date: d, rated: true, seat: 2, startingSeat: 0, playerID: 2, player: "P2", place: 2, culture: 90, hasCards: true, leaders: []string{"cleopatra"}},
+	}
+	games, baseline, cards := computeCardStats(CardStatsFilter{Seat: 1}, rows, ratings, nil)
+	if games != 1 || baseline.LoggedSeats != 1 {
+		t.Fatalf("Seat=1 filter got games=%d seats=%d, want 1 and 1", games, baseline.LoggedSeats)
+	}
+	apps := map[string]int{}
+	for _, c := range cards {
+		if c.Appearances > 0 {
+			apps[c.ID] = c.Appearances
+		}
+	}
+	if apps["moses"] != 1 || apps["homer"] != 0 || apps["aristotle"] != 0 {
+		t.Fatalf("Seat=1 filter matched unexpected cards: %v", apps)
 	}
 }

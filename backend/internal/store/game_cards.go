@@ -405,20 +405,21 @@ func (s *PlayerStore) SaveGameCards(ctx context.Context, accountID, playerID int
 }
 
 type cardStatsSeatRow struct {
-	gameID     int64
-	gameName   string
-	date       time.Time
-	replayCode *string
-	rated      bool
-	superBlitz bool
-	seat       int
-	playerID   int64
-	player     string
-	place      int
-	culture    float64
-	hasCards   bool
-	leaders    []string
-	wonders    []string
+	gameID       int64
+	gameName     string
+	date         time.Time
+	replayCode   *string
+	rated        bool
+	superBlitz   bool
+	seat         int
+	startingSeat int
+	playerID     int64
+	player       string
+	place        int
+	culture      float64
+	hasCards     bool
+	leaders      []string
+	wonders      []string
 }
 
 type histRatingKey struct {
@@ -587,7 +588,7 @@ func prepareCardTargets(f CardStatsFilter, seats []cardStatsSeatRow, ratings map
 			if playerFilter != "" && strings.ToLower(s.player) != playerFilter {
 				continue
 			}
-			if f.Seat >= 1 && f.Seat <= 4 && s.seat != f.Seat {
+			if f.Seat >= 1 && f.Seat <= 4 && s.startingSeat != f.Seat {
 				continue
 			}
 			tied := placeCount[s.place]
@@ -1119,7 +1120,8 @@ func (r *RatingsReader) loadCardStatsData(ctx context.Context, f CardStatsFilter
 				WHERE `+strings.Join(where, " AND ")+`
 			)
 			SELECT mg.game_id, mg.name, mg.date, mg.share_code, mg.glicko_eligible, mg.is_sb,
-			       ms.seat, ms.player_id, p.name, ms.place, ms.culture,
+			       coalesce(ms.starting_position + 1, ms.seat), coalesce(ms.starting_position + 1, 0),
+			       ms.player_id, p.name, ms.place, ms.culture,
 			       gsc.seat IS NOT NULL,
 			       coalesce(gsc.leaders, '{}'),
 			       coalesce(gsc.wonders, '{}')
@@ -1127,14 +1129,14 @@ func (r *RatingsReader) loadCardStatsData(ctx context.Context, f CardStatsFilter
 			JOIN seats ms ON ms.game_id = mg.game_id
 			JOIN players p ON p.player_id = ms.player_id
 			LEFT JOIN game_seat_cards gsc ON gsc.game_id = mg.game_id AND gsc.seat = ms.seat
-			ORDER BY mg.game_id, ms.seat`, args...)
+			ORDER BY mg.game_id, coalesce(ms.starting_position, ms.seat - 1), ms.seat`, args...)
 		if err != nil {
 			return loadedCardStatsData{}, fmt.Errorf("loading seats for card stats: %w", err)
 		}
 		seats, err = pgx.CollectRows(seatRows, func(row pgx.CollectableRow) (cardStatsSeatRow, error) {
 			var s cardStatsSeatRow
 			return s, row.Scan(&s.gameID, &s.gameName, &s.date, &s.replayCode, &s.rated, &s.superBlitz,
-				&s.seat, &s.playerID, &s.player, &s.place, &s.culture, &s.hasCards, &s.leaders, &s.wonders)
+				&s.seat, &s.startingSeat, &s.playerID, &s.player, &s.place, &s.culture, &s.hasCards, &s.leaders, &s.wonders)
 		})
 		if err != nil {
 			return loadedCardStatsData{}, fmt.Errorf("scanning seats for card stats: %w", err)
@@ -1428,19 +1430,20 @@ func (r *RatingsReader) loadPulseCardStatsSeats(ctx context.Context, f CardStats
 		}
 		// Negative gameID guarantees Pulse match IDs never collide with games.game_id.
 		g.rows = append(g.rows, cardStatsSeatRow{
-			gameID:     -matchID,
-			gameName:   pulseDisplayGameName(rawName),
-			date:       matchDate,
-			replayCode: code,
-			rated:      true,
-			superBlitz: isSB,
-			seat:       seat,
-			playerID:   playerID,
-			player:     player,
-			culture:    culture,
-			hasCards:   hasCards,
-			leaders:    leaders,
-			wonders:    wonders,
+			gameID:       -matchID,
+			gameName:     pulseDisplayGameName(rawName),
+			date:         matchDate,
+			replayCode:   code,
+			rated:        true,
+			superBlitz:   isSB,
+			seat:         seat,
+			startingSeat: seat,
+			playerID:     playerID,
+			player:       player,
+			culture:      culture,
+			hasCards:     hasCards,
+			leaders:      leaders,
+			wonders:      wonders,
 		})
 		g.meta = append(g.meta, pulseCardSeat{
 			playerID: playerID,

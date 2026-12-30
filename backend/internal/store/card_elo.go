@@ -213,11 +213,13 @@ func computeCardElo(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[his
 					diff[idx] -= 1.0
 					seenCard[idx] = true
 				}
-				if sp := cardEloSeatParam(n, gs[i].seat); sp >= 0 {
-					diff[numCards+sp] += 1.0
-				}
-				if sp := cardEloSeatParam(n, gs[j].seat); sp >= 0 {
-					diff[numCards+sp] -= 1.0
+				if gs[i].startingSeat > 0 && gs[j].startingSeat > 0 {
+					if sp := cardEloSeatParam(n, gs[i].startingSeat); sp >= 0 {
+						diff[numCards+sp] += 1.0
+					}
+					if sp := cardEloSeatParam(n, gs[j].startingSeat); sp >= 0 {
+						diff[numCards+sp] -= 1.0
+					}
 				}
 				feats := make([]eloFeature, 0, len(diff))
 				for idx, val := range diff {
