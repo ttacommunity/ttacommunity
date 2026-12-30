@@ -1270,7 +1270,7 @@ export function decayTooltip(tier: number, penalty: number): string | undefined 
 /** shieldTooltip explains a player's or fixed pair's current Upset Shield meter. */
 export function shieldTooltip(charges: number, max = 10): string {
   return tr(
-    'Upset Shield {charges}/{max}: earned from heavy-favorite wins (E ≥ 90%), spent up to 5 at a time to soften upset losses by 10% per charge (up to 50%). Adds 0 rating points.',
+    'Upset Shield {charges}/{max}: earned from heavy-favorite wins (E ≥ 90%) alongside your normal rating gain, spent up to 5 at a time to soften upset losses by 10% per charge (up to 50%). Charges add no bonus rating points.',
     { charges, max },
   );
 }

@@ -39,13 +39,16 @@ export default function PulseShieldModal() {
 
             <SheetSection title={tr('What we do instead')}>
               <p>
-                {tr('Each mode track (1v1, 3p, 4p, 2v2, and Fixed Pairs) keeps a bounded Upset Shield meter of 0–10 charges, reset each season. It adds 0 points to your rating or leaderboard score, so it can never be farmed to climb past rivals. Only calibrated players earn or spend charges, and underdogs always receive their full, unshielded Glicko-2 gain.')}
+                {tr('Each mode track (1v1, 3p, 4p, 2v2, and Fixed Pairs) keeps a bounded Upset Shield meter of 0–10 charges, reset each season. You still receive your normal Glicko-2 rating gain when winning as a heavy favorite; shield charges themselves carry no extra bonus points on top of your rating, so they can never be farmed to climb past rivals. Only calibrated players earn or spend charges, and underdogs always receive their full, unshielded Glicko-2 gain.')}
               </p>
               <div className="formula">
                 Heavy favorite (E ≥ 90%): win → +1🛡 (max 10) · upset loss → spend k = min(Shield, 5), loss weight × (1 − 0.10·k)
               </div>
               <p>
                 {tr('E ≥ 90% corresponds to roughly 385–400+ rating points ahead in 1v1 against a calibrated opponent (or ~275+ team-average points in 2v2 because of √2 team scaling). Scaling the upset’s Glicko-2 weight softens both the rating drop and the volatility/RD spike. Draws are neutral. In 3p/4p, you earn at most +1 charge per match if you beat a heavy underdog without losing to one, and charges only shield pairwise losses against heavy underdogs. Against uncalibrated opponents, E uses their converged calibration prior (leave-one-out after the season seals).')}
+              </p>
+              <p>
+                {tr('You can view a player’s current shield meter on each calibrated mode card of their Pulse player profile, and see +1🛡 / −k🛡 badges beside affected games in match history.')}
               </p>
             </SheetSection>
 
