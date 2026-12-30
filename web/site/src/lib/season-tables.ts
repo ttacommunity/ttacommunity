@@ -48,6 +48,12 @@ export function byDivision(groups: readonly GroupTable[]): DivisionTables[] {
   return got;
 }
 
+/** homeGroup is the group a player's own row is looked for in: their division's before a tiebreaker; null when they are in none. */
+export function homeGroup(groups: readonly GroupTable[], player: string): GroupTable | null {
+  const theirs = groups.filter((g) => g.players.some((p) => p.name.toLowerCase() === player.toLowerCase()));
+  return theirs.find((g) => !g.tiebreaker) ?? theirs[0] ?? null;
+}
+
 /** comparable lists a group's players who can be compared: all but deleted accounts. */
 export function comparable(g: GroupTable): string[] {
   return g.players.map((p) => p.name).filter((name) => name !== 'Deleted player');

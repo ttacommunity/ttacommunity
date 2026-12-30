@@ -730,6 +730,7 @@
 "Player page","Search player",""
 "Player page","ESC close","ESC is the key"
 "Player page","Clear search",""
+"Several pages","Find me","A button that takes signed-in players to their own row in a table"
 "Player page","Rating history by model",""
 "Player page","No Historical Rating Trajectory",""
 "Player page","Filters: {filters}",""

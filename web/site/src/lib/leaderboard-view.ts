@@ -356,6 +356,8 @@ export function includePlayer(term: string, playerName: string): string {
  */
 export function search(pool: RankedRow[], term: string): { rows: RankedRow[]; jumpTo: string | null } {
   if (term === '') return { rows: pool, jumpTo: null };
+  const exact = pool.find((p) => p.name.toLowerCase() === term.toLowerCase());
+  if (exact) return { rows: pool, jumpTo: exact.name };
   const { positive, negative } = parseSearch(term);
   const notExcluded = (p: RankedRow) => !negative.some((neg) => matches(p, neg));
 
@@ -370,8 +372,7 @@ export function search(pool: RankedRow[], term: string): { rows: RankedRow[]; ju
   }
 
   const found = pool.filter((p) => matches(p, term));
-  const exact = found.find((p) => p.name.toLowerCase() === term.toLowerCase());
-  if (exact || found.length === 1) return { rows: pool, jumpTo: (exact ?? found[0]).name };
+  if (found.length === 1) return { rows: pool, jumpTo: found[0].name };
   return { rows: found, jumpTo: null };
 }
 
@@ -427,6 +428,18 @@ export function hiddenNote(h: Hidden, view: View, term: string): string {
     : tr('{name} is hidden by {filters}.', { name: h.names[0], filters });
 }
 
+/** Whether a board shows a player: shown; hidden by its filters, with why and the view that shows them; or absent. */
+export type PlayerOnBoard = { kind: 'shown' | 'absent' } | { kind: 'hidden'; note: string; show: View };
+
+/** findPlayer says whether the view's filters show the player of exactly this name. */
+export function findPlayer(rows: readonly LeaderboardRow[], view: View, name: string, playedInYear?: ReadonlySet<string>, cutoff?: string): PlayerOnBoard {
+  const own = rows.filter((p) => p.name.toLowerCase() === name.toLowerCase());
+  if (own.length === 0) return { kind: 'absent' };
+  const asked = { ...view, search: name };
+  const hidden = hiddenMatches(own, asked, name, playedInYear, cutoff);
+  return hidden === null ? { kind: 'shown' } : { kind: 'hidden', note: hiddenNote(hidden, asked, name), show: hidden.show };
+}
+
 const sortValue: Record<Exclude<SortKey, 'name' | 'last_played'>, (p: RankedRow) => number> = {
   rank: (p) => p.displayRank,
   c_rating: (p) => p.c_rating,
@@ -465,6 +478,11 @@ export function page(rows: RankedRow[], asked: number, jumpTo: string | null) {
   const at = jumpTo === null ? -1 : rows.findIndex((p) => p.name === jumpTo);
   const n = at >= 0 ? Math.floor(at / PER_PAGE) + 1 : Math.min(Math.max(asked, 1), pages);
   return { rows: rows.slice((n - 1) * PER_PAGE, n * PER_PAGE), page: n, pages, total: rows.length };
+}
+
+/** viewAtPage is the view at another page, without a search that jumped to a player: that keeps to the player's page. */
+export function viewAtPage(view: View, page: number, jumpTo: string | null): View {
+  return { ...view, page, search: jumpTo === null ? view.search : '' };
 }
 
 /** hasOptions reports whether any option differs from upstream's defaults (the Options button's "Active"). */

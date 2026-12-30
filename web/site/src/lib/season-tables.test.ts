@@ -1,6 +1,6 @@
 import type { GroupTable, TeamTable } from '@ttac/shared/ratings';
 import { describe, expect, it } from 'vitest';
-import { tableTitle, byDivision, comparable, groupsOf, hasTables, linesOf, parseTablesView, pickable, tablesHref, teamDivisions, teamPlayers, teamTablesOf } from './season-tables';
+import { tableTitle, byDivision, comparable, groupsOf, hasTables, homeGroup, linesOf, parseTablesView, pickable, tablesHref, teamDivisions, teamPlayers, teamTablesOf } from './season-tables';
 
 const group = (name: string, division: string, tiebreaker = false, players: string[] = []): GroupTable => ({
   name,
@@ -60,6 +60,19 @@ describe('tablesHref', () => {
 describe('parseTablesView', () => {
   it('is null for an address that asks for no tables', () => {
     expect(parseTablesView(new URLSearchParams('t=international&season=35&group=Gold+3'))).toBeNull();
+  });
+});
+
+describe('homeGroup', () => {
+  const duke = group('Duke 1', 'Duke', false, ['wren', 'finch']);
+  const tiebreak = group('Best Duke', 'Best Duke', true, ['wren', 'robin']);
+
+  it.each([
+    ['their division group before a tiebreaker', 'Wren', duke],
+    ['a tiebreaker when it is their only group', 'robin', tiebreak],
+    ['none for a player in no group', 'owl', null],
+  ])('is %s', (_, player, want) => {
+    expect(homeGroup([tiebreak, duke], player)).toBe(want);
   });
 });
 

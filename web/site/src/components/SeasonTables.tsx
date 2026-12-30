@@ -1,13 +1,14 @@
 /** A season's tables, group by group: a league's by division, the top one open; a tournament's that adds points up a stage at a time, with a search for a player. Players are covered until the reader reveals them, and the group an address names opens with its player singled out. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { tr } from '@ttac/shared/i18n';
 import { counted } from '@ttac/shared/numbers';
 import { seasonTables, type GroupTable, type SeasonTables as Tables, type TableRow } from '@ttac/shared/ratings';
 import { statusClass } from '@ttac/shared/status';
 import { formatDay } from '@ttac/shared/time';
 import { compareHref, MAX_COMPARED } from '../lib/compare';
-import { tableTitle, byDivision, comparable, groupsOf, linesOf, LONG, matches as found } from '../lib/season-tables';
+import { tableTitle, byDivision, comparable, groupsOf, homeGroup, linesOf, LONG, matches as found } from '../lib/season-tables';
 import { shownRows } from '../lib/show-all';
+import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
 import Placings, { PlacingsKey } from './Placings';
 import PlaceMark from './PlaceMark';
 import PlayerLink from './PlayerLink';
@@ -44,6 +45,7 @@ interface Props {
 export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stageWord, group = '', player = '', onLoaded }: Props) {
   const [stage, setStage] = useState<string>();
   const load = useKeptFound(`${slug}/${season}/${stage ?? ''}`, () => seasonTables(apiUrl, run, slug, season, stage));
+  const me = useMyPlayer(apiUrl);
   const told = useRef(false);
   const ready = load.kind === 'ready';
   useEffect(() => {
@@ -56,33 +58,76 @@ export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stag
   if (load.data.teams.length > 0) return <TeamTables key={load.data.season} tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} />;
   return (
     <div className="season-tables" key={load.data.season}>
-      <div className="season-tables-intro">
-        <p className="records-intro">
-          {tr('Under each name, how many games they finished in each place:')} <PlacingsKey />
-        </p>
-        <SpoilerButton />
-      </div>
-      {load.data.stages.length > 0 ? <StageTables tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} lastGame={lastGame} /> : <Divisions groups={load.data.groups} group={group} player={player} />}
+      {load.data.stages.length > 0 ? <StageTables tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} lastGame={lastGame} me={me} /> : <Divisions groups={load.data.groups} group={group} player={player} me={me} />}
     </div>
   );
 }
 
+/** Intro says what the figures under a name are, with the spoiler button and any others beside it. */
+function Intro({ children }: { children?: ReactNode }) {
+  return (
+    <div className="season-tables-intro">
+      <p className="records-intro">
+        {tr('Under each name, how many games they finished in each place:')} <PlacingsKey />
+      </p>
+      {children}
+      <SpoilerButton />
+    </div>
+  );
+}
+
+/** Mine is the reader's own row in a group: their name, the ref for it, and how many times they asked for it. */
+type Mine = { name: string; row: RowRef; asks: number };
+
+/** useMine finds the reader in the groups shown: the group with their row, which alone gets it, once they press the button. */
+function useMine(groups: GroupTable[], me: string | null) {
+  const { row, find } = useOwnRow();
+  const [sought, setSought] = useState<{ groups: GroupTable[]; asks: number }>({ groups: [], asks: 0 });
+  const home = me === null ? null : homeGroup(groups, me);
+  const asked = sought.groups === groups;
+  return {
+    home,
+    find: () => {
+      setSought({ groups, asks: sought.asks + 1 });
+      if (home !== null) find();
+    },
+    note: asked && home === null ? tr('You are not in these tables.') : undefined,
+    in: (g: GroupTable): Mine | undefined => (asked && me !== null && g === home ? { name: me, row, asks: sought.asks } : undefined),
+  };
+}
+
 /** StageTables is one stage's groups, the stage chosen in a bar with the search that narrows them, which stays from stage to stage. */
-function StageTables({ tables, stageWord, onStage, asked, lastGame }: { tables: Tables; stageWord: string; onStage: (stage: string) => void; asked: string; lastGame: string | null }) {
+function StageTables({ tables, stageWord, onStage, asked, lastGame, me }: { tables: Tables; stageWord: string; onStage: (stage: string) => void; asked: string; lastGame: string | null; me: string | null }) {
   const [search, setSearch] = useState(asked);
   const [expanded, setExpanded] = useState(false);
   const groups = groupsOf(tables.groups, search);
+  const mine = useMine(tables.groups, me);
+  const findMe = () => {
+    if (mine.home !== null) {
+      setSearch('');
+      if (!shownRows(tables.groups, expanded).includes(mine.home)) setExpanded(true);
+    }
+    mine.find();
+  };
   const names = tables.groups.flatMap(comparable).map((name) => ({ name }));
   return (
     <>
-      <ViewBar actions={<PlayerSearch players={names} value={search} onChange={setSearch} />}>
+      <Intro />
+      <ViewBar
+        actions={
+          <>
+            <PlayerSearch players={names} value={search} onChange={setSearch} />
+            <FindMe player={me} onFind={findMe} note={mine.note} />
+          </>
+        }
+      >
         {tables.stages.length > 1 && <SeasonPick id="tables-stage" seasons={tables.stages.map((label) => ({ label }))} value={tables.stage} word={stageWord} inBar onChange={onStage} />}
       </ViewBar>
       {lastGame !== null && tables.groups.some((g) => !g.finished) && <p className="records-intro">{tr('Still being played: this counts the games finished up to {day}.', { day: formatDay(lastGame) })}</p>}
       {groups.length === 0 && <Message>{tr('{player} is not in these tables.', { player: search.trim() })}</Message>}
       <div className="season-tables-groups">
         {shownRows(groups, expanded).map((g) => (
-          <GroupStandings key={`${tables.stage} ${tables.groups.indexOf(g)}`} g={g} title={tableTitle(g.name, tables.stage, tables.season)} chosen={false} search={search.trim()} places={tables.places} matches={tables.ranked_by === 'matches'} />
+          <GroupStandings key={`${tables.stage} ${tables.groups.indexOf(g)}`} g={g} title={tableTitle(g.name, tables.stage, tables.season)} chosen={false} mine={mine.in(g)} search={search.trim()} places={tables.places} matches={tables.ranked_by === 'matches'} />
         ))}
       </div>
       <ShowAll total={groups.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
@@ -91,9 +136,13 @@ function StageTables({ tables, stageWord, onStage, asked, lastGame }: { tables: 
 }
 
 /** Divisions is a league's groups, a fold a division. */
-function Divisions({ groups: all, group, player }: { groups: GroupTable[]; group: string; player: string }) {
+function Divisions({ groups: all, group, player, me }: { groups: GroupTable[]; group: string; player: string; me: string | null }) {
+  const mine = useMine(all, me);
   return (
     <>
+      <Intro>
+        <FindMe player={me} onFind={mine.find} note={mine.note} />
+      </Intro>
       {byDivision(all).map(({ division, groups }) => (
         <details key={division} open={groups.some((g) => g.top_division || g.name === group)}>
           <summary>
@@ -101,7 +150,7 @@ function Divisions({ groups: all, group, player }: { groups: GroupTable[]; group
           </summary>
           <div className="season-tables-groups">
             {groups.map((g) => (
-              <GroupStandings key={g.name} g={g} chosen={g.name === group} player={player} />
+              <GroupStandings key={g.name} g={g} chosen={g.name === group} player={player} mine={mine.in(g)} />
             ))}
           </div>
         </details>
@@ -112,13 +161,18 @@ function Divisions({ groups: all, group, player }: { groups: GroupTable[]; group
 
 const STANDING = { through: 'Through', contending: 'Playing for a place', out: 'Out', final: 'Played in the final', rounds: 'By points over the rounds' } as const;
 
-/** GroupStandings is one group's table, with the way to compare its players; chosen scrolls to it, player is singled out, and search leaves only the players it finds, uncovered. title names one with no name; places is where a pool's places end, and matches whether points are matches won. */
-function GroupStandings({ g, title = g.name, chosen, player = '', search = '', places = null, matches = false }: { g: GroupTable; title?: string; chosen: boolean; player?: string; search?: string; places?: number | null; matches?: boolean }) {
+/** GroupStandings is one group's table, with the way to compare its players; chosen scrolls to it, player is singled out, mine is the reader's own row once they ask for it, and search leaves only the players it finds, uncovered. title names one with no name; places is where a pool's places end, and matches whether points are matches won. */
+function GroupStandings({ g, title = g.name, chosen, player = '', mine, search = '', places = null, matches = false }: { g: GroupTable; title?: string; chosen: boolean; player?: string; mine?: Mine; search?: string; places?: number | null; matches?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const players = comparable(g);
   const total = g.players.filter((p) => found(p, search)).length;
   const rows = useRevealed<number>();
   const section = useRef<HTMLElement>(null);
+  const isMine = (p: TableRow) => mine !== undefined && p.name.toLowerCase() === mine.name.toLowerCase();
+  const asks = mine?.asks;
+  useEffect(() => {
+    if (asks !== undefined) setExpanded(true);
+  }, [asks]);
   useEffect(() => {
     if (chosen) section.current?.scrollIntoView({ block: 'center' });
   }, [chosen]);
@@ -150,7 +204,7 @@ function GroupStandings({ g, title = g.name, chosen, player = '', search = '', p
           <tbody>
             {linesOf(g.players, { places, expanded, search }).map((line) =>
               line.kind === 'player' ? (
-                <PlayerRow key={line.at} p={line.player} chosen={line.player.name.toLowerCase() === player.toLowerCase()} shown={search !== '' || rows.isShown(line.at)} onReveal={() => rows.toggle(line.at)} />
+                <PlayerRow key={line.at} p={line.player} found={isMine(line.player) ? mine?.row : undefined} chosen={isMine(line.player) || line.player.name.toLowerCase() === player.toLowerCase()} shown={search !== '' || rows.isShown(line.at)} onReveal={() => rows.toggle(line.at)} />
               ) : (
                 <tr key={line.kind === 'standing' ? line.standing : 'places'} className="season-tables-break">
                   <th scope="rowgroup" colSpan={3}>
@@ -167,8 +221,8 @@ function GroupStandings({ g, title = g.name, chosen, player = '', search = '', p
   );
 }
 
-/** PlayerRow is a player's line. Covered, it gives only the place, until revealed; the one the address singles out never is. */
-function PlayerRow({ p, chosen, shown, onReveal }: { p: TableRow; chosen: boolean; shown: boolean; onReveal: () => void }) {
+/** PlayerRow is a player's line. Covered, it gives only the place, until revealed; the one singled out never is. found goes on the reader's own row. */
+function PlayerRow({ p, found: own, chosen, shown, onReveal }: { p: TableRow; found?: RowRef; chosen: boolean; shown: boolean; onReveal: () => void }) {
   if (!shown && !chosen) {
     return (
       <tr className="season-tables-covered">
@@ -180,7 +234,7 @@ function PlayerRow({ p, chosen, shown, onReveal }: { p: TableRow; chosen: boolea
     );
   }
   return (
-    <tr className={chosen ? 'row-chosen' : undefined}>
+    <tr ref={own} className={own !== undefined ? 'row-chosen jump-highlight' : chosen ? 'row-chosen' : undefined}>
       <td><PlaceMark place={p.place} medal={p.medal} /></td>
       <td>
         <PlayerLink name={p.name} />
