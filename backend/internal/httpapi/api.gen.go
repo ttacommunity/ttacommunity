@@ -6707,7 +6707,7 @@ type MyPulsePreferences struct {
 type MyPulseQueue struct {
 	AutoRequeue *bool `json:"auto_requeue,omitempty"`
 
-	// CgeBlockReason CGE refusal code barring the member from the active Pulse season, or null when allowed.
+	// CgeBlockReason Why the member may not play the active Pulse season, or null when they may: cge_not_connected, expansion_unchecked (CGE has not said they own the expansion it needs), or CGE's own refusal code, such as expansion_missing.
 	CgeBlockReason *string               `json:"cge_block_reason"`
 	CgeLogin       string                `json:"cge_login"`
 	FallbackModes  []PulsePreferenceMode `json:"fallback_modes"`

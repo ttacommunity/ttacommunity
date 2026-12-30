@@ -68,6 +68,11 @@ func pulseMember(t *testing.T, a *AdminStore, p *PlayerStore, b built, name stri
 		UPDATE members SET player_id = (SELECT player_id FROM p) WHERE member_id = $2`, b.n(name), member); err != nil {
 		t.Fatalf("giving the member its player, as a CGE link does: %v", err)
 	}
+	owns, id := true, cgeID(b.n(name))
+	id.OwnsExpansion = &owns
+	if err := p.AddLogin(context.Background(), tokenHash(b.n(name+"-token")), id, signInAt); err != nil {
+		t.Fatalf("connecting a CGE account that owns the expansion: %v", err)
+	}
 	return member, tokenHash(b.n(name + "-token"))
 }
 

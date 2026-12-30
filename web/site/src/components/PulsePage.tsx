@@ -303,6 +303,7 @@ export default function PulsePage({ apiUrl }: Props) {
         return;
       }
       setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not save queue preferences.') });
+      void refresh();
     } finally {
       setBusy(false);
     }
@@ -358,6 +359,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const currentMatch = myCurrentMatch(mine);
   const failedMatch = myFailedMatch(mine);
   const cgeBlockMessage = pulseCGEBlockMessage(mine?.cge_block_reason);
+  const needsExpansion = mine?.cge_block_reason === 'expansion_missing' || mine?.cge_block_reason === 'expansion_unchecked';
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
   const partnerWaiting = Boolean(
@@ -463,13 +465,13 @@ export default function PulsePage({ apiUrl }: Props) {
                   <span aria-hidden="true">🎯</span>{' '}
                   {onboarding.needsOnboarding ? tr('Get Started with TTA Pulse') : isQueued ? tr("You're in the Queue") : tr('Join the Next Slot')}
                 </h3>
-                {cgeBlockMessage !== null && (
-                  <Note title={mine?.cge_block_reason === 'expansion_missing' ? tr('Expansion required for this season') : tr('Queue unavailable')}>
+                {cgeBlockMessage !== null && onboarding.step !== 'connect-cge' && (
+                  <Note title={needsExpansion ? tr('Expansion required for this season') : tr('Queue unavailable')}>
                     {cgeBlockMessage}
-                    {mine?.cge_block_reason === 'expansion_missing' && (
+                    {needsExpansion && (
                       <>
                         {' '}
-                        <a href={signInHref(apiUrl, 'cge', '/pulse/')}>{tr('Check with CGE again')}</a>
+                        <a href={signInHref(apiUrl, 'cge', '/pulse/')}>{mine?.cge_block_reason === 'expansion_missing' ? tr('Check with CGE again') : tr('Check with CGE')}</a>
                       </>
                     )}
                   </Note>

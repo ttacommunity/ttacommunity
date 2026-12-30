@@ -59,6 +59,9 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		); err != nil {
 			t.Fatalf("link %s: %v", pair.name, err)
 		}
+		exec(t, pool, "a CGE account that owns the expansion", `
+			INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id, owns_expansion)
+			SELECT 'cge', md5($1), $1, now(), now(), account_id, true FROM accounts JOIN members USING (member_id) WHERE tta_name = $1`, pair.name)
 	}
 
 	// Both players join the 12:30 slot.
@@ -229,6 +232,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		FROM logins l, m WHERE l.account_id = a.account_id AND l.subject = '100000000000000103'`); err != nil {
 		t.Fatalf("link PulseGamma: %v", err)
 	}
+	exec(t, pool, "a CGE account that owns the expansion", `
+		INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id, owns_expansion)
+		SELECT 'cge', md5(tta_name), tta_name, now(), now(), l.account_id, true
+		FROM logins l JOIN accounts USING (account_id) JOIN members USING (member_id) WHERE l.subject = '100000000000000103'`)
 	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, nil, false, true, atClosing); !errors.Is(err, ErrPulseSeasonClosing) {
 		t.Errorf("newcomer JoinPulseQueue during final 2 weeks err = %v, want ErrPulseSeasonClosing", err)
 	}
@@ -393,6 +400,9 @@ func TestPulseSeasonSealLeadDays(t *testing.T) {
 			FROM logins l, m WHERE l.account_id = a.account_id AND l.subject = $1`, pair.id, pair.name); err != nil {
 			t.Fatalf("link %s: %v", pair.name, err)
 		}
+		exec(t, pool, "a CGE account that owns the expansion", `
+			INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id, owns_expansion)
+			SELECT 'cge', md5($1), $1, now(), now(), account_id, true FROM accounts JOIN members USING (member_id) WHERE tta_name = $1`, pair.name)
 	}
 	if _, err := pool.Exec(ctx, `
 		WITH opp AS (INSERT INTO players (name) VALUES ('SealOpp') RETURNING player_id),
