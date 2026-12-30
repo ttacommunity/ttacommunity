@@ -17,7 +17,7 @@ import {
   type CardFilterParams,
   type CardSortKey,
 } from '../lib/card-stats';
-import { AGES, cardById, type CardAge, type CardKind } from '../lib/tta-cards';
+import { AGES, isSkippedCard, statCardById, type CardAge, type CardKind } from '../lib/tta-cards';
 import './CardsStatsPage.css';
 
 type FormatFilter = '' | '2p' | '3p' | '4p' | '4p_ffa' | '2v2';
@@ -474,14 +474,17 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
               {!loading &&
                 sorted.map((c) => {
                   const gApps = c.glicko_appearances ?? 0;
-                  const img = cardById(c.id)?.image;
+                  const skipped = isSkippedCard(c.id);
+                  const img = skipped ? undefined : statCardById(c.id)?.image;
                   return (
-                    <tr key={c.id}>
+                    <tr key={c.id} className={skipped ? 'csp-row-skipped' : undefined}>
                       <td>
                         <a href={buildCardDetailHref(c.id, activeFilters)} className="csp-card-link">
-                          {img && (
+                          {skipped ? (
+                            <span className="csp-card-thumb is-skipped" aria-hidden="true">⊘</span>
+                          ) : img ? (
                             <img src={img} alt="" className={`csp-card-thumb ${c.kind}`} loading="lazy" />
-                          )}
+                          ) : null}
                           <strong>{c.name}</strong>
                         </a>
                       </td>

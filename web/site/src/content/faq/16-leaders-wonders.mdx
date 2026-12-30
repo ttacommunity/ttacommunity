@@ -62,6 +62,7 @@ import Panel from '../../components/Panel';
 
 <Panel icon="⚠️" title="Caveats to Keep in Mind" stripe="bronze" holds="text">
   <ul class="faq-list">
+    <li><strong>"No Age X Leader / Wonder" rows:</strong> For each age and card type, a synthetic skipped row lets you compare taking no card in that slot against playing one. For Age I–III, a game only counts toward those skipped rows when at least one player in that game logged a card from that age or later, so early resignations don't skew late-age numbers.</li>
     <li><strong>Small sample sizes:</strong> A card with 1–3 appearances can swing wildly. Use the <strong>Min Appearances</strong> filter (<code>3+</code>, <code>5+</code>, <code>10+</code>, <code>20+</code>) to keep low-count flukes from dominating sorted views.</li>
     <li><strong>Drafting context &amp; desperation picks:</strong> Some cards (like Gandhi) are often drafted when a player is already behind on the board. Numbers show how games with that card ended, not necessarily what a card would do when drafted from an even position.</li>
     <li><strong>Unrated history gaps:</strong> Games played before a participant had a prior Glicko-D rating still count in <code>App.</code>, <code>Win %</code>, <code>Win % Δ</code>, <code>Avg Score</code>, and <code>Score Δ</code>, but are excluded from <code>Glicko Δ</code> (hover any <code>Glicko Δ</code> cell to see how many rated appearances it covers).</li>

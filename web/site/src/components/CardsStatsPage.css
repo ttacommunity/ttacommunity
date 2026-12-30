@@ -99,3 +99,16 @@
 .csp-card-thumb.leader {
   object-position: top center;
 }
+
+.csp-card-thumb.is-skipped {
+  display: grid;
+  place-items: center;
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.csp-row-skipped td:first-child strong {
+  font-style: italic;
+  color: var(--text-accent);
+}

@@ -3,10 +3,10 @@
 import { PUBLIC_API_URL } from 'astro:env/client';
 import SiteLayout from '../../../../layouts/SiteLayout.astro';
 import CardDetailPage from '../../../../components/CardDetailPage';
-import { TTA_CARDS, type TtaCard } from '../../../../lib/tta-cards';
+import { ALL_STAT_CARDS, type TtaCard } from '../../../../lib/tta-cards';
 
 export function getStaticPaths() {
-  return TTA_CARDS.map((card) => ({
+  return ALL_STAT_CARDS.map((card) => ({
     params: { card: card.id },
     props: { card },
   }));

@@ -9,6 +9,7 @@ export type TtaCard = {
   kind: CardKind;
   image: string;
   description: string;
+  skipped?: boolean;
 };
 
 export const AGES: readonly CardAge[] = ['A', 'I', 'II', 'III'];
@@ -671,11 +672,104 @@ export const TTA_CARDS: readonly TtaCard[] = [
   },
 ];
 
-const BY_ID = new Map(TTA_CARDS.map((c) => [c.id, c]));
+export const SKIPPED_CARDS: readonly TtaCard[] = [
+  {
+    id: 'none_leader_a',
+    name: 'No Age A Leader',
+    age: 'A',
+    kind: 'leader',
+    image: '',
+    description: 'Seats that did not play an Age A leader.',
+    skipped: true,
+  },
+  {
+    id: 'none_leader_i',
+    name: 'No Age I Leader',
+    age: 'I',
+    kind: 'leader',
+    image: '',
+    description: 'Seats with no Age I leader logged (only counting games where at least one player logged an Age I or later card).',
+    skipped: true,
+  },
+  {
+    id: 'none_leader_ii',
+    name: 'No Age II Leader',
+    age: 'II',
+    kind: 'leader',
+    image: '',
+    description: 'Seats with no Age II leader logged (only counting games where at least one player logged an Age II or later card).',
+    skipped: true,
+  },
+  {
+    id: 'none_leader_iii',
+    name: 'No Age III Leader',
+    age: 'III',
+    kind: 'leader',
+    image: '',
+    description: 'Seats with no Age III leader logged (only counting games where at least one player logged an Age III or later card).',
+    skipped: true,
+  },
+  {
+    id: 'none_wonder_a',
+    name: 'No Age A Wonder',
+    age: 'A',
+    kind: 'wonder',
+    image: '',
+    description: 'Seats that did not complete an Age A wonder.',
+    skipped: true,
+  },
+  {
+    id: 'none_wonder_i',
+    name: 'No Age I Wonder',
+    age: 'I',
+    kind: 'wonder',
+    image: '',
+    description: 'Seats with no Age I wonder completed (only counting games where at least one player logged an Age I or later card).',
+    skipped: true,
+  },
+  {
+    id: 'none_wonder_ii',
+    name: 'No Age II Wonder',
+    age: 'II',
+    kind: 'wonder',
+    image: '',
+    description: 'Seats with no Age II wonder completed (only counting games where at least one player logged an Age II or later card).',
+    skipped: true,
+  },
+  {
+    id: 'none_wonder_iii',
+    name: 'No Age III Wonder',
+    age: 'III',
+    kind: 'wonder',
+    image: '',
+    description: 'Seats with no Age III wonder completed (only counting games where at least one player logged an Age III or later card).',
+    skipped: true,
+  },
+];
 
-/** cardById returns the canonical card for id, if known. */
+export const ALL_STAT_CARDS: readonly TtaCard[] = [...TTA_CARDS, ...SKIPPED_CARDS];
+
+const BY_ID = new Map(TTA_CARDS.map((c) => [c.id, c]));
+const SKIPPED_BY_ID = new Map(SKIPPED_CARDS.map((c) => [c.id, c]));
+
+/** cardById returns the canonical real card for id, if known. */
 export function cardById(id: string): TtaCard | undefined {
   return BY_ID.get(id);
+}
+
+/** statCardById returns a real or synthetic skipped card for id, if known. */
+export function statCardById(id: string): TtaCard | undefined {
+  return BY_ID.get(id) ?? SKIPPED_BY_ID.get(id);
+}
+
+/** isSkippedCard reports whether id is a synthetic "no card of this type and age" entry. */
+export function isSkippedCard(id: string): boolean {
+  return SKIPPED_BY_ID.has(id);
+}
+
+/** skippedCardFor returns the synthetic skipped card entry for kind and age. */
+export function skippedCardFor(kind: CardKind, age: CardAge): TtaCard | undefined {
+  return SKIPPED_CARDS.find((c) => c.kind === kind && c.age === age);
 }
 
 /** cardsFor returns all cards matching kind and age, sorted alphabetically by name. */

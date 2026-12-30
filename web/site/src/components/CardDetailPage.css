@@ -49,6 +49,35 @@
   width: 240px;
 }
 
+.cdp-art-skipped,
+.cdp-lineup-skipped {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.25rem;
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.cdp-art-skipped {
+  width: 170px;
+  height: 170px;
+}
+
+.cdp-lineup-skipped {
+  width: 100%;
+  height: 100%;
+  min-height: 110px;
+}
+
+.cdp-skipped-icon {
+  font-size: 2rem;
+  line-height: 1;
+}
+
 .cdp-hero-meta {
   display: grid;
   gap: 0.65rem;

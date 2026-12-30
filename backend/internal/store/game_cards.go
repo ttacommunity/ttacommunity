@@ -516,6 +516,7 @@ type cardTargetSeat struct {
 	glickoDelta float64
 	leaders     []string
 	wonders     []string
+	gameMaxAge  int
 	allSeats    []cardStatsSeatRow
 }
 
@@ -540,8 +541,19 @@ func prepareCardTargets(f CardStatsFilter, seats []cardStatsSeatRow, ratings map
 			continue
 		}
 		placeCount := map[int]int{}
+		gameMaxAge := 0
 		for _, s := range gs {
 			placeCount[s.place]++
+			for _, id := range s.leaders {
+				if c, ok := ttacards.Lookup(id); ok {
+					gameMaxAge = max(gameMaxAge, ttacards.AgeRank(c.Age))
+				}
+			}
+			for _, id := range s.wonders {
+				if c, ok := ttacards.Lookup(id); ok {
+					gameMaxAge = max(gameMaxAge, ttacards.AgeRank(c.Age))
+				}
+			}
 		}
 		month := gs[0].date.UTC().Format("2006-01") + "-01"
 		seatRatings := make([]ratingdelta.Rating, n)
@@ -614,6 +626,7 @@ func prepareCardTargets(f CardStatsFilter, seats []cardStatsSeatRow, ratings map
 				glickoDelta: normScore - expScore,
 				leaders:     s.leaders,
 				wonders:     s.wonders,
+				gameMaxAge:  gameMaxAge,
 				allSeats:    gs,
 			})
 		}
@@ -686,6 +699,7 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 			a.glickoSum += ts.glickoDelta
 		}
 	}
+	skipped := ttacards.SkippedCards()
 	for _, ts := range targets {
 		for _, id := range ts.leaders {
 			addCard(id, ts)
@@ -693,10 +707,16 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 		for _, id := range ts.wonders {
 			addCard(id, ts)
 		}
+		for _, sc := range skipped {
+			if seatMatchesStatCard(ts, sc) {
+				addCard(sc.ID, ts)
+			}
+		}
 	}
 
 	out := make([]CardStat, 0)
-	for _, c := range ttacards.All() {
+	statCards := slices.Concat(ttacards.All(), skipped)
+	for _, c := range statCards {
 		if f.Kind != "" && string(c.Kind) != f.Kind {
 			continue
 		}
@@ -735,8 +755,24 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 	return loggedGames, baseline, out
 }
 
-func seatHasCard(ts cardTargetSeat, id string) bool {
-	return slices.Contains(ts.leaders, id) || slices.Contains(ts.wonders, id)
+func seatMatchesStatCard(ts cardTargetSeat, card ttacards.Card) bool {
+	if !ttacards.IsSkipped(card.ID) {
+		return slices.Contains(ts.leaders, card.ID) || slices.Contains(ts.wonders, card.ID)
+	}
+	// Only count Age I-III as skipped when at least one player in the game logged a card of that age or later.
+	if ts.gameMaxAge < ttacards.AgeRank(card.Age) {
+		return false
+	}
+	cards := ts.leaders
+	if card.Kind == ttacards.KindWonder {
+		cards = ts.wonders
+	}
+	for _, id := range cards {
+		if c, ok := ttacards.Lookup(id); ok && c.Age == card.Age {
+			return false
+		}
+	}
+	return true
 }
 
 // computeCardDetail computes stats, 2P/3P/4P breakdown, and paginated newest-first games for one card or combo.
@@ -745,12 +781,12 @@ func computeCardDetail(card ttacards.Card, withCards []ttacards.Card, f CardStat
 
 	var matched []cardTargetSeat
 	for _, ts := range targets {
-		if !seatHasCard(ts, card.ID) {
+		if !seatMatchesStatCard(ts, card) {
 			continue
 		}
 		ok := true
 		for _, wc := range withCards {
-			if !seatHasCard(ts, wc.ID) {
+			if !seatMatchesStatCard(ts, wc) {
 				ok = false
 				break
 			}
@@ -1431,7 +1467,7 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 
 // CardDetail returns aggregated stats, 2P/3P/4P breakdown, and paginated games for a single card or combo.
 func (r *RatingsReader) CardDetail(ctx context.Context, cardID string, withIDs []string, f CardStatsFilter, page int) (CardDetailResult, error) {
-	card, ok := ttacards.Lookup(cardID)
+	card, ok := ttacards.LookupStatCard(cardID)
 	if !ok {
 		return CardDetailResult{}, fmt.Errorf("%w: unknown card %q", ErrBadGameCards, cardID)
 	}
@@ -1441,7 +1477,7 @@ func (r *RatingsReader) CardDetail(ctx context.Context, cardID string, withIDs [
 		if id == "" || seen[id] {
 			continue
 		}
-		wc, ok := ttacards.Lookup(id)
+		wc, ok := ttacards.LookupStatCard(id)
 		if !ok {
 			return CardDetailResult{}, fmt.Errorf("%w: unknown card %q", ErrBadGameCards, id)
 		}

@@ -68,13 +68,13 @@ func (f *fakeRatings) CardStats(_ context.Context, filter store.CardStatsFilter)
 }
 
 func (f *fakeRatings) CardDetail(_ context.Context, cardID string, withIDs []string, filter store.CardStatsFilter, page int) (store.CardDetailResult, error) {
-	card, ok := ttacards.Lookup(cardID)
+	card, ok := ttacards.LookupStatCard(cardID)
 	if !ok {
 		return store.CardDetailResult{}, store.ErrBadGameCards
 	}
 	var withCards []ttacards.Card
 	for _, id := range withIDs {
-		if wc, ok := ttacards.Lookup(id); ok {
+		if wc, ok := ttacards.LookupStatCard(id); ok {
 			withCards = append(withCards, wc)
 		}
 	}
@@ -358,6 +358,15 @@ func TestGetCardDetailAndPlayerMatchesCardFilter(t *testing.T) {
 	recBadPlayerCard, _ := serve(t, f, "/v1/runs/1/players/Ann/matches?card=bogus")
 	if recBadPlayerCard.Code != http.StatusBadRequest {
 		t.Fatalf("GET player matches bad card = %d, want 400", recBadPlayerCard.Code)
+	}
+
+	recSkipped, _ := serve(t, f, "/v1/cards/none_wonder_a?with=moses")
+	if recSkipped.Code != http.StatusOK {
+		t.Fatalf("GET /v1/cards/none_wonder_a?with=moses = %d %s, want 200", recSkipped.Code, recSkipped.Body.String())
+	}
+	recWithSkipped, _ := serve(t, f, "/v1/cards/moses?with=none_wonder_a")
+	if recWithSkipped.Code != http.StatusOK {
+		t.Fatalf("GET /v1/cards/moses?with=none_wonder_a = %d %s, want 200", recWithSkipped.Code, recWithSkipped.Body.String())
 	}
 }
 

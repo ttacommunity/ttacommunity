@@ -132,9 +132,28 @@ var catalog = []Card{
 	{ID: "united_nations", Name: "United Nations", Age: AgeIII, Kind: KindWonder},
 }
 
+var skippedCatalog = []Card{
+	{ID: "none_leader_a", Name: "No Age A Leader", Age: AgeA, Kind: KindLeader},
+	{ID: "none_leader_i", Name: "No Age I Leader", Age: AgeI, Kind: KindLeader},
+	{ID: "none_leader_ii", Name: "No Age II Leader", Age: AgeII, Kind: KindLeader},
+	{ID: "none_leader_iii", Name: "No Age III Leader", Age: AgeIII, Kind: KindLeader},
+	{ID: "none_wonder_a", Name: "No Age A Wonder", Age: AgeA, Kind: KindWonder},
+	{ID: "none_wonder_i", Name: "No Age I Wonder", Age: AgeI, Kind: KindWonder},
+	{ID: "none_wonder_ii", Name: "No Age II Wonder", Age: AgeII, Kind: KindWonder},
+	{ID: "none_wonder_iii", Name: "No Age III Wonder", Age: AgeIII, Kind: KindWonder},
+}
+
 var byID = func() map[string]Card {
 	m := make(map[string]Card, len(catalog))
 	for _, c := range catalog {
+		m[c.ID] = c
+	}
+	return m
+}()
+
+var skippedByID = func() map[string]Card {
+	m := make(map[string]Card, len(skippedCatalog))
+	for _, c := range skippedCatalog {
 		m[c.ID] = c
 	}
 	return m
@@ -145,10 +164,35 @@ func All() []Card {
 	return slices.Clone(catalog)
 }
 
-// Lookup finds a card by its canonical ID.
+// SkippedCards returns a copy of the synthetic "no card of this type and age" entries used in stats.
+func SkippedCards() []Card {
+	return slices.Clone(skippedCatalog)
+}
+
+// Lookup finds a real card by its canonical ID.
 func Lookup(id string) (Card, bool) {
 	c, ok := byID[id]
 	return c, ok
+}
+
+// LookupStatCard finds a real or synthetic skipped card by ID for stats and detail queries.
+func LookupStatCard(id string) (Card, bool) {
+	if c, ok := byID[id]; ok {
+		return c, true
+	}
+	c, ok := skippedByID[id]
+	return c, ok
+}
+
+// IsSkipped reports whether id is a synthetic "no card of this type and age" stats entry.
+func IsSkipped(id string) bool {
+	_, ok := skippedByID[id]
+	return ok
+}
+
+// AgeRank returns the chronological order of age (A=0, I=1, II=2, III=3).
+func AgeRank(age Age) int {
+	return ageOrder[age]
 }
 
 // ValidateLeaders checks that every ID is a known leader with at most one per age, and returns them ordered by age.

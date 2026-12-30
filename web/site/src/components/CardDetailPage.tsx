@@ -16,7 +16,7 @@ import {
   type CardFilterParams,
 } from '../lib/card-stats';
 import { hasPlayerPage, playerHref } from '../lib/player-view';
-import { AGES, cardById, cardsFor, type TtaCard } from '../lib/tta-cards';
+import { AGES, cardsFor, skippedCardFor, statCardById, type TtaCard } from '../lib/tta-cards';
 import './CardsStatsPage.css';
 import './CardDetailPage.css';
 
@@ -90,7 +90,7 @@ function initialWithParam(mainId: string): string[] {
   const out: string[] = [];
   for (const part of raw.split(',')) {
     const id = part.trim();
-    if (!id || seen.has(id) || !cardById(id)) continue;
+    if (!id || seen.has(id) || !statCardById(id)) continue;
     seen.add(id);
     out.push(id);
   }
@@ -103,7 +103,7 @@ function initialComboCardsParam(): string[] {
   const push = (raw: string) => {
     for (const part of raw.split(',')) {
       const id = part.trim();
-      if (!id || seen.has(id) || !cardById(id)) continue;
+      if (!id || seen.has(id) || !statCardById(id)) continue;
       seen.add(id);
       out.push(id);
     }
@@ -292,7 +292,7 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
   const gApps = stats?.glicko_appearances ?? 0;
   const excludedIds = useMemo(() => new Set(selectedIds), [selectedIds]);
   const selectedCards = useMemo(
-    () => selectedIds.map((id) => cardById(id)).filter((c): c is TtaCard => c !== undefined),
+    () => selectedIds.map((id) => statCardById(id)).filter((c): c is TtaCard => c !== undefined),
     [selectedIds],
   );
   const showLineup = isComboMode ? selectedCards.length > 0 : selectedCards.length > 1;
@@ -332,7 +332,14 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
                     {isMain ? (
                       <>
                         <div className="cdp-lineup-art-wrap">
-                          <img src={sc.image} alt={sc.name} className={`cdp-lineup-art ${sc.kind}`} />
+                          {sc.image ? (
+                            <img src={sc.image} alt={sc.name} className={`cdp-lineup-art ${sc.kind}`} />
+                          ) : (
+                            <div className="cdp-lineup-skipped" aria-hidden="true">
+                              <span className="cdp-skipped-icon">⊘</span>
+                              <span>Skipped</span>
+                            </div>
+                          )}
                         </div>
                         <div className="cdp-lineup-body">
                           <strong className="cdp-lineup-name">{sc.name}</strong>
@@ -344,7 +351,14 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
                     ) : (
                       <a href={buildCardDetailHref(sc.id, activeFilters)} className="cdp-lineup-link">
                         <div className="cdp-lineup-art-wrap">
-                          <img src={sc.image} alt={sc.name} className={`cdp-lineup-art ${sc.kind}`} />
+                          {sc.image ? (
+                            <img src={sc.image} alt={sc.name} className={`cdp-lineup-art ${sc.kind}`} />
+                          ) : (
+                            <div className="cdp-lineup-skipped" aria-hidden="true">
+                              <span className="cdp-skipped-icon">⊘</span>
+                              <span>Skipped</span>
+                            </div>
+                          )}
                         </div>
                         <div className="cdp-lineup-body">
                           <strong className="cdp-lineup-name">{sc.name}</strong>
@@ -361,7 +375,14 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
           </div>
         ) : card ? (
           <div className="cdp-art-frame">
-            <img src={card.image} alt={card.name} className={`cdp-art ${card.kind}`} />
+            {card.image ? (
+              <img src={card.image} alt={card.name} className={`cdp-art ${card.kind}`} />
+            ) : (
+              <div className="cdp-art-skipped" aria-hidden="true">
+                <span className="cdp-skipped-icon">⊘</span>
+                <span>Skipped</span>
+              </div>
+            )}
           </div>
         ) : null}
         <div className="cdp-hero-meta">
@@ -370,6 +391,7 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
               <>
                 <span className="tag">Age {card.age}</span>
                 <span className="tag">{card.kind === 'leader' ? 'Leader' : 'Wonder'}</span>
+                {card.skipped && <span className="tag">Skipped</span>}
               </>
             ) : (
               <span className="tag">Combo Builder</span>
@@ -397,24 +419,36 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
                 onChange={(e) => addComboCard(e.target.value)}
               >
                 <option value="">+ Add leader or wonder…</option>
-                {AGES.map((a) => (
-                  <optgroup key={`L-${a}`} label={`Age ${a} Leaders`}>
-                    {cardsFor('leader', a)
-                      .filter((c) => !excludedIds.has(c.id))
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                  </optgroup>
-                ))}
-                {AGES.map((a) => (
-                  <optgroup key={`W-${a}`} label={`Age ${a} Wonders`}>
-                    {cardsFor('wonder', a)
-                      .filter((c) => !excludedIds.has(c.id))
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                  </optgroup>
-                ))}
+                {AGES.map((a) => {
+                  const skip = skippedCardFor('leader', a);
+                  return (
+                    <optgroup key={`L-${a}`} label={`Age ${a} Leaders`}>
+                      {skip && !excludedIds.has(skip.id) && (
+                        <option key={skip.id} value={skip.id}>{skip.name}</option>
+                      )}
+                      {cardsFor('leader', a)
+                        .filter((c) => !excludedIds.has(c.id))
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                    </optgroup>
+                  );
+                })}
+                {AGES.map((a) => {
+                  const skip = skippedCardFor('wonder', a);
+                  return (
+                    <optgroup key={`W-${a}`} label={`Age ${a} Wonders`}>
+                      {skip && !excludedIds.has(skip.id) && (
+                        <option key={skip.id} value={skip.id}>{skip.name}</option>
+                      )}
+                      {cardsFor('wonder', a)
+                        .filter((c) => !excludedIds.has(c.id))
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                    </optgroup>
+                  );
+                })}
               </select>
               {canClear && (
                 <button type="button" className="btn-antique btn-compact" onClick={clearCombo}>

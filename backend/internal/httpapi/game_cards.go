@@ -177,7 +177,7 @@ func (s *server) GetCardStats(ctx context.Context, req GetCardStatsRequestObject
 }
 
 func (s *server) GetCardDetail(ctx context.Context, req GetCardDetailRequestObject) (GetCardDetailResponseObject, error) {
-	if _, ok := ttacards.Lookup(req.CardId); !ok {
+	if _, ok := ttacards.LookupStatCard(req.CardId); !ok {
 		return GetCardDetail404JSONResponse{notFound404("unknown card")}, nil
 	}
 	var withIDs []string
@@ -188,7 +188,7 @@ func (s *server) GetCardDetail(ctx context.Context, req GetCardDetailRequestObje
 			if id == "" || seen[id] {
 				continue
 			}
-			if _, ok := ttacards.Lookup(id); !ok {
+			if _, ok := ttacards.LookupStatCard(id); !ok {
 				return GetCardDetail400JSONResponse{badRequestBody("unknown card in with: " + id)}, nil
 			}
 			seen[id] = true

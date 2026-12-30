@@ -78,3 +78,36 @@ func TestValidateWonders(t *testing.T) {
 		})
 	}
 }
+
+func TestSkippedCardsAreStatsOnly(t *testing.T) {
+	skipped := SkippedCards()
+	if len(skipped) != 8 {
+		t.Fatalf("got %d skipped cards, want 8", len(skipped))
+	}
+	for _, sc := range skipped {
+		if !IsSkipped(sc.ID) {
+			t.Errorf("IsSkipped(%q) = false, want true", sc.ID)
+		}
+		if _, ok := LookupStatCard(sc.ID); !ok {
+			t.Errorf("LookupStatCard(%q) = false, want true", sc.ID)
+		}
+		if _, ok := Lookup(sc.ID); ok {
+			t.Errorf("Lookup(%q) = true, want false for synthetic entry", sc.ID)
+		}
+	}
+	if IsSkipped("moses") {
+		t.Errorf("IsSkipped(moses) = true, want false")
+	}
+	if _, ok := LookupStatCard("moses"); !ok {
+		t.Errorf("LookupStatCard(moses) = false, want true")
+	}
+	if _, err := ValidateLeaders([]string{"none_leader_a"}); err == nil {
+		t.Errorf("ValidateLeaders accepted synthetic none_leader_a")
+	}
+	if _, err := ValidateWonders([]string{"none_wonder_a"}); err == nil {
+		t.Errorf("ValidateWonders accepted synthetic none_wonder_a")
+	}
+	if AgeRank(AgeA) != 0 || AgeRank(AgeI) != 1 || AgeRank(AgeII) != 2 || AgeRank(AgeIII) != 3 {
+		t.Errorf("unexpected AgeRank ordering: A=%d I=%d II=%d III=%d", AgeRank(AgeA), AgeRank(AgeI), AgeRank(AgeII), AgeRank(AgeIII))
+	}
+}
