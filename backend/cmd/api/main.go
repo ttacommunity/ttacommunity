@@ -230,7 +230,7 @@ func main() {
 	log.Info("api listening", "addr", ln.Addr().String())
 	serveMetrics(ctx, os.Getenv("METRICS_ADDR"), reg, log)
 	go httpapi.FinishDeletes(ctx, admins, log)
-	parser := cardvision.New(os.Getenv("GEMINI_API_KEY"), os.Getenv("GEMINI_MODEL"))
+	parser := cardvision.New(cardsGemini(os.Getenv))
 	if err := httpapi.Serve(ctx, ln, httpapi.NewMux(ratings, admins, signIns, discord, hub, twitchHub, visits, images, log, reg, time.Now, httpapi.WithCardParser(parser)), log); err != nil {
 		log.Error("api stopped", "err", err)
 		os.Exit(1)
@@ -826,3 +826,9 @@ func (d discordDeps) PublicKey() ed25519.PublicKey { return d.key }
 
 // Site is the site's origin, which replies link to.
 func (d discordDeps) Site() string { return d.site }
+
+// cardsGemini returns the Gemini key and model game screenshots are read with, both optional. The key is the cards'
+// own, never GEMINI_API_KEY, which is for Movies.
+func cardsGemini(getenv func(string) string) (key, model string) {
+	return getenv("CARDS_GEMINI_API_KEY"), getenv("CARDS_GEMINI_MODEL")
+}

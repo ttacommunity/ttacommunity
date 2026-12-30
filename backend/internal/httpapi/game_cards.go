@@ -462,7 +462,7 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	var upErr *cardvision.UpstreamError
 	switch {
 	case errors.Is(err, cardvision.ErrNotConfigured):
-		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured — enter your Gemini API key in Account settings or set GEMINI_API_KEY on the server")}, nil
+		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured — enter your Gemini API key in Account settings or set CARDS_GEMINI_API_KEY on the server")}, nil
 	case errors.Is(err, cardvision.ErrBadImage):
 		return PostMyGameCardsParse400JSONResponse{badRequestBody(err.Error())}, nil
 	case errors.As(err, &upErr):
