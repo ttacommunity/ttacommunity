@@ -27,5 +27,5 @@ images:
     newTag: sha-f2430103
     digest: sha256:7e2ca3b46f6b02ebf907b51400d885c02b4d550e39e4b8f6e345fdb8b495222a
   - name: ghcr.io/ttacommunity/ttacommunity/frames
-    newTag: sha-f2430103
-    digest: sha256:b2edba2ea4007e22ce6903e760ab3382e943c2aa6087bddbda352a7e83d3ea28
+    newTag: sha-49b6cbe1
+    digest: sha256:aa0116b286ea2fadc9d7c48311ccd9b70c2ce42c23db86c6aa4dd36b20340c50
