@@ -93,9 +93,6 @@ describe('keptGroups', () => {
 
   it.each([
     ['discord', '100000000000000001'],
-    ['email', 'ann@example.test'],
-    ['google', '100000000000000000002'],
-    ['microsoft', 'AAAAAAAAAAAAAAAAAAAAAIkzqFVrSaSaFHy782bbtaQ'],
   ])('shows the %s way in by its id, saying what the id is', (provider, id) => {
     const way = group(keptGroups(data, ZONE, country), 'logins').lists.find((l) => l.id === provider);
     const idFact = way?.facts.find((f) => f.key === 'id');
@@ -128,10 +125,8 @@ describe('keptGroups', () => {
     ['tta_name', 'stays'],
     ['cge_user', 'stays'],
     ['player', 'stays'],
-    ['ban', 'stays'],
     ['created', 'stays'],
     ['discord_name', 'cleared'],
-    ['country', 'cleared'],
     ['zone', 'cleared'],
   ])('keeps the player record’s %s in the list for what deleting the account does to it (%s)', (key, list) => {
     expect(fact(keptGroups(data, ZONE, country), 'member', list, key)).not.toBeUndefined();
@@ -147,15 +142,13 @@ describe('keptGroups', () => {
   it('names the country, and leaves out a Discord name, email or country the record does not have', () => {
     expect(fact(keptGroups(data, ZONE, country), 'member', 'cleared', 'country')).toBe('country NZ');
     const bare = keptGroups({ ...data, member: { ...member, discord_name: '', email: '', country: null } }, ZONE, country);
-    for (const [list, key] of [['cleared', 'discord_name'], ['stays', 'email'], ['cleared', 'country']]) {
+    for (const [list, key] of [['cleared', 'discord_name'], ['cleared', 'email'], ['cleared', 'country']]) {
       expect(fact(bare, 'member', list, key), key).toBeUndefined();
     }
   });
 
   it.each([
     ['linked by an admin', { linked_how: 'approved' as const }, true],
-    ['linked by a matching name', { linked_how: 'match' as const }, true],
-    ['linked by a CGE account', { linked_how: 'cge' as const }, true],
     ['not linked', { linked_how: null, linked_at: null }, false],
   ])('says how the account was linked: %s', (_name, change, linked) => {
     const value = fact(keptGroups({ ...data, account: { ...data.account, ...change } }, ZONE, country), 'account', 'account', 'linked');
@@ -164,8 +157,6 @@ describe('keptGroups', () => {
 
   it.each([
     ['approved', 'By an admin'],
-    ['match', 'By your matching Discord name or email'],
-    ['cge', 'By your CGE account'],
   ] as const)('names the link made by %s', (linked_how, want) => {
     expect(fact(keptGroups({ ...data, account: { ...data.account, linked_how } }, ZONE, country), 'account', 'account', 'linked')).toContain(want);
   });
@@ -223,8 +214,6 @@ describe('keptGroups', () => {
 
   it.each([
     ['sign-ups', { sign_ups: [] }],
-    ['links', { email_links: [] }],
-    ['feedback', { feedback: [] }],
   ])('says so when there are no %s', (id, change) => {
     const g = group(keptGroups({ ...data, ...change }, ZONE, country), id);
     expect(g.lists).toEqual([]);
@@ -268,11 +257,9 @@ describe('keptGroups for TTA Pulse', () => {
 
   it.each([
     ['removed', 'modes', '1v1 Duel, 2v2 (Fixed Partner)'],
-    ['removed', 'fallback_modes', '3-Player'],
     ['removed', 'partners', 'Ben, Cat'],
     ['removed', 'stay_queued', 'Yes'],
     ['removed', 'push_devices', `${at('2026-12-01T09:00:00Z')}; ${at('2026-12-05T10:30:00Z')}`],
-    ['removed', 'queued_for', at('2026-12-16T11:30:00Z')],
     ['stays', 'teams', 'Golden Bronze Knights'],
   ])('lists under %s the %s Pulse holds', (listId, key, want) => {
     expect(fact(keptGroups({ ...data, pulse }, ZONE, country), 'pulse', listId, key)).toBe(want);

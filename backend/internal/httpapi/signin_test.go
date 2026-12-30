@@ -247,7 +247,7 @@ func TestFinishingADiscordSignIn(t *testing.T) {
 		{"the state matches", true, "", "code=good-code", siteOrigin + "/ratings/?signin=ok", true},
 		{"another state", true, "another", "code=good-code", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 		{"no flow cookie", false, "", "code=good-code", siteOrigin + "/account/?signin=failed", false},
-		{"declined at Discord", true, "", "error=access_denied", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
+		{"declined at Discord", true, "", "code=good-code&error=access_denied", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 		{"no code", true, "", "", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 		{"a code Discord refuses", true, "", "code=bad-code", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 	}

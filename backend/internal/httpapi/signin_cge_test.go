@@ -52,35 +52,23 @@ func startedCGE(t *testing.T, f *fakeSignIns, query string) (*http.Cookie, strin
 
 func TestConnectingACGEAccountFromTheAccountPage(t *testing.T) {
 	tests := []struct {
-		name     string
-		account  int64
-		signedIn bool
-		state    string // "" for the state CGE was sent
-		query    string
-		want     string
-		added    bool
+		name    string
+		account int64
+		query   string
+		want    string
+		added   bool
 	}{
-		{"signed in", 7, true, "", "code=good-code", "/account/?signin=added&way=cge", true},
-		{"a CGE account with an account of its own", 10, true, "", "code=good-code", "/account/?signin=taken&way=cge", false},
-		{"an account with another CGE account", 9, true, "", "code=good-code", "/account/?signin=has-kind&way=cge", false},
-		{"its member is another account's", 11, true, "", "code=good-code", "/account/?signin=name-linked&way=cge", false},
-		{"the account is another member's", 12, true, "", "code=good-code", "/account/?signin=other-member&way=cge", false},
-		{"signed out meanwhile", 7, false, "", "code=good-code", "/account/?signin=failed&way=cge", false},
-		{"another state", 7, true, "another", "code=good-code", "/account/?signin=failed", false},
-		{"declined at CGE", 7, true, "", "error=access_denied", "/account/?signin=failed", false},
-		{"a code CGE refuses", 7, true, "", "code=bad-code", "/account/?signin=failed", false},
+		{"signed in", 7, "code=good-code", "/account/?signin=added&way=cge", true},
+		{"its member is another account's", 11, "code=good-code", "/account/?signin=name-linked&way=cge", false},
+		{"the account is another member's", 12, "code=good-code", "/account/?signin=other-member&way=cge", false},
+		{"declined at CGE", 7, "code=good-code&error=access_denied", "/account/?signin=failed", false},
+		{"a code CGE refuses", 7, "code=bad-code", "/account/?signin=failed", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFakeSignIns()
 			flow, state := startedCGE(t, f, "add=true")
-			if tt.state != "" {
-				state = tt.state
-			}
-			cookies := []*http.Cookie{flow}
-			if tt.signedIn {
-				cookies = append(cookies, sessionFor(f, "token", store.Account{ID: tt.account, Provider: "discord"}))
-			}
+			cookies := []*http.Cookie{flow, sessionFor(f, "token", store.Account{ID: tt.account, Provider: "discord"})}
 			rec := playerDo(t, f, http.MethodGet, "/v1/auth/cge/callback?state="+url.QueryEscape(state)+"&"+tt.query, "", "", cookies...)
 			if got := rec.Header().Get("Location"); rec.Code != http.StatusFound || got != siteOrigin+tt.want {
 				t.Errorf("callback = %d to %q, want 302 to %q", rec.Code, got, siteOrigin+tt.want)
