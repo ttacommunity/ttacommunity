@@ -406,7 +406,7 @@ function CGEConnection({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked:
           ? tr('Connect the CGE account you play Through the Ages with, to confirm your TTA username and sign in with it.')
           : tr('Connect the CGE account you play Through the Ages with: it proves your TTA username, so you are linked at once.')}{' '}
         <Tr
-          text="You sign in at CGE, which tells us only your username there, and asks whether we may put you into games: <1>TTA Pulse</1> needs that to start your games for you."
+          text="You sign in at CGE, which tells us only your username there and whether you own the New Leaders & Wonders expansion, and asks whether we may put you into games: <1>TTA Pulse</1> needs that to start your games for you."
           parts={[(words) => <a href="/pulse/">{words}</a>]}
         />
       </p>
@@ -496,6 +496,7 @@ function Details({ apiUrl, me, back, refresh }: DetailsProps) {
 /** WaysIn lists the ways into the account, a connected CGE account among them, each removable while another remains, adds Discord, Microsoft, Google or an email address, changes the email address, and asks for one when nobody could reach the player. */
 function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () => void }) {
   const { ways, canAdd } = waysIn(me);
+  const expansion = ways.find((w) => w.provider === 'cge')?.expansion;
   const dialog = useDialog();
   const [changing, setChanging] = useState(false);
   const [address, setAddress] = useState('');
@@ -527,7 +528,9 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
       <ul className="account-ways">
         {ways.map((w) => (
           <li key={w.provider} className="account-row">
-            <span className="account-way">{w.label}</span>
+            <span className="account-way">
+              {w.label} {w.expansion === 'owned' && <span className="tag">{tr('Expansion linked: New Leaders & Wonders')}</span>}
+            </span>
             {w.changeable && !changing && (
               <button type="button" className="btn-antique" onClick={() => setChanging(true)}>
                 {tr('Change')}
@@ -541,6 +544,14 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
           </li>
         ))}
       </ul>
+      {me.cge_ready && (expansion === 'missing' || expansion === 'unknown') && (
+        <Note title={expansion === 'missing' ? tr('No expansion linked') : tr('Do you have the expansion?')}>
+          {expansion === 'missing'
+            ? tr("CGE says your account doesn't own the New Leaders & Wonders expansion, which TTA Pulse and Blitz matches need. Once you have it, check again: CGE sends you straight back here.")
+            : tr("TTA Pulse and Blitz matches need the New Leaders & Wonders expansion, and CGE hasn't told us yet whether you own it. Check now: CGE sends you straight back here.")}{' '}
+          <a href={addWayInHref(apiUrl, 'cge')}>{expansion === 'missing' ? tr('Check with CGE again') : tr('Check with CGE')}</a>
+        </Note>
+      )}
       {SIGNERS.some((p) => canAdd[p]) && (
         <div className="account-row">
           {SIGNERS.filter((p) => canAdd[p]).map((p) => (

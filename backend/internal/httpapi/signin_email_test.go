@@ -329,10 +329,13 @@ func TestAddingDiscordFromTheAccountPage(t *testing.T) {
 
 func TestMeListsEveryWayIn(t *testing.T) {
 	f := newFakeSignIns()
+	owns := true
 	cookie := sessionFor(f, "token", store.Account{ID: 7, Provider: "email", Username: "player@example.test",
-		Logins: []store.LoginName{{Provider: "discord", Username: "player_one"}, {Provider: "email", Username: "player@example.test"}}})
+		Logins: []store.LoginName{{Provider: "cge", Username: "Player_One", OwnsExpansion: &owns}, {Provider: "email", Username: "player@example.test"}}})
 	rec := playerDo(t, f, http.MethodGet, "/v1/me", siteOrigin, "", cookie)
 	wantJSON(t, rec.Body.Bytes(), "provider", `"email"`)
-	wantJSON(t, rec.Body.Bytes(), "logins.0.provider", `"discord"`)
+	wantJSON(t, rec.Body.Bytes(), "logins.0.provider", `"cge"`)
+	wantJSON(t, rec.Body.Bytes(), "logins.0.owns_expansion", `true`)
+	wantJSON(t, rec.Body.Bytes(), "logins.1.owns_expansion", `null`)
 	wantJSON(t, rec.Body.Bytes(), "logins.1.username", `"player@example.test"`)
 }

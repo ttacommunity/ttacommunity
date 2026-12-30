@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"ttacommunity/backend/internal/cge"
 	"ttacommunity/backend/internal/challenges"
 	"ttacommunity/backend/internal/discord"
 	"ttacommunity/backend/internal/openid"
@@ -97,12 +98,12 @@ type SignIns interface {
 	OpenIDAuthURL(provider, state, verifier, nonce string) string
 	OpenIDUser(ctx context.Context, provider, code, verifier, nonce string) (openid.User, error)
 	// CGEReady reports whether connecting a CGE account is set up here; CGEAuthURL and CGELogin start and finish
-	// one, CGELogin answering CGE's id for the player and their CGE login.
+	// one, CGELogin answering who signed in at CGE.
 	CGEReady() bool
 	// PulseGames reports whether Pulse can make games here: without that, nobody is queued.
 	PulseGames() bool
 	CGEAuthURL(state, verifier string) string
-	CGELogin(ctx context.Context, code, verifier string) (id, login string, err error)
+	CGELogin(ctx context.Context, code, verifier string) (cge.Account, error)
 	// AddLogin adds a Discord, Microsoft, Google or CGE account to the account whose session hashes to tokenHash.
 	AddLogin(ctx context.Context, tokenHash []byte, id store.Identity, now time.Time) error
 	// RemoveOwnLogin removes one way into the account whose session hashes to tokenHash.
@@ -491,8 +492,8 @@ func (s *server) FinishCGESignIn(ctx context.Context, req FinishCGESignInRequest
 	}
 	p := req.Params
 	return s.finishFlow(ctx, "cge", cgePath, p.Code, p.State, p.Error, func(code, verifier string) (store.Identity, error) {
-		id, login, err := s.signIns.CGELogin(ctx, code, verifier)
-		return store.Identity{Provider: "cge", Subject: id, Username: login}, err
+		who, err := s.signIns.CGELogin(ctx, code, verifier)
+		return store.Identity{Provider: "cge", Subject: who.ID, Username: who.Login, OwnsExpansion: who.OwnsExpansion}, err
 	}), nil
 }
 

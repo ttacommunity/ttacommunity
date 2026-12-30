@@ -33,7 +33,6 @@ import {
   pulseCGEBlockMessage,
   pulseFailureNotice,
   pulseLaunchModal,
-  seasonExpansionNotice,
   LAUNCH_FAILURE_SEEN_KEY,
   seatPlace,
   bandPlace,
@@ -243,24 +242,6 @@ describe('pulse match results and spoiler-free mode', () => {
   });
 
   it.each([
-    { name: 'mix without mine (signed out)', season: { card_set: 'mix', slug: 's1' }, mine: undefined, matches: undefined, want: true },
-    { name: 'expansion without mine (signed out)', season: { card_set: 'expansion', slug: 's1' }, mine: undefined, matches: undefined, want: true },
-    { name: 'original season', season: { card_set: 'original', slug: 's1' }, mine: undefined, matches: undefined, want: false },
-    { name: 'rebalanced season', season: { card_set: 'rebalanced', slug: 's1' }, mine: undefined, matches: undefined, want: false },
-    { name: 'null season', season: null, mine: undefined, matches: undefined, want: false },
-    { name: 'mix with mine not queued, unconfirmed, no matches', season: { card_set: 'mix', slug: 's1' }, mine: { queued: false, one_account_confirmed: false }, matches: [], want: true },
-    { name: 'mix with mine already queued', season: { card_set: 'mix', slug: 's1' }, mine: { queued: true, one_account_confirmed: false }, matches: [], want: false },
-    { name: 'mix with mine already confirmed for season', season: { card_set: 'mix', slug: 's1' }, mine: { queued: false, one_account_confirmed: true }, matches: [], want: false },
-    { name: 'mix with finished match in same season', season: { card_set: 'mix', slug: 's1' }, mine: { queued: false, one_account_confirmed: false, latest_match: { ...base2v2, season_slug: 's1', state: 'finished' as const } }, matches: [], want: false },
-    { name: 'mix with running match in same season', season: { card_set: 'mix', slug: 's1' }, mine: { queued: false, one_account_confirmed: false, latest_match: { ...base2v2, season_slug: 's1', state: 'running' as const } }, matches: [], want: false },
-    { name: 'mix with failed match in same season', season: { card_set: 'mix', slug: 's1' }, mine: { queued: false, one_account_confirmed: false, latest_match: { ...base2v2, season_slug: 's1', state: 'failed' as const } }, matches: [], want: true },
-    { name: 'mix with finished match in a different season', season: { card_set: 'mix', slug: 's1' }, mine: { queued: false, one_account_confirmed: false, latest_match: { ...base2v2, season_slug: 's0', state: 'finished' as const } }, matches: [], want: true },
-    { name: 'mix with earlier finished match in same season when latest failed', season: { card_set: 'mix', slug: 's1' }, mine: { queued: false, one_account_confirmed: false, latest_match: { ...base2v2, match_id: 10, season_slug: 's1', state: 'failed' as const }, my_seats: [{ match_id: 9, seat: 1 }] }, matches: [{ match_id: 9, season_slug: 's1', state: 'finished' as const }], want: false },
-  ])('seasonExpansionNotice: $name', ({ season, mine, matches, want }) => {
-    expect(seasonExpansionNotice(season, mine, matches)).toBe(want);
-  });
-
-  it.each([
     { name: '409 one-account required', err: new PulseQueueError('confirm the one-account rule before joining TTA Pulse', 409), want: true },
     { name: '409 other conflict', err: new PulseQueueError('this slot is already launching', 409), want: false },
     { name: '400 with same text', err: new PulseQueueError('confirm the one-account rule before joining TTA Pulse', 400), want: false },
@@ -286,6 +267,8 @@ describe('pulse match results and spoiler-free mode', () => {
     dismissLaunchFailureModal(first?.key ?? '', storage);
     expect(store.get(LAUNCH_FAILURE_SEEN_KEY)).toBe('blocked:expansion_missing:146');
     expect(pulseLaunchModal(blockedMine, storage)).toBeNull();
+
+    expect(pulseLaunchModal({ cge_block_reason: 'expansion_missing', latest_match: { ...base2v2, state: 'finished' } }, null)).toBeNull();
 
     const failedMine = {
       cge_block_reason: null,

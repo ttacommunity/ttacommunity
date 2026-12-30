@@ -23,10 +23,10 @@ const member: NonNullable<MyData['member']> = {
 const data: MyData = {
   account: { created_at: '2026-10-18T12:00:00Z', country: null, zone: null, linked_how: 'approved', linked_at: '2026-10-18T13:00:00Z', auto_link: true, rating_decimals: 0, rating_delta: 'none' },
   logins: [
-    { provider: 'discord', id: '100000000000000001', username: 'player_one', display_name: 'Player One', email: '', created_at: '2026-10-18T12:00:00Z', signed_in_at: '2026-10-20T12:00:00Z' },
-    { provider: 'email', id: 'ann@example.test', username: 'ann@example.test', display_name: '', email: '', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z' },
-    { provider: 'google', id: '100000000000000000002', username: 'Ann', display_name: '', email: 'ann@gmail.example', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z' },
-    { provider: 'microsoft', id: 'AAAAAAAAAAAAAAAAAAAAAIkzqFVrSaSaFHy782bbtaQ', username: 'Ann', display_name: '', email: '', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z' },
+    { provider: 'discord', id: '100000000000000001', username: 'player_one', display_name: 'Player One', email: '', created_at: '2026-10-18T12:00:00Z', signed_in_at: '2026-10-20T12:00:00Z', owns_expansion: null },
+    { provider: 'email', id: 'ann@example.test', username: 'ann@example.test', display_name: '', email: '', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z', owns_expansion: null },
+    { provider: 'google', id: '100000000000000000002', username: 'Ann', display_name: '', email: 'ann@gmail.example', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z', owns_expansion: null },
+    { provider: 'microsoft', id: 'AAAAAAAAAAAAAAAAAAAAAIkzqFVrSaSaFHy782bbtaQ', username: 'Ann', display_name: '', email: '', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z', owns_expansion: null },
   ],
   member,
   sign_ups: [{ tournament: 'US Open 2027', name: 'Ann', signed_up_at: '2026-10-18T12:45:00Z' }],
@@ -71,6 +71,15 @@ describe('keptGroups', () => {
   it('lists the player record and its challenge dominations first, as the part a player knows best, and leaves them out before a link', () => {
     expect(keptGroups(data, ZONE, country).map((g) => g.id)).toEqual(['member', 'challenges', 'account', 'logins', 'sign-ups', 'sessions', 'links', 'feedback']);
     expect(keptGroups({ ...data, member: null }, ZONE, country).map((g) => g.id)).toEqual(['account', 'logins', 'sign-ups', 'sessions', 'links', 'feedback']);
+  });
+
+  it.each([
+    { owns: true, want: 'Yes' },
+    { owns: false, want: 'No' },
+    { owns: null, want: undefined },
+  ])('says whether CGE told us the player owns the expansion: $owns', ({ owns, want }) => {
+    const groups = keptGroups({ ...data, logins: data.logins.slice(0, 1).map((l) => ({ ...l, provider: 'cge' as const, owns_expansion: owns })) }, ZONE, country);
+    expect(fact(groups, 'logins', 'cge', 'owns_expansion')).toBe(want);
   });
 
   it('gives every group a rule saying when what it lists is removed', () => {

@@ -129,6 +129,7 @@ function loginFacts(l: MyData['logins'][number], when: (instant: string) => stri
   if (l.username !== l.id) facts.push(fact('name', tr('Name'), l.username));
   if (l.display_name !== '') facts.push(fact('display_name', tr('Display name'), l.display_name));
   if (l.email !== '') facts.push(fact('email', tr('Email it gave us'), l.email));
+  if (l.owns_expansion !== null) facts.push(fact('owns_expansion', tr('Owns the New Leaders & Wonders expansion'), l.owns_expansion ? tr('Yes') : tr('No')));
   facts.push(fact('added', tr('Added'), when(l.created_at)), fact('last_used', tr('Last used'), when(l.signed_in_at)));
   return facts;
 }

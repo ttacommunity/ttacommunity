@@ -9878,6 +9878,8 @@ export interface components {
             display_name: string;
             /** @description The address we may write to through this way in, the email login's or the one Microsoft or Google vouches for; empty when none */
             email: string;
+            /** @description Whether CGE says the player owns the New Leaders & Wonders expansion; null when it has not said, and for every other way in */
+            owns_expansion: boolean | null;
         };
         EmailSignInAsk: {
             email: string;
@@ -10120,6 +10122,8 @@ export interface components {
              * @description When it was last used to sign in
              */
             signed_in_at: string;
+            /** @description Whether CGE says the player owns the New Leaders & Wonders expansion; null when it has not said, and for every other way in */
+            owns_expansion: boolean | null;
         };
         /** @description The member the account is linked to, with every field it holds */
         MyDataMember: {

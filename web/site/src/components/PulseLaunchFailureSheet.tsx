@@ -3,10 +3,12 @@ import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import { useRef } from 'react';
 import Sheet from '@ttac/shared/Sheet';
+import { signInHref } from '../lib/account';
 import { TTA_DISCORD } from '../lib/links';
 import type { PulseLaunchModal } from '../lib/pulse';
 
 interface Props {
+  apiUrl: string;
   modal: PulseLaunchModal;
   opener: HTMLElement;
   onClose: () => void;
@@ -22,7 +24,7 @@ function modalTitle(modal: PulseLaunchModal): string {
 }
 
 /** PulseLaunchFailureSheet explains a CGE refusal pause or failed launch in a friendly modal sheet. */
-export default function PulseLaunchFailureSheet({ modal, opener, onClose }: Props) {
+export default function PulseLaunchFailureSheet({ apiUrl, modal, opener, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closedByButton = useRef(false);
 
@@ -48,7 +50,12 @@ export default function PulseLaunchFailureSheet({ modal, opener, onClose }: Prop
               {tr('Account Settings')}
             </a>
           )}
-          {modal.kind === 'blocked' && modal.reason !== 'player_not_linked' && (
+          {modal.kind === 'blocked' && modal.reason === 'expansion_missing' && (
+            <a className="btn-quiet" href={signInHref(apiUrl, 'cge', '/pulse/')}>
+              {tr('Check with CGE again')}
+            </a>
+          )}
+          {modal.kind === 'blocked' && modal.reason !== 'player_not_linked' && modal.reason !== 'expansion_missing' && (
             <a className="btn-quiet" href={TTA_DISCORD} target="_blank" rel="noopener noreferrer">
               {tr('Join Discord')}
             </a>
@@ -64,18 +71,15 @@ export default function PulseLaunchFailureSheet({ modal, opener, onClose }: Prop
           <>
             <p>
               <Tr
-                text="We tried to launch your Through the Ages game, but CGE let us know your account doesn't currently own the <1>New Leaders & Wonders</1> expansion."
+                text="CGE says your account doesn't own the <1>New Leaders & Wonders</1> expansion."
                 parts={[(words) => <strong>{words}</strong>]}
               />
             </p>
             <p>
-              {tr("Because this TTA Pulse season uses expansion cards, every player in a match needs the expansion on CGE to start a game. Your match didn't count for anyone, and we've temporarily paused your queue for expansion seasons so future slots aren't interrupted.")}
+              {tr("This TTA Pulse season uses its cards, so every player in a match needs it. You can't join the queue without it.")}
             </p>
             <p>
-              <Tr
-                text="Once you've unlocked <1>New Leaders & Wonders</1> on your CGE account, just reach out to an admin on Discord (or via the Feedback button) and we'll happily re-enable your account right away."
-                parts={[(words) => <strong>{words}</strong>]}
-              />
+              {tr('Once you have it, check again: CGE sends you straight back here.')}
             </p>
           </>
         )}

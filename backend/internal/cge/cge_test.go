@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -102,12 +104,44 @@ func TestLoginIsWhoSignedIn(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotID, got, err := client(t, stub(t, tt.me, tt.meStatus)).Login(context.Background(), tt.code, tt.verifier)
-			if gotID != tt.wantID || got != tt.want || (err != nil) != tt.wantErr {
-				t.Errorf("Login = %q, %q, %v; want %q, %q, error %v", gotID, got, err, tt.wantID, tt.want, tt.wantErr)
+			got, err := client(t, stub(t, tt.me, tt.meStatus)).Login(context.Background(), tt.code, tt.verifier)
+			if got.ID != tt.wantID || got.Login != tt.want || (err != nil) != tt.wantErr {
+				t.Errorf("Login = %q, %q, %v; want %q, %q, error %v", got.ID, got.Login, err, tt.wantID, tt.want, tt.wantErr)
 			}
 		})
 	}
+}
+
+func TestLoginSaysWhetherThePlayerOwnsTheExpansion(t *testing.T) {
+	yes, no := true, false
+	tests := []struct {
+		name       string
+		expansions any
+		want       *bool
+	}{
+		{"it is listed", []string{"tta2"}, &yes},
+		{"it is listed among others", []string{"another", "tta2"}, &yes},
+		{"none is", []string{}, &no},
+		{"only another is", []string{"another"}, &no},
+		{"CGE does not say", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			me := map[string]any{"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player", "expansions": tt.expansions}
+			got, err := client(t, stub(t, me, http.StatusOK)).Login(context.Background(), "good-code", "the-verifier")
+			if err != nil || !reflect.DeepEqual(got.OwnsExpansion, tt.want) {
+				t.Errorf("Login's OwnsExpansion for %v = %s, %v; want %s", tt.expansions, said(got.OwnsExpansion), err, said(tt.want))
+			}
+		})
+	}
+}
+
+// said is an answer that may be missing, for a failure message.
+func said(b *bool) string {
+	if b == nil {
+		return "unknown"
+	}
+	return strconv.FormatBool(*b)
 }
 
 func TestNewRefusesAConfigThatCouldLeakTheSecret(t *testing.T) {

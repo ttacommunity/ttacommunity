@@ -22,7 +22,7 @@
 "Account","Check your inbox: open the link sent to {email} within the hour to change to it.","","请查收邮件：在一小时内打开发送到 {email} 的链接，即可改用该邮箱。","","",""
 "Account","Check your inbox: open the link sent to {email} within the hour to add it.","","请查收邮件：在一小时内打开发送到 {email} 的链接，即可添加该邮箱。","","",""
 "Account","Only you see this tab: your resignations and time-outs are on no public page.","","只有你能看到此标签页：你的认输和超时不会出现在任何公开页面上。","","",""
-"Account","You sign in at CGE, which tells us only your username there, and asks whether we may put you into games: <1>TTA Pulse</1> needs that to start your games for you.","","你将在 CGE 登录，它只会把你在 CGE 的用户名告诉我们，并询问是否允许我们将你加入对局：<1>TTA Pulse</1> 需要这项权限才能为你开局。","","",""
+"Account","You sign in at CGE, which tells us only your username there and whether you own the New Leaders & Wonders expansion, and asks whether we may put you into games: <1>TTA Pulse</1> needs that to start your games for you.","","你将在 CGE 登录，它只会把你在 CGE 的用户名以及你是否拥有 New Leaders & Wonders 扩展告诉我们，并询问是否允许我们将你加入对局：<1>TTA Pulse</1> 需要这项权限才能为你开局。","","",""
 "Account","With {partner}","","搭档：{partner}","","",""
 "Account","Proposed ""{name}"": waiting for {partner} to accept.","","已提议“{name}”：等待 {partner} 接受。","","",""
 "Account","Signed in with {provider} as {username}","","已使用 {provider} 登录，用户名为 {username}","","",""

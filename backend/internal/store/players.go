@@ -26,6 +26,8 @@ const sessionRenewal = 24 * time.Hour
 type Identity struct {
 	Provider, Subject, Username, DisplayName string
 	Email                                    string
+	// OwnsExpansion is whether CGE says the player owns the New Leaders & Wonders expansion; nil when it does not say.
+	OwnsExpansion *bool
 }
 
 // Account is a signed-in player as the site shows them: their account, their names where this session signed in,
@@ -62,6 +64,8 @@ type LoginName struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
 	Email       string `json:"email"`
+	// OwnsExpansion is Identity's, as of the last sign-in this way.
+	OwnsExpansion *bool `json:"owns_expansion"`
 }
 
 // LinkedMember is the member an account is linked to: their TTA username, and the ratings' spelling and player id
@@ -245,10 +249,10 @@ func autoLink(ctx context.Context, tx pgx.Tx, account int64, id Identity, was st
 func knownLogin(ctx context.Context, tx pgx.Tx, id Identity, now time.Time) (login, account int64, was string, err error) {
 	err = tx.QueryRow(ctx, `
 		WITH old AS (SELECT login_id, username FROM logins WHERE provider = $1 AND subject = $2 FOR UPDATE)
-		UPDATE logins l SET username = $3, display_name = $4, email = $5, signed_in_at = $6
+		UPDATE logins l SET username = $3, display_name = $4, email = $5, signed_in_at = $6, owns_expansion = $7
 		FROM old WHERE l.login_id = old.login_id
 		RETURNING l.login_id, l.account_id, old.username`,
-		id.Provider, id.Subject, id.Username, id.DisplayName, contactEmail(id), now).Scan(&login, &account, &was)
+		id.Provider, id.Subject, id.Username, id.DisplayName, contactEmail(id), now, id.OwnsExpansion).Scan(&login, &account, &was)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, 0, "", nil
 	}
@@ -278,9 +282,9 @@ func newLogin(ctx context.Context, tx pgx.Tx, id Identity, now time.Time) (login
 		}
 	}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO logins (account_id, provider, subject, username, display_name, email, created_at, signed_in_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING login_id`,
-		account, id.Provider, id.Subject, id.Username, id.DisplayName, contactEmail(id), now).Scan(&login)
+		INSERT INTO logins (account_id, provider, subject, username, display_name, email, created_at, signed_in_at, owns_expansion)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8) RETURNING login_id`,
+		account, id.Provider, id.Subject, id.Username, id.DisplayName, contactEmail(id), now, id.OwnsExpansion).Scan(&login)
 	if err != nil {
 		return 0, 0, fmt.Errorf("recording a first sign-in: %w", err)
 	}
@@ -325,10 +329,11 @@ func addLogin(ctx context.Context, tx pgx.Tx, account int64, id Identity, now ti
 		}
 	}
 	err := tx.QueryRow(ctx, `
-		INSERT INTO logins (account_id, provider, subject, username, display_name, email, created_at, signed_in_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-		ON CONFLICT (provider, subject) DO UPDATE SET username = excluded.username, display_name = excluded.display_name, email = excluded.email
-		RETURNING login_id`, account, id.Provider, id.Subject, id.Username, id.DisplayName, contactEmail(id), now).Scan(&login)
+		INSERT INTO logins (account_id, provider, subject, username, display_name, email, created_at, signed_in_at, owns_expansion)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)
+		ON CONFLICT (provider, subject) DO UPDATE SET username = excluded.username, display_name = excluded.display_name, email = excluded.email,
+			signed_in_at = excluded.signed_in_at, owns_expansion = excluded.owns_expansion
+		RETURNING login_id`, account, id.Provider, id.Subject, id.Username, id.DisplayName, contactEmail(id), now, id.OwnsExpansion).Scan(&login)
 	if err != nil {
 		return 0, fmt.Errorf("adding a way in: %w", err)
 	}
@@ -386,7 +391,8 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 			coalesce(m.banned, false), coalesce(m.ban_reason, ''),
 			coalesce(a.role, ''),
 			(SELECT json_agg(json_build_object('provider', w.provider, 'username', w.username, 'display_name', w.display_name,
-			                                   'email', CASE w.provider WHEN 'email' THEN w.subject ELSE w.email END) ORDER BY w.provider)
+			                                   'email', CASE w.provider WHEN 'email' THEN w.subject ELSE w.email END,
+			                                   'owns_expansion', w.owns_expansion) ORDER BY w.provider)
 			 FROM logins w WHERE w.account_id = ac.account_id),
 			coalesce(ac.news_seen_at, ac.created_at), ac.banner_dismissed,
 			(SELECT count(*)::int FROM news n WHERE n.published_at <= $2 AND n.published_at > coalesce(ac.news_seen_at, ac.created_at)

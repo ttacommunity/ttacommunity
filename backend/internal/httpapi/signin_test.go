@@ -545,11 +545,11 @@ func TestMyDataAnswersWithEverythingKept(t *testing.T) {
 	f := newFakeSignIns()
 	// The store's times come in the server's zone; the api answers in UTC.
 	at := time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)
-	later, cge := at.Add(time.Hour), 501
+	later, cge, owns := at.Add(time.Hour), 501, true
 	f.kept = store.KeptData{
 		Account: store.KeptAccount{CreatedAt: at, LinkedHow: "approved", LinkedAt: &later, AutoLink: true},
 		Logins: []store.KeptLogin{{Provider: "discord", Subject: "100000000000000001", Username: "player_one", DisplayName: "Player One",
-			CreatedAt: at, SignedInAt: later}},
+			CreatedAt: at, SignedInAt: later}, {Provider: "cge", OwnsExpansion: &owns}},
 		Member: &store.Member{Name: "Ann", CGEUser: &cge, Player: "Ann", DiscordName: "player_one", Email: "ann@example.test",
 			Country: "NZ", Zone: "Pacific/Auckland", Banned: true, BanReason: "Abusive", BannedAt: &later, CreatedAt: at},
 		SignUps:    []store.KeptSignUp{{Tournament: "US Open 2026", Name: "Ann", SignedUpAt: at}},
@@ -568,6 +568,8 @@ func TestMyDataAnswersWithEverythingKept(t *testing.T) {
 		"account.auto_link":        `true`,
 		"logins.0.id":              `"100000000000000001"`,
 		"logins.0.signed_in_at":    `"2026-10-18T13:00:00Z"`,
+		"logins.0.owns_expansion":  `null`,
+		"logins.1.owns_expansion":  `true`,
 		"member.email":             `"ann@example.test"`,
 		"member.cge_user":          `501`,
 		"member.country":           `"NZ"`,
