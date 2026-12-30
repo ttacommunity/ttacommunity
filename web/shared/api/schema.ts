@@ -11100,6 +11100,10 @@ export interface components {
             /** @description Change in conservative rating (r - 3*RD) from this match; null until the match finishes */
             conservative_delta?: number | null;
             delta_provisional?: boolean;
+            /** @description Change in Upset Shield charges from this match (+1 earned, -1 to -5 spent); null when unchanged */
+            shield_delta?: number | null;
+            /** @description Upset Shield charges remaining after this match when shield_delta is non-null */
+            shield_after?: number | null;
         };
         /** @enum {string} */
         PulseMatchState: "prepared" | "running" | "finished" | "cancelled" | "failed";
@@ -11329,6 +11333,8 @@ export interface components {
             conservative_rating: number;
             inactivity_tier: number;
             inactivity_penalty: number;
+            /** @description Current Upset Shield charges for this mode; null on overall */
+            upset_shield?: number | null;
             mode_bonus: number;
             /** @enum {string|null} */
             mode_primary?: "1v1" | "3p" | "4p" | null;
@@ -11371,6 +11377,8 @@ export interface components {
             conservative_rating: number;
             inactivity_tier: number;
             inactivity_penalty: number;
+            /** @description Current Upset Shield charges for this fixed pair */
+            upset_shield: number;
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
@@ -11389,6 +11397,7 @@ export interface components {
             calibration_max_per_opponent: number;
             conservative_factor: number;
             max_inactivity_tier: number;
+            max_upset_shield: number;
             entries: components["schemas"]["PulseStandingRow"][];
             pairs: components["schemas"]["PulsePairStandingRow"][];
         };

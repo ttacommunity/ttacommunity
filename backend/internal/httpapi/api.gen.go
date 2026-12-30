@@ -7748,6 +7748,7 @@ type PulseLeaderboard struct {
 	ConservativeFactor        float32                `json:"conservative_factor"`
 	Entries                   []PulseStandingRow     `json:"entries"`
 	MaxInactivityTier         int                    `json:"max_inactivity_tier"`
+	MaxUpsetShield            int                    `json:"max_upset_shield"`
 	Mode                      PulseLeaderboardMode   `json:"mode"`
 	Pairs                     []PulsePairStandingRow `json:"pairs"`
 	SeasonName                string                 `json:"season_name"`
@@ -7818,6 +7819,12 @@ type PulseMatchPlayer struct {
 	Score       *int     `json:"score"`
 	Seat        int      `json:"seat"`
 
+	// ShieldAfter Upset Shield charges remaining after this match when shield_delta is non-null
+	ShieldAfter *int `json:"shield_after"`
+
+	// ShieldDelta Change in Upset Shield charges from this match (+1 earned, -1 to -5 spent); null when unchanged
+	ShieldDelta *int `json:"shield_delta"`
+
 	// Standing CGE's standing, as CGE sent it
 	Standing *int `json:"standing"`
 	Team     *int `json:"team"`
@@ -7870,7 +7877,10 @@ type PulsePairStandingRow struct {
 	Rating         float32  `json:"rating"`
 	Rd             *float32 `json:"rd"`
 	TeamName       *string  `json:"team_name"`
-	Wins           int      `json:"wins"`
+
+	// UpsetShield Current Upset Shield charges for this fixed pair
+	UpsetShield int `json:"upset_shield"`
+	Wins        int `json:"wins"`
 }
 
 // PulsePeak defines model for PulsePeak.
@@ -8018,7 +8028,10 @@ type PulseStandingRow struct {
 	// RawRangeSealedNow Projected raw rating if the season sealed right now (absent once sealed or when no uncalibrated impact applies)
 	RawRangeSealedNow *float32 `json:"raw_range_sealed_now"`
 	Rd                *float32 `json:"rd"`
-	Wins              int      `json:"wins"`
+
+	// UpsetShield Current Upset Shield charges for this mode; null on overall
+	UpsetShield *int `json:"upset_shield"`
+	Wins        int  `json:"wins"`
 }
 
 // PulseStandingRowModePrimary defines model for PulseStandingRow.ModePrimary.

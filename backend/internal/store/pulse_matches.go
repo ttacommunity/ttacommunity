@@ -38,6 +38,8 @@ type PulseMatchPlayerRow struct {
 	RatingDelta       *float64
 	ConservativeDelta *float64
 	DeltaProvisional  bool
+	ShieldDelta       *int
+	ShieldAfter       *int
 }
 
 // PulseMatchRow is one Pulse match with its seated players, computed 2v2 totals and any ruling.
@@ -331,6 +333,11 @@ func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, where string, arg
 				matches[i].Players[j].RatingDelta = &v
 				matches[i].Players[j].ConservativeDelta = &cv
 				matches[i].Players[j].DeltaProvisional = d.Provisional
+				if d.ShieldDelta != 0 {
+					sd, sa := d.ShieldDelta, d.ShieldAfter
+					matches[i].Players[j].ShieldDelta = &sd
+					matches[i].Players[j].ShieldAfter = &sa
+				}
 			}
 		}
 	}

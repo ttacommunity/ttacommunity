@@ -30,6 +30,14 @@ const (
 	MaxInactivityTier = 5
 	// MaxInactivityTierFFA is the lower maximum inactivity tier for less populated 3p and 4p tracks.
 	MaxInactivityTierFFA = 3
+	// UpsetShieldMinExpected is the expected win probability (E >= 0.90) above which a matchup counts as heavy favorite for Upset Shield.
+	UpsetShieldMinExpected = 0.90
+	// UpsetShieldMax is the maximum Upset Shield charges a player or fixed pair can bank per mode track.
+	UpsetShieldMax = 10
+	// UpsetShieldMaxSpend is the maximum Upset Shield charges consumed by a single upset loss.
+	UpsetShieldMaxSpend = 5
+	// UpsetShieldMitigationPerCharge is the upset-loss weight reduction per spent charge (up to 50% at 5 charges).
+	UpsetShieldMitigationPerCharge = 0.10
 )
 
 // CalibrationThresholdForMode returns 3 for 4p, 4 for 3p, and 5 for overall/1v1/2v2.
@@ -124,6 +132,8 @@ type MatchDelta struct {
 	Delta             float64
 	ConservativeDelta float64
 	Provisional       bool
+	ShieldDelta       int
+	ShieldAfter       int
 }
 
 const (
@@ -161,6 +171,7 @@ type StandingRow struct {
 	ConservativeRating   float64
 	InactivityTier       int
 	InactivityPenalty    float64
+	UpsetShield          *int
 	ModeBonus            float64
 	ModePrimary          *string
 	Mode1v1Score         *float64
@@ -198,6 +209,7 @@ type PairStandingRow struct {
 	ConservativeRating   float64
 	InactivityTier       int
 	InactivityPenalty    float64
+	UpsetShield          int
 	Provisional          bool
 	CalibrationGames     int
 	CalibrationTarget    int
@@ -218,6 +230,7 @@ type SeasonStandings struct {
 	CalibrationMaxPerOpponent int
 	ConservativeFactor        float64
 	MaxInactivityTier         int
+	MaxUpsetShield            int
 	// Settled is false when the calibration solver hit its limit of rounds before the priors stopped moving.
 	Settled bool
 }
@@ -244,6 +257,7 @@ type ratingState struct {
 	hasRD          bool
 	lastPlayed     time.Time
 	inactivityTier int
+	upsetShield    int
 	places         [4]int
 }
 
@@ -703,6 +717,61 @@ func updateGlicko2(st *ratingState, opps []oppOutcome) {
 	st.rating = r
 	st.rd = rd
 	st.vol = vol
+}
+
+func expectedOutcomeScore(st *ratingState, o oppOutcome) float64 {
+	muSelf := (st.rating - 1500.0) / glickoScale
+	if o.hasSelfRating {
+		muSelf = (o.selfRating - 1500.0) / glickoScale
+	}
+	muJ := (o.rating - 1500.0) / glickoScale
+	g := glickoG(o.rd / glickoScale)
+	ts := o.teamScale
+	if ts == 0 {
+		ts = 1.0
+	}
+	return 1.0 / (1.0 + math.Exp(-ts*g*(muSelf-muJ)))
+}
+
+// applyUpsetShield updates a calibrated favorite's shield charges and scales upset-loss weights.
+func applyUpsetShield(st *ratingState, opps []oppOutcome, calTarget int) ([]oppOutcome, int, int) {
+	if st.calCredits < calTarget || len(opps) == 0 {
+		return opps, 0, st.upsetShield
+	}
+	var upsetIdxs []int
+	wonHeavy := false
+	for i, o := range opps {
+		if expectedOutcomeScore(st, o) < UpsetShieldMinExpected {
+			continue
+		}
+		if o.score == 0.0 {
+			upsetIdxs = append(upsetIdxs, i)
+		} else if o.score == 1.0 {
+			wonHeavy = true
+		}
+	}
+	if len(upsetIdxs) > 0 {
+		if st.upsetShield <= 0 {
+			return opps, 0, 0
+		}
+		spent := min(st.upsetShield, UpsetShieldMaxSpend)
+		scale := 1.0 - float64(spent)*UpsetShieldMitigationPerCharge
+		adjusted := slices.Clone(opps)
+		for _, idx := range upsetIdxs {
+			w := adjusted[idx].weight
+			if w == 0 {
+				w = 1.0
+			}
+			adjusted[idx].weight = w * scale
+		}
+		st.upsetShield -= spent
+		return adjusted, -spent, st.upsetShield
+	}
+	if wonHeavy && st.upsetShield < UpsetShieldMax {
+		st.upsetShield++
+		return opps, 1, st.upsetShield
+	}
+	return opps, 0, st.upsetShield
 }
 
 // --- Shared Match Processing & Two-Pass Runner ---
@@ -1255,6 +1324,7 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 		CalibrationMaxPerOpponent: CalibrationMaxPerOpponent,
 		ConservativeFactor:        ConservativeMultiplier,
 		MaxInactivityTier:         MaxInactivityTier,
+		MaxUpsetShield:            UpsetShieldMax,
 		Settled:                   s1.Settled && s3.Settled && s4.Settled,
 	}
 }
@@ -1354,6 +1424,7 @@ func buildStandings(
 			placements = []int{st.places[0], st.places[1], st.places[2], st.places[3]}
 		}
 
+		shield := st.upsetShield
 		indRows = append(indRows, StandingRow{
 			PlayerID:             st.id,
 			Name:                 st.name,
@@ -1362,6 +1433,7 @@ func buildStandings(
 			ConservativeRating:   round1(cons),
 			InactivityTier:       tier,
 			InactivityPenalty:    penalty,
+			UpsetShield:          &shield,
 			Provisional:          provisional,
 			CalibrationGames:     calGames,
 			CalibrationTarget:    calTarget,
@@ -1433,6 +1505,7 @@ func buildStandings(
 			ConservativeRating:   round1(cons),
 			InactivityTier:       tier,
 			InactivityPenalty:    penalty,
+			UpsetShield:          st.upsetShield,
 			Provisional:          provisional,
 			CalibrationGames:     calGames,
 			CalibrationTarget:    calTarget,
@@ -1478,6 +1551,7 @@ func buildStandings(
 		CalibrationMaxPerOpponent: maxPerOpp,
 		ConservativeFactor:        ConservativeMultiplier,
 		MaxInactivityTier:         maxTier,
+		MaxUpsetShield:            UpsetShieldMax,
 	}
 }
 
@@ -1570,11 +1644,14 @@ func applyFFAMatch(
 		if !(batchCal && hasPrior && st.calCredits < calTarget) {
 			key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
 			before, beforeRD := st.rating, st.rd
-			updater(st, opps)
+			adjusted, shieldDelta, shieldAfter := applyUpsetShield(st, opps, calTarget)
+			updater(st, adjusted)
 			res.deltas[key] = MatchDelta{
 				Delta:             round1(st.rating - before),
 				ConservativeDelta: round1((st.rating - ConservativeMultiplier*st.rd) - (before - ConservativeMultiplier*beforeRD)),
 				Provisional:       anyUncal,
+				ShieldDelta:       shieldDelta,
+				ShieldAfter:       shieldAfter,
 			}
 		}
 
@@ -1739,11 +1816,14 @@ func apply2v2Match(
 			if !(batchCal && hasPrior && st.calCredits < calTarget) {
 				key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
 				before, beforeRD := st.rating, st.rd
-				updater(st, opps)
+				adjusted, shieldDelta, shieldAfter := applyUpsetShield(st, opps, calTarget)
+				updater(st, adjusted)
 				res.deltas[key] = MatchDelta{
 					Delta:             round1(st.rating - before),
 					ConservativeDelta: round1((st.rating - ConservativeMultiplier*st.rd) - (before - ConservativeMultiplier*beforeRD)),
 					Provisional:       anyUncal,
+					ShieldDelta:       shieldDelta,
+					ShieldAfter:       shieldAfter,
 				}
 			}
 			st.record2v2Calibration(oppPair, maxPerOpp)
@@ -1783,7 +1863,8 @@ func apply2v2Match(
 			}
 			_, hasPrior := pairPriors[k]
 			if !(batchCal && hasPrior && st.calCredits < calTarget) {
-				updater(st, opps)
+				adjusted, _, _ := applyUpsetShield(st, opps, calTarget)
+				updater(st, adjusted)
 			}
 			st.record2v2Calibration(oppK, maxPerOpp)
 			recordWDL(st, score, m.FinishedAt, maxTier)

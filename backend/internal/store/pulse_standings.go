@@ -47,6 +47,7 @@ type PulseLeaderboard struct {
 	CalibrationMaxPerOpponent int
 	ConservativeFactor        float64
 	MaxInactivityTier         int
+	MaxUpsetShield            int
 	Individual                []pulse.StandingRow
 	Pairs                     []pulse.PairStandingRow
 	MatchDeltas               map[pulse.MatchPlayerKey]pulse.MatchDelta
@@ -232,6 +233,7 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 		CalibrationMaxPerOpponent: standings.CalibrationMaxPerOpponent,
 		ConservativeFactor:        standings.ConservativeFactor,
 		MaxInactivityTier:         standings.MaxInactivityTier,
+		MaxUpsetShield:            standings.MaxUpsetShield,
 		Individual:                standings.Individual,
 		Pairs:                     standings.Pairs,
 		MatchDeltas:               standings.MatchDeltas,
