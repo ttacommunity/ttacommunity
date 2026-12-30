@@ -506,3 +506,119 @@ func TestMatchUsesFFAFallbackToAvoidStrandingPlayers(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchAvoidsGreedyMiddlePeeling(t *testing.T) {
+	makeEntries := func(mode PreferenceMode, ratings ...float64) []Entry {
+		out := make([]Entry, len(ratings))
+		for i, r := range ratings {
+			out[i] = Entry{MemberID: int64(i + 1), Name: fmt.Sprintf("P%d", i+1), Rating: r, Modes: []PreferenceMode{mode}}
+		}
+		return out
+	}
+	maxSpread := func(res Result, entries []Entry) float64 {
+		rating := make(map[int64]float64, len(entries))
+		for _, e := range entries {
+			rating[e.MemberID] = e.Rating
+		}
+		worst := 0.0
+		for _, m := range res.Matches {
+			lo, hi := math.Inf(1), math.Inf(-1)
+			for _, p := range m.Players {
+				r := rating[p.MemberID]
+				lo = math.Min(lo, r)
+				hi = math.Max(hi, r)
+			}
+			worst = math.Max(worst, hi-lo)
+		}
+		return worst
+	}
+	tests := []struct {
+		name          string
+		entries       []Entry
+		wantMatches   int
+		wantUnmatched int
+		wantMaxSpread float64
+		wantSeatedIDs []int64
+	}{
+		{
+			name:          "1v1 four players avoid peeling middle pair",
+			entries:       makeEntries(Mode1v1, 1300, 1500, 1600, 1800),
+			wantMatches:   2,
+			wantUnmatched: 0,
+			wantMaxSpread: 200,
+		},
+		{
+			name:          "1v1 six players partition contiguously",
+			entries:       makeEntries(Mode1v1, 1200, 1450, 1500, 1520, 1600, 1900),
+			wantMatches:   3,
+			wantUnmatched: 0,
+			wantMaxSpread: 300,
+		},
+		{
+			name:          "1v1 five players with equal priority skip an extreme",
+			entries:       makeEntries(Mode1v1, 1300, 1550, 1600, 1850, 2200),
+			wantMatches:   2,
+			wantUnmatched: 1,
+			wantMaxSpread: 350,
+		},
+		{
+			name: "1v1 five players seat priority player and sit out far outlier",
+			entries: []Entry{
+				{MemberID: 1, Name: "P1", Rating: 1300, Modes: []PreferenceMode{Mode1v1}, Priority: 1},
+				{MemberID: 2, Name: "P2", Rating: 1550, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 3, Name: "P3", Rating: 1600, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 4, Name: "P4", Rating: 1850, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 5, Name: "P5", Rating: 2200, Modes: []PreferenceMode{Mode1v1}},
+			},
+			wantMatches:   2,
+			wantUnmatched: 1,
+			wantMaxSpread: 250,
+			wantSeatedIDs: []int64{1},
+		},
+		{
+			name:          "3p six players partition into two contiguous tables",
+			entries:       makeEntries(Mode3p, 1100, 1450, 1500, 1520, 1550, 1900),
+			wantMatches:   2,
+			wantUnmatched: 0,
+			wantMaxSpread: 400,
+		},
+		{
+			name:          "4p eight players partition into two contiguous tables",
+			entries:       makeEntries(Mode4p, 1100, 1400, 1480, 1500, 1510, 1520, 1600, 1900),
+			wantMatches:   2,
+			wantUnmatched: 0,
+			wantMaxSpread: 400,
+		},
+		{
+			name:          "2v2 random eight players partition into two contiguous tables",
+			entries:       makeEntries(Mode2v2Random, 1100, 1400, 1480, 1500, 1510, 1520, 1600, 1900),
+			wantMatches:   2,
+			wantUnmatched: 0,
+			wantMaxSpread: 400,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			res := Match(tc.entries, DefaultConfig(), rand.New(rand.NewPCG(42, 99)))
+			if len(res.Matches) != tc.wantMatches || len(res.Unmatched) != tc.wantUnmatched {
+				t.Fatalf("got %d matches, %d unmatched; want %d, %d", len(res.Matches), len(res.Unmatched), tc.wantMatches, tc.wantUnmatched)
+			}
+			if got := maxSpread(res, tc.entries); got > tc.wantMaxSpread {
+				t.Errorf("max rating spread = %.0f, want <= %.0f (matches: %+v)", got, tc.wantMaxSpread, res.Matches)
+			}
+			for _, id := range tc.wantSeatedIDs {
+				seated := false
+				for _, m := range res.Matches {
+					for _, p := range m.Players {
+						if p.MemberID == id {
+							seated = true
+						}
+					}
+				}
+				if !seated {
+					t.Errorf("priority player %d was left unmatched", id)
+				}
+			}
+		})
+	}
+}

@@ -493,16 +493,8 @@ func bestNextGroup(avail []Entry, avoid map[PairKey]bool, rng *rand.Rand) (candi
 		if len(eligible) < sp.size {
 			continue
 		}
-		slices.SortFunc(eligible, func(a, b Entry) int { return cmp.Compare(a.Rating, b.Rating) })
-		for i := 0; i <= len(eligible)-sp.size; i++ {
-			win := eligible[i : i+sp.size]
-			rematchPenalty := 0.0
-			if sp.pref == Match1v1 && avoid[NewPairKey(win[0].MemberID, win[1].MemberID)] {
-				rematchPenalty = rematchSoftPenalty
-			} else if sp.pref == Match2v2 && len(avoid) > 0 {
-				t1, t2 := splitIntoBalancedTeams(win, avoid)
-				rematchPenalty = teamRematchPenalty(t1, t2, avoid)
-			}
+		for _, win := range partitionEligible(eligible, sp.pref, sp.mode, sp.size, avoid, rng) {
+			rematchPenalty := groupRematchPenalty(win, sp.pref, avoid)
 			cost := groupCost(win, sp.mode, len(avail)-sp.size, rematchPenalty) + rng.Float64()*1e-3
 			if !found || cost < best.cost {
 				found = true
@@ -517,15 +509,123 @@ func bestNextGroup(avail []Entry, avoid map[PairKey]bool, rng *rand.Rand) (candi
 	return best, found
 }
 
+func groupRematchPenalty(win []Entry, pref MatchMode, avoid map[PairKey]bool) float64 {
+	if len(avoid) == 0 {
+		return 0
+	}
+	if pref == Match1v1 && avoid[NewPairKey(win[0].MemberID, win[1].MemberID)] {
+		return rematchSoftPenalty
+	}
+	if pref == Match2v2 {
+		t1, t2 := splitIntoBalancedTeams(win, avoid)
+		return teamRematchPenalty(t1, t2, avoid)
+	}
+	return 0
+}
+
+func blockCost(win []Entry, pref MatchMode, mode PreferenceMode, avoid map[PairKey]bool) float64 {
+	var tierSum float64
+	lo, hi := win[0].Rating, win[0].Rating
+	for _, e := range win {
+		tierSum += float64(modeTier(e, mode))
+		lo = min(lo, e.Rating)
+		hi = max(hi, e.Rating)
+	}
+	avgTier := tierSum / float64(len(win))
+	return avgTier*200 + (hi - lo) + groupRematchPenalty(win, pref, avoid)
+}
+
+// partitionEligible finds a minimum-cost partition of eligible into groups of size (skipping len%size entries)
+// so greedy mode selection never peels a tight middle pair and strands the extremes.
+func partitionEligible(eligible []Entry, pref MatchMode, mode PreferenceMode, size int, avoid map[PairKey]bool, rng *rand.Rand) [][]Entry {
+	sorted := append([]Entry(nil), eligible...)
+	slices.SortFunc(sorted, func(a, b Entry) int {
+		if c := cmp.Compare(a.Rating, b.Rating); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.MemberID, b.MemberID)
+	})
+	n := len(sorted)
+	rem := n % size
+	stride := rem + 1
+	states := (n + 1) * stride
+	idx := func(pos, skipped int) int { return pos*stride + skipped }
+
+	cost := make([]float64, states)
+	for i := range cost {
+		cost[i] = math.Inf(1)
+	}
+	type dpStep struct {
+		nextPos  int
+		nextSkip int
+		groups   [][]Entry
+	}
+	choice := make([]dpStep, states)
+	cost[idx(n, rem)] = 0
+
+	consider := func(pos, skipped, npos, nskip int, stepCost float64, groups [][]Entry) {
+		total := stepCost + cost[idx(npos, nskip)]
+		cur := idx(pos, skipped)
+		if total < cost[cur] {
+			cost[cur] = total
+			choice[cur] = dpStep{nextPos: npos, nextSkip: nskip, groups: groups}
+		}
+	}
+
+	skipCost := func(pos int) float64 {
+		return float64(max(0, sorted[pos].Priority)) * sitoutPriorityBonus
+	}
+
+	for pos := n - 1; pos >= 0; pos-- {
+		for skipped := rem; skipped >= 0; skipped-- {
+			if skipped < rem {
+				consider(pos, skipped, pos+1, skipped+1, skipCost(pos)+rng.Float64()*1e-3, nil)
+			}
+			if pos+size <= n {
+				win := sorted[pos : pos+size]
+				consider(pos, skipped, pos+size, skipped, blockCost(win, pref, mode, avoid)+rng.Float64()*1e-3, [][]Entry{win})
+			}
+			if size == 2 && len(avoid) > 0 {
+				if pos+4 <= n {
+					swaps := [][2][]Entry{
+						{{sorted[pos], sorted[pos+2]}, {sorted[pos+1], sorted[pos+3]}},
+						{{sorted[pos], sorted[pos+3]}, {sorted[pos+1], sorted[pos+2]}},
+					}
+					for _, sw := range swaps {
+						c := blockCost(sw[0], pref, mode, avoid) + blockCost(sw[1], pref, mode, avoid) + rng.Float64()*1e-3
+						consider(pos, skipped, pos+4, skipped, c, [][]Entry{sw[0], sw[1]})
+					}
+				}
+				if skipped < rem && pos+3 <= n {
+					pair := []Entry{sorted[pos], sorted[pos+2]}
+					c := skipCost(pos+1) + blockCost(pair, pref, mode, avoid) + rng.Float64()*1e-3
+					consider(pos, skipped, pos+3, skipped+1, c, [][]Entry{pair})
+				}
+			}
+		}
+	}
+
+	var out [][]Entry
+	for pos, skipped := 0, 0; pos < n; {
+		st := choice[idx(pos, skipped)]
+		out = append(out, st.groups...)
+		pos, skipped = st.nextPos, st.nextSkip
+	}
+	return out
+}
+
 func groupCost(group []Entry, mode PreferenceMode, leftover int, rematchPenalty float64) float64 {
 	var tierSum float64
 	var prioritySum int
+	lo, hi := group[0].Rating, group[0].Rating
 	for _, e := range group {
 		tierSum += float64(modeTier(e, mode))
 		prioritySum += max(0, e.Priority)
+		lo = min(lo, e.Rating)
+		hi = max(hi, e.Rating)
 	}
 	avgTier := tierSum / float64(len(group))
-	spread := group[len(group)-1].Rating - group[0].Rating
+	spread := hi - lo
 	// Strongly penalize leaving exactly 1 player stranded when a clean partition exists.
 	strandPenalty := 0.0
 	if leftover == 1 {
