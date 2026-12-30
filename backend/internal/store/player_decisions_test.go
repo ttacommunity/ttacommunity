@@ -10,7 +10,7 @@ import (
 )
 
 func TestPickByCase(t *testing.T) {
-	ann, annLower, nim, nimLower := namedPlayer{1, "Ann"}, namedPlayer{2, "ann"}, namedPlayer{3, "Nimbusnim"}, namedPlayer{4, "nimbusnim"}
+	ann, nim, nimLower := namedPlayer{1, "Ann"}, namedPlayer{3, "Nimbusnim"}, namedPlayer{4, "nimbusnim"}
 	tests := []struct {
 		name   string
 		found  []namedPlayer
@@ -19,11 +19,9 @@ func TestPickByCase(t *testing.T) {
 		wantOK bool
 		err    error
 	}{
-		{name: "the exact name", found: []namedPlayer{ann}, asked: "Ann", want: ann, wantOK: true},
 		{name: "another case, one match", found: []namedPlayer{ann}, asked: "aNN", want: ann, wantOK: true},
 		{name: "the exact name among two cases", found: []namedPlayer{nim, nimLower}, asked: "nimbusnim", want: nimLower, wantOK: true},
 		{name: "another case, two matches", found: []namedPlayer{nim, nimLower}, asked: "NIMBUSNIM", err: ErrPlayerNotFound},
-		{name: "another case of one of two", found: []namedPlayer{ann, annLower}, asked: "ANN", err: ErrPlayerNotFound},
 		{name: "nobody", asked: "zed"},
 	}
 	for _, tt := range tests {

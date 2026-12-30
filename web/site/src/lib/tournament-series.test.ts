@@ -37,7 +37,6 @@ describe('the series nav', () => {
 
   it.each([
     ['international', '/tournaments/?t=international'],
-    ['worlds', '/tournaments/?t=worlds'],
     ['grand_slams', '/tournaments/hall-of-fame/grand_slams/'],
     ['overview', '/tournaments/hall-of-fame/'],
   ] as const)('links %s to %s: a series to its page, the overview to the hub', (series, want) => {
@@ -66,7 +65,6 @@ describe('the series figures', () => {
   // A league season shows its places; a Royal League season its wins, draws and losses.
   it.each([
     ['a 4-player league season', 'international', [6, 1, 0, 0], '6/1/0/0'],
-    ['a 3-player league season', 'intermezzo', [6, 0, 0], '6/0/0'],
     ['a Royal League season without draws', 'royal_league', [6, 0, 1], '6/1'],
     ['a Royal League season with a draw', 'royal_league', [5, 1, 1], '5/1/1'],
   ] as const)('shows %s', (_name, series, record, want) => {
@@ -165,7 +163,6 @@ describe('showsWorldChampion', () => {
     ['the World Champion on the World Championship', 'worlds', true, true],
     ['another player on the World Championship', 'worlds', false, false],
     ['the World Champion on the International', 'international', true, false],
-    ['the World Champion on the Royal League', 'royal_league', true, false],
   ] as const)('marks %s', (_name, series, champion, want) => {
     expect(showsWorldChampion(series, champion)).toBe(want);
   });

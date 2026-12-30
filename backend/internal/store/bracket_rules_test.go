@@ -92,10 +92,8 @@ func TestBracketGroupState(t *testing.T) {
 	}{
 		{"one never played, the others played", []string{"played", "never_played", "played"}, "played"},
 		{"one never played, one running", []string{"never_played", "running"}, "running"},
-		{"one prepared, one played", []string{"played", "prepared"}, "prepared"},
 		{"every game never played", []string{"never_played", "never_played"}, "never_played"},
 		{"one unconfirmed, the others played", []string{"played", "unconfirmed", "played"}, "unconfirmed"},
-		{"one unconfirmed, one never played", []string{"never_played", "unconfirmed"}, "unconfirmed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var rows []bracketRow

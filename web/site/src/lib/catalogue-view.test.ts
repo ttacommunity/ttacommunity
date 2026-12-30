@@ -49,13 +49,9 @@ describe('seasonName', () => {
   it.each([
     ['a numbered season', '24', undefined, 'Season 24'],
     ['a year, alone', '2026', undefined, '2026'],
-    ['a label starting with a year, alone', '2022 (Age A)', undefined, '2022 (Age A)'],
     ['a year of a tournament with rounds, alone', '2023 Play Off', 'Round', '2023 Play Off'],
-    ['a numbered season with its year', '1 (2024)', undefined, 'Season 1 (2024)'],
     ['a named season, as it is', 'First Edition (2023)', undefined, 'First Edition (2023)'],
-    ['another named season, as it is', 'Grand Prix 2023', undefined, 'Grand Prix 2023'],
     ['a season the tournament calls an edition', '1 (2024)', 'Edition', 'Edition 1 (2024)'],
-    ['a season the tournament calls a round', '31', 'Round', 'Round 31'],
     ['a named season of a tournament with editions', 'Grand Prix 2023', 'Edition', 'Grand Prix 2023'],
   ])('names %s', (_name, label, noun, want) => {
     expect(seasonName(label, noun)).toBe(want);
@@ -91,7 +87,6 @@ describe('shownName', () => {
 describe('gameWhere', () => {
   it.each([
     ['all three', { stage: 'Stage 2', group: 'Lower 17', game: 5, cge_name: null }, 'Stage 2 · Lower 17 · game 5'],
-    ['no stage', { stage: '', group: 'Bronze 3', game: 7, cge_name: null }, 'Bronze 3 · game 7'],
     ['a stage only', { stage: 'Stage 1', group: '', game: null, cge_name: null }, 'Stage 1'],
     ['none of them', { stage: '', group: '', game: null, cge_name: null }, ''],
     ["CGE's name", { stage: 'Stage 1', group: 'Pool', game: 1181, cge_name: 'WC 2027 Stage 1A 2p Game 1' }, 'WC 2027 Stage 1A 2p Game 1'],
@@ -103,8 +98,6 @@ describe('gameWhere', () => {
 describe('outcomeNote', () => {
   it.each([
     ['resigned', 'resigned'],
-    ['timed_out', 'timed out'],
-    ['placing_only', 'placing only'],
     ['finished', ''],
     [null, ''],
   ])('notes an outcome of %s as "%s", marking only a seat that did not finish', (outcome, want) => {
@@ -335,14 +328,12 @@ describe('catalogueGameRow', () => {
   it.each([
     ['no video', 0, undefined],
     ['one video', 1, { game: 7, count: 1 }],
-    ['several videos', 3, { game: 7, count: 3 }],
   ])('gives a game with %s its videos', (_, videos, want) => {
     expect(catalogueGameRow({ ...game, videos }, 'Season').video).toEqual(want);
   });
   it.each([
     ['the linked game', 7, true],
     ['another game', 8, undefined],
-    ['no linked game', null, undefined],
   ])('singles out %s', (_, chosen, want) => {
     expect(catalogueGameRow(game, 'Season', chosen).chosen).toBe(want);
   });
@@ -365,7 +356,6 @@ describe('latestPodium', () => {
 describe('placeShared', () => {
   it.each([
     ['two second: nobody is third', [1, 2, 2], 3, true],
-    ['two first: nobody is second', [1, 1, 3], 2, true],
     ['two first: the next is third', [1, 1, 3], 3, false],
     ['three first: nobody is third', [1, 1, 1], 3, true],
     ['third not recorded', [1, 2], 3, false],

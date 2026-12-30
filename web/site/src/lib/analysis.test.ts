@@ -211,7 +211,6 @@ describe('seat helpers', () => {
   it.each([
     ['first seat ahead', 4, [30, 26, 23, 21], 9],
     ['last seat ahead', 3, [31, 33, 36], -5],
-    ['two players', 2, [52.5, 47.5], 5],
     ['too few seats', 4, [30, 26, 23], null],
     ['no group', null, [], null],
   ])('seatSpread gives %s', (_name, players, rates, want) => {

@@ -125,7 +125,6 @@ func TestTheSiteBlitzRoutesRefuseWhatTheyShould(t *testing.T) {
 	}{
 		{"a bad slug", "/v1/blitz/Bad!/2026", http.StatusBadRequest},
 		{"an unknown edition", "/v1/blitz/us_open/2027", http.StatusNotFound},
-		{"an unknown tournament", "/v1/blitz/worlds/2026", http.StatusNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

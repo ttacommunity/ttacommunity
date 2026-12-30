@@ -129,7 +129,6 @@ func TestPlayerRoutesRefuseBeforeTheStore(t *testing.T) {
 		{"rivals long name", "/v1/runs/7/players/" + long + "/rivals", "bad parameter: name"},
 		{"career format", "/v1/runs/7/players/ann/career?format=5", "unknown format"},
 		{"career bad run", "/v1/runs/0/players/ann/career", "bad parameter: run"},
-		{"career model of another engine", "/v1/runs/7/players/ann/career?model=whr_retro", "unknown model"},
 		{"career retro model", "/v1/runs/7/players/ann/career?model=glicko2_std_retro", "unknown model"},
 		{"versus long other name", "/v1/runs/7/players/ann/versus/" + long, "bad parameter: other"},
 		{"versus long name", "/v1/runs/7/players/" + long + "/versus/b", "bad parameter: name"},

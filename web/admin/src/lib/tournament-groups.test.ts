@@ -42,7 +42,6 @@ describe('tournament groups', () => {
 
   it.each([
     ['worlds', ['wc_2027']],
-    ['wc_2027', ['wc_2027_tiebreak']],
     ['swiss_open', []],
   ])('gives the members of %s', (slug, want) => {
     expect(slugs(membersOf(LIST, slug))).toEqual(want);

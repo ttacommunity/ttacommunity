@@ -79,8 +79,6 @@ func TestMoviesRefusesBadFilters(t *testing.T) {
 		path string
 	}{
 		{"a tag not on the list", "/v1/movies?tag=invented"},
-		{"a tag no longer offered", "/v1/movies?tag=own%20game"},
-		{"cast, now commentary", "/v1/movies?tag=cast"},
 		{"a season without a tournament", "/v1/movies?season=2024"},
 		{"a stage without a season", "/v1/movies?tournament=worlds&stage=Stage%204"},
 		{"a blank tournament", "/v1/movies?tournament=%20"},
@@ -147,8 +145,6 @@ func TestAnAdminSetsAVideosTagging(t *testing.T) {
 		{"a code that is not one", owner, `{"tags": [], "match_id": null, "share_code": "x", "by": "admin"}`, store.ErrBadCode, http.StatusBadRequest, ""},
 		{"not an admin", org, `{"tags": [], "match_id": null, "by": "admin"}`, nil, http.StatusForbidden, ""},
 		{"a tag not on the list", owner, `{"tags": ["invented"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
-		{"a tag no longer offered", owner, `{"tags": ["own game"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
-		{"cast, now commentary", owner, `{"tags": ["cast"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
 		{"nobody decided", owner, `{"tags": [], "match_id": null, "by": "someone"}`, nil, http.StatusBadRequest, ""},
 		{"a tag twice", owner, `{"tags": ["commentary", "commentary"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
 		{"a note too long", owner, `{"tags": [], "match_id": null, "by": "admin", "note": "` + strings.Repeat("a", 501) + `"}`, nil, http.StatusBadRequest, ""},

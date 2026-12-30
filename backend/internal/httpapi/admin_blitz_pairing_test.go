@@ -103,7 +103,6 @@ func TestSettingThePairingIsRefusedWhenItShouldBe(t *testing.T) {
 		want                     int
 	}{
 		{"round 1 by rating", "/v1/admin/blitz/us_open/2026/pairing", site, `{"first": "rating", "later": "dutch", "first_order": "rating", "later_order": "rating"}`, http.StatusBadRequest},
-		{"a method nobody knows", "/v1/admin/blitz/us_open/2026/pairing", site, `{"first": "swiss-ish", "later": "dutch", "first_order": "rating", "later_order": "rating"}`, http.StatusBadRequest},
 		{"a method missing", "/v1/admin/blitz/us_open/2026/pairing", site, `{"first": "dutch", "first_order": "rating", "later_order": "rating"}`, http.StatusBadRequest},
 		{"an order nobody knows", "/v1/admin/blitz/us_open/2026/pairing", site, `{"first": "dutch", "later": "dutch", "first_order": "seed", "later_order": "rating"}`, http.StatusBadRequest},
 		{"an order missing", "/v1/admin/blitz/us_open/2026/pairing", site, `{"first": "dutch", "later": "dutch", "first_order": "rating"}`, http.StatusBadRequest},

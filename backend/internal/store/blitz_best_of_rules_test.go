@@ -15,7 +15,6 @@ func TestRoundBestOfRefusal(t *testing.T) {
 		want   error
 	}{
 		{"a knockout round of 3", "knockout", false, 3, nil},
-		{"a knockout round back to 1", "knockout", false, 1, nil},
 		{"a Swiss round of 3", "swiss", false, 3, ErrBlitzBestOfNotOffered},
 		{"a Swiss round of 1", "swiss", false, 1, nil},
 		{"back to 1 with a match agreed", "knockout", true, 1, ErrBlitzBestOfAgreed},

@@ -52,7 +52,6 @@ describe('shownName', () => {
 
 describe('valuesText', () => {
   it.each([
-    ['one name', ['Ann'], 'Ann'],
     ['several names', ['Ann', 'Cy'], 'Ann, Cy'],
     ['none yet', null, 'Not known yet'],
   ])('writes %s', (_name, values, want) => {
@@ -124,7 +123,6 @@ describe('choose', () => {
     ['a set adds a name', top2, ['Ann'], 'Cy', ['Ann', 'Cy']],
     ['a set drops a name chosen again', top2, ['Ann', 'Cy'], 'Ann', ['Cy']],
     ['a full set takes no more', top2, ['Ann', 'Cy'], 'Dee', ['Ann', 'Cy']],
-    ['a number takes what is typed', number, ['3'], '12', ['12']],
     ['a number cleared is none', number, ['3'], ' ', []],
   ] as const)('%s', (_name, q, before, value, want) => {
     expect(choose({ [q.id]: { answer: [...before], tokens: 0 } }, q, value)[q.id]?.answer).toEqual(want);

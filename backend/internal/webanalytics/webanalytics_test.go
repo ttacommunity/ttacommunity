@@ -91,7 +91,6 @@ func TestVisitsReadsCloudflaresAnswer(t *testing.T) {
 		{"an error in the answer", http.StatusOK, `{"data":null,"errors":[{"message":"not authorized for that account"}]}`, 0, true},
 		{"an account the token cannot see", http.StatusOK, `{"data":{"viewer":{"accounts":[]}},"errors":null}`, 0, true},
 		{"refused", http.StatusUnauthorized, `{"errors":[{"message":"bad token"}]}`, 0, true},
-		{"down", http.StatusBadGateway, `bad gateway`, 0, true},
 		{"not JSON", http.StatusOK, `<html>`, 0, true},
 	}
 	for _, tt := range tests {

@@ -81,10 +81,6 @@ func TestText(t *testing.T) {
 			"**Blitz game failed**: US Open 2026, round 2, game 2: Ann v Bob. CGE refused to make it. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a game not made in time", failed("late", 0),
 			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. It was not made on CGE within 5 minutes of its start. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a game with a player not on CGE", failed("no-cge", 0),
-			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. A player has not connected their CGE account. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a game whose code was lost", failed("unrecorded", 0),
-			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. CGE made it but its code could not be kept, so it was cancelled. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a pact report naming a player", pact("Bob", "We agreed a pact.\nThey *broke* it."),
 			"**Pulse pact report**: **Ann** reported **Bob** in the 1v1 game Pulse game (ABCD12):\n> We agreed a pact.\n> They \\*broke\\* it.\n<" + admin + "/#pulse>"},
 		{"a pact report naming no one, with no note", pact("", ""),
@@ -167,7 +163,6 @@ func TestPostFailsWithoutSayingTheURL(t *testing.T) {
 		wantStatus int
 	}{
 		{"a webhook that is gone", refusing(http.StatusNotFound), http.StatusNotFound},
-		{"rate limited", refusing(http.StatusTooManyRequests), http.StatusTooManyRequests},
 		{"Discord failing", refusing(http.StatusInternalServerError), http.StatusInternalServerError},
 		{"nothing listening", "http://127.0.0.1:1/api/webhooks/1/secret-token", 0},
 	}

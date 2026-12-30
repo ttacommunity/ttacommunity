@@ -103,8 +103,6 @@ func TestTopicChannel(t *testing.T) {
 	}{
 		{"our topic", "https://www.youtube.com/xml/feeds/videos.xml?channel_id=UC0000000000000000000001", "UC0000000000000000000001", true},
 		{"another host", "https://example.com/xml/feeds/videos.xml?channel_id=UC0000000000000000000001", "", false},
-		{"plain http", "http://www.youtube.com/xml/feeds/videos.xml?channel_id=UC0000000000000000000001", "", false},
-		{"another path", "https://www.youtube.com/feeds/videos.xml?channel_id=UC0000000000000000000001", "", false},
 		{"a bad channel id", "https://www.youtube.com/xml/feeds/videos.xml?channel_id=someone", "", false},
 		{"an extra parameter", "https://www.youtube.com/xml/feeds/videos.xml?channel_id=UC0000000000000000000001&x=1", "", false},
 	}

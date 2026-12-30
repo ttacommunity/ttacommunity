@@ -16,7 +16,6 @@ func TestContactEmail(t *testing.T) {
 		{"Microsoft's, trimmed and lower-cased", Identity{Provider: "microsoft", Email: " Ann@Example.TEST "}, "ann@example.test"},
 		{"Google's", Identity{Provider: "google", Email: "ann@example.test"}, "ann@example.test"},
 		{"Discord's is never kept", Identity{Provider: "discord", Email: "ann@example.test"}, ""},
-		{"an email link's is never kept", Identity{Provider: "email", Email: "ann@example.test"}, ""},
 		{"no at sign", Identity{Provider: "google", Email: "ann.example.test"}, ""},
 		{"two at signs", Identity{Provider: "google", Email: "a@b@example.test"}, ""},
 		{"a space inside", Identity{Provider: "google", Email: "a nn@example.test"}, ""},

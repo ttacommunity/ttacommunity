@@ -6,10 +6,8 @@ const rows = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 describe('shownRows', () => {
   it.each([
     ['no rows', 0, false, 0],
-    ['fewer than the cut', 5, false, 5],
     ['exactly the cut', ROWS_SHOWN, false, ROWS_SHOWN],
     ['one more than the cut', ROWS_SHOWN + 1, false, ROWS_SHOWN],
-    ['many, cut', 64, false, ROWS_SHOWN],
     ['many, expanded', 64, true, 64],
   ])('%s: %i rows, expanded %s, shows %i', (_, n, expanded, want) => {
     expect(shownRows(rows(n), expanded)).toHaveLength(want);

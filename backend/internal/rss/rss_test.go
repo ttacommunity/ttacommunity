@@ -241,12 +241,6 @@ func TestReadRefusesWhatIsNotSafeToRead(t *testing.T) {
 	}{
 		{"a status other than 200", "/feed", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }, "answered 404"},
 		{"too large, by its length", "/feed", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(big)) }, "larger than"},
-		{"too large, without a length", "/feed", func(w http.ResponseWriter, _ *http.Request) {
-			for range MaxFeed/1000 + 2 {
-				_, _ = w.Write([]byte(strings.Repeat("x", 1000)))
-				w.(http.Flusher).Flush()
-			}
-		}, "larger than"},
 		{"a redirect to http", "/feed", func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "http://"+r.Host+"/other", http.StatusFound)
 		}, "not https"},

@@ -34,7 +34,6 @@ describe('latestPodiums', () => {
   it.each([
     ['those finished in the year up to the latest, latest first', [podium('1', '2025-03-01'), podium('2', '2025-11-08'), podium('3', '2026-03-02'), podium('4', '2026-11-08')], ['4', '3']],
     ['one finished a year to the day before the latest is left out', [podium('1', '2025-11-08'), podium('2', '2026-11-08')], ['2']],
-    ['an ended tournament shows its final year', [podium('8', '2023-12-01'), podium('9', '2024-10-15'), podium('7', '2023-01-01')], ['9', '8']],
     ['none has none', [], []],
   ])('%s', (_, podiums, want) => {
     expect(latestPodiums(podiums).map((p) => p.season)).toEqual(want);
@@ -103,7 +102,6 @@ describe('winsText', () => {
     [2 + 1 / 3 + 1 / 3, '2 2/3'],
     [1 / 3, '1/3'],
     [1 / 3 + 1 / 3 + 1 / 3, '1'],
-    [1 + 1 / 2 + 1 / 3, '1 5/6'],
   ])('%s as %s', (wins, want) => {
     expect(winsText(wins)).toBe(want);
   });

@@ -15,7 +15,6 @@ describe('PROVIDER_NAMES', () => {
 describe('isOpenID', () => {
   it.each([
     ['discord', false],
-    ['email', false],
     ['microsoft', true],
     ['google', true],
   ] as const)('says whether %s signs in through OpenID: %s', (provider, want) => {

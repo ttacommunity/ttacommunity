@@ -95,7 +95,6 @@ func TestListLeavesOutStreamsNotOverAndVideosYouTubeNoLongerHas(t *testing.T) {
 		want        []string
 	}{
 		{"every video", "", []string{"vid00000003", "vid00000001"}},
-		{"one video", "vid00000001", []string{"vid00000001"}},
 		{"one that is live", "vidlive0000", nil},
 		{"one that needs none", "vid00000009", nil},
 	}

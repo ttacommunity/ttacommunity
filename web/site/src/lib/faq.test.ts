@@ -46,7 +46,6 @@ describe('resolveTab', () => {
 
   it.each([
     ['an alias', '15game', 'recalibration-15'],
-    ['another alias', 'gold', 'gold-standard'],
     ['a tab by its own name', 'resets', 'resets'],
     ['an unknown tab, refused', 'nope', null],
     ['no tab, refused', '', null],

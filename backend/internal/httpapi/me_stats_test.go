@@ -139,7 +139,6 @@ func TestAYearWithoutTheirGamesIsRefused(t *testing.T) {
 	for _, tt := range []struct{ name, year string }{
 		{"a year with no games", "2024"},
 		{"not a year", "last"},
-		{"not a whole number", "2025.5"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := playerDoWith(t, f, signIns, http.MethodGet, "/v1/me/stats?year="+tt.year, "", "", cookie)

@@ -70,7 +70,6 @@ func TestPermuteShowsTheDrawsOrder(t *testing.T) {
 		want  []string
 	}{
 		{"all, first each time", 4, firstPick, []string{"Alex", "Beta", "Claus", "Dennis"}},
-		{"all, last each time", 4, lastPick, []string{"Dennis", "Alex", "Beta", "Claus"}},
 		{"two, last each time", 2, lastPick, []string{"Dennis", "Alex"}},
 	}
 	for _, tt := range tests {

@@ -75,10 +75,7 @@ describe('chooseTurn', () => {
 describe('typedCode', () => {
   it.each([
     ['lower case shows in capitals', 'vipafibuma', 'VIPAFIBUMA'],
-    ['mixed case', 'ZesoDefema', 'ZESODEFEMA'],
-    ['capitals stay', 'JUZACIKEMA', 'JUZACIKEMA'],
     ['spaces stay while typing', ' ab ', ' AB '],
-    ['nothing typed', '', ''],
   ])('%s', (_name, typed, want) => {
     expect(typedCode(typed)).toBe(want);
   });

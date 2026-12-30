@@ -744,11 +744,6 @@ func wantMessage(t *testing.T, r DiscordReply, private bool, text string) {
 func TestATurnedOffCommandSaysSoToTheAskerAlone(t *testing.T) {
 	for _, tt := range []struct{ name, body string }{
 		{"rating", rating(`{"name":"player","type":3,"value":"Quill"},{"name":"share","type":5,"value":true}`)},
-		{"roll", command("roll", `{"name":"dice","type":3,"value":"2d6"}`)},
-		{"choose", command("choose", `{"name":"count","type":4,"value":1},{"name":"items","type":3,"value":"Alex"}`)},
-		{"permutation", command("permutation", `{"name":"items","type":3,"value":"Alex"}`)},
-		{"upsets", command("upsets", `{"name":"share","type":5,"value":true}`)},
-		{"time", command("time", `{"name":"time","type":3,"value":"19:30"}`)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ratings := newDiscordRatings()

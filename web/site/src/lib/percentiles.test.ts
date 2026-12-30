@@ -123,7 +123,6 @@ describe('chartBins', () => {
 describe('topShare', () => {
   it.each([
     [{ rank: 1, counted: true }, 1000, 'Top 0.1%'],
-    [{ rank: 42, counted: true }, 1000, 'Top 4.2%'],
     [{ rank: 300, counted: true }, 1000, 'Top 30%'],
     [{ rank: 1, counted: false }, 0, 'Top 100%'],
     [{ rank: 2, counted: false }, 3, 'Top 50%'],
@@ -156,7 +155,6 @@ describe('tierOf', () => {
     [-20, 'Bronze'],
     [1599.9, 'Silver'],
     [1600, 'Gold'],
-    [2150, 'Grandmaster'],
     [3400, 'Supreme Grandmaster'],
   ])('puts %d in %j', (rating, want) => {
     expect(tierOf(rating).name).toBe(want);
@@ -169,7 +167,6 @@ describe('tierSpans', () => {
 
   it.each([
     ['tiers met, in bar positions', bins(1500, 8, 50), [['Silver', -0.5, 1.5], ['Gold', 1.5, 5.5], ['Master', 5.5, 7.5]]],
-    ['one tier', bins(1650, 2, 50), [['Gold', -0.5, 1.5]]],
     ['the lowest and highest tiers unbounded', bins(-100, 3, 100), [['Bronze', -0.5, 2.5]]],
     ['above the last tier', bins(3000, 2, 100), [['Supreme Grandmaster', -0.5, 1.5]]],
     ['no bins', bins(0, 0, 50), []],

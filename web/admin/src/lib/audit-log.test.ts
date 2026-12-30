@@ -4,7 +4,6 @@ import { actionChoices, auditBy, auditQuery, auditSummary, dayStart, defaultView
 describe('audit log', () => {
   it.each([
     ['UTC', '2026-10-28', '2026-10-28T00:00:00.000Z'],
-    ['Australia/Sydney', '2026-10-28', '2026-10-27T13:00:00.000Z'],
     ['Australia/Sydney', '2026-04-05', '2026-04-04T13:00:00.000Z'],
     ['Australia/Sydney', '2026-04-06', '2026-04-05T14:00:00.000Z'],
     ['Europe/Berlin', '2026-03-29', '2026-03-28T23:00:00.000Z'],

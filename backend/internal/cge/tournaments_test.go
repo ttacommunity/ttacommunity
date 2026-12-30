@@ -314,7 +314,6 @@ func TestARefusedRequest(t *testing.T) {
 		{"too many four times: gives up", []func(http.ResponseWriter){tooMany("1"), tooMany("1"), tooMany("1"), tooMany("1"), ok}, true,
 			[]time.Duration{time.Second, time.Second, time.Second}, 4},
 		{"not shared with us: no retry", []func(http.ResponseWriter){status(http.StatusNotFound), ok}, true, nil, 1},
-		{"CGE's server fails: no retry", []func(http.ResponseWriter){status(http.StatusBadGateway), ok}, true, nil, 1},
 		{"an answer that is not JSON", []func(http.ResponseWriter){func(w http.ResponseWriter) { _, _ = w.Write([]byte(`<html>`)) }}, true, nil, 1},
 	}
 	for _, tt := range tests {

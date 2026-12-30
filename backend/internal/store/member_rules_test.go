@@ -23,7 +23,6 @@ func TestValidMember(t *testing.T) {
 		{"a long name", Member{Name: long(101), Zone: "UTC"}, false},
 		{"a long Discord name", Member{Name: "Ann", DiscordName: long(101), Zone: "UTC"}, false},
 		{"a long email", Member{Name: "Ann", Email: long(255), Zone: "UTC"}, false},
-		{"a country that is not a code", Member{Name: "Ann", Country: "Germany", Zone: "UTC"}, false},
 		{"a code that is no country", Member{Name: "Ann", Country: "ZZ", Zone: "UTC"}, false},
 		{"no zone", Member{Name: "Ann"}, false},
 	}

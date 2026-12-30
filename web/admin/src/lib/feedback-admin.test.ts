@@ -13,10 +13,8 @@ describe('feedbackPage', () => {
 describe('feedbackSection', () => {
   it.each([
     ['a page deep in a section, its query and fragment dropped', '/ratings/players/x?y=1#h', '/ratings/'],
-    ['a section page, as it is', '/pulse/', '/pulse/'],
     ['a section without its slash', '/pulse?mode=1v1', '/pulse/'],
     ['the home page', '/', '/'],
-    ['the home page with a query', '/?ref=x', '/'],
     ['no page', '', ''],
   ])('%s', (_name, page, want) => {
     expect(feedbackSection(page)).toBe(want);

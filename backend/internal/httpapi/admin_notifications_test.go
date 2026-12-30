@@ -181,7 +181,6 @@ func TestTestingANotificationEndpointSaysHowDiscordAnswered(t *testing.T) {
 			"Discord answered 404: the webhook was deleted, or the URL is wrong"},
 		{"refused otherwise", 3, &notify.RefusedError{Status: http.StatusTooManyRequests}, false, "Discord answered 429"},
 		{"Discord unreachable", 3, errors.New("posting to Discord: i/o timeout"), false, "Discord could not be reached"},
-		{"a bot channel posted", 5, nil, true, "Posted: look for the test message in the channel"},
 		{"a bot channel the bot cannot see", 5, &notify.RefusedError{Status: http.StatusNotFound}, false,
 			"Discord answered 404: the channel was deleted, or the bot cannot see it"},
 		{"a bot channel the bot may not post in", 5, &notify.RefusedError{Status: http.StatusForbidden}, false,

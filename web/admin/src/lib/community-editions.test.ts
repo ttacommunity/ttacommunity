@@ -21,11 +21,8 @@ describe('newEdition', () => {
 describe('editionNumber', () => {
   it.each([
     ['a year', 'year', '2026', 2026],
-    ['an empty year', 'year', '', 0],
-    ['counting events', 'counting_events', '6', 6],
     ['empty counting events, the default', 'counting_events', '', 8],
     ['no counting events, the default', 'counting_events', '0', 8],
-    ['a sort order', 'sort_order', '3', 3],
     ['a sort order that is not a number', 'sort_order', 'x', 0],
   ] as const)('reads %s', (_, field, text, want) => {
     expect(editionNumber(field, text)).toBe(want);

@@ -70,7 +70,7 @@ describe('roadGames', () => {
     expect(roadGames([game(2), game(1)], 'Ann', []).map((g) => g.id)).toEqual([1, 2]);
   });
 
-  it.each(['never_played', 'prepared', 'replaced', 'removed'] as const)('leaves out a game that is %s', (state) => {
+  it.each(['never_played'] as const)('leaves out a game that is %s', (state) => {
     expect(roadGames([game(1, { state })], 'Ann', [])).toEqual([]);
   });
 

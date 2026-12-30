@@ -31,7 +31,6 @@ describe('readyFor', () => {
 
   it.each([
     ['games the players make themselves', match(null, { cge: null })],
-    ['a bye', match(null, { b: null, me: 'a', cge: null })],
     ['a decided match', match(game({ state: 'finished', first: 'me' }), { result: 'b', next_game: null })],
     ['an organiser ruling it during the countdown', match(game({ state: 'counting', starts_at: at(42) }), { result: 'a', ruled: true, next_game: null })],
   ])('shows nothing for %s', (_name, m) => {

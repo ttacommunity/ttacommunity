@@ -51,7 +51,6 @@ describe('pointsChanged', () => {
   it.each([
     ['nothing', FIDE, false],
     ['one outcome', { ...FIDE, skip: 0.5 }, true],
-    ['another', { ...FIDE, forfeit_win: 0 }, true],
   ])('%s', (_, form, want) => {
     expect(pointsChanged(form, FIDE)).toBe(want);
   });

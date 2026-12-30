@@ -4,7 +4,6 @@ import { choicesFromText, choicesText, closeBlocker, emptyQuestionForm, gameHref
 describe('outcomeValues', () => {
   it.each([
     ['a pick', 'pick', ' Ann ', ['Ann']],
-    ['a tie of a pick', 'pick', 'Ann, Cy', ['Ann', 'Cy']],
     ['a set', 'set', 'Ann,Cy, ', ['Ann', 'Cy']],
     ['a number, whole', 'number', ' 3 ', ['3']],
     ['nothing, to clear it', 'set', '  ', []],

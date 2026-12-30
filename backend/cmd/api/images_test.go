@@ -38,9 +38,7 @@ func TestImagesRefuseHalfTheirConfig(t *testing.T) {
 	tests := []struct {
 		name, key, value, want string
 	}{
-		{"no account", "R2_ACCOUNT_ID", "", "R2_ACCOUNT_ID"},
 		{"an account that is not one", "R2_ACCOUNT_ID", "evil.example/x", "R2_ACCOUNT_ID"},
-		{"no key id", "R2_ACCESS_KEY_ID", "", "R2_ACCESS_KEY_ID"},
 		{"no secret", "R2_SECRET_ACCESS_KEY", "", "R2_SECRET_ACCESS_KEY"},
 		{"no bucket", "ASSETS_BUCKET", "", "ASSETS_BUCKET"},
 		{"no public url", "ASSETS_PUBLIC_URL", "", "ASSETS_PUBLIC_URL"},

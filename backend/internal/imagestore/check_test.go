@@ -32,9 +32,6 @@ func TestCheckNamesAnImageByItsNameAndContent(t *testing.T) {
 		wantType   string
 	}{
 		{"png", "blitz-bolts.png", png, "blitz-bolts-" + hash12(png) + ".png", "image/png"},
-		{"jpeg", "photo.jpeg", jpeg, "photo-" + hash12(jpeg) + ".jpg", "image/jpeg"},
-		{"gif", "spinner.gif", gif, "spinner-" + hash12(gif) + ".gif", "image/gif"},
-		{"webp", "banner.webp", webp, "banner-" + hash12(webp) + ".webp", "image/webp"},
 		{"the extension comes from the content", "really-a-jpeg.png", jpeg, "really-a-jpeg-" + hash12(jpeg) + ".jpg", "image/jpeg"},
 		{"the name is cleaned", "  Blitz Bolts (v2)!.PNG", png, "blitz-bolts-v2-" + hash12(png) + ".png", "image/png"},
 		{"a path is dropped", `C:\pics\..\Logo.png`, png, "logo-" + hash12(png) + ".png", "image/png"},

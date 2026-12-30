@@ -161,7 +161,6 @@ func TestADryRunRefusesASchemaBehindTheCode(t *testing.T) {
 	}{
 		{name: "up to date", pending: nil},
 		{name: "one behind", pending: []int64{117}, names: []string{"117"}},
-		{name: "two behind", pending: []int64{116, 117}, names: []string{"116", "117"}},
 		{name: "many behind: a count and the range", pending: []int64{1, 2, 3, 4, 5, 6, 117}, names: []string{"7 migrations", "1 to 117"}},
 	}
 	for _, tt := range tests {

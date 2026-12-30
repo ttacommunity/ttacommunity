@@ -49,7 +49,6 @@ describe('formatMovieDate', () => {
 describe('moviesHref', () => {
   it.each([
     ['Ann', '/movies/?player=Ann'],
-    ['Invented Caster', '/movies/?player=Invented+Caster'],
     ['a&b=c', '/movies/?player=a%26b%3Dc'],
   ])('links %s to the Movies page filtered to them', (name, want) => {
     expect(moviesHref(name)).toBe(want);

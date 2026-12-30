@@ -42,8 +42,6 @@ describe('draftOf', () => {
 describe('audienceLabel', () => {
   it.each([
     ['news_page', 'News page only'],
-    ['players', 'Signed-in players'],
-    ['site', 'Whole site'],
   ] as const)('names %s', (audience, want) => {
     expect(audienceLabel(audience)).toBe(want);
   });

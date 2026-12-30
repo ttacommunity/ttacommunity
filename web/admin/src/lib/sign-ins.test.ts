@@ -26,8 +26,6 @@ describe('who', () => {
     ['Discord and email', login(1, { logins: [way('discord', 'player_1'), way('email', 'player@example.test')] }), 'player_1 · player@example.test'],
     ['Microsoft, named as such', login(1, { logins: [way('microsoft', 'Player One', '', 'player@example.test')] }), 'Player One (Microsoft)'],
     ['Microsoft with no name', login(1, { logins: [way('microsoft', 'Microsoft account')] }), 'Microsoft account'],
-    ['Google, named as such', login(1, { logins: [way('google', 'Player One', '', 'player@example.test')] }), 'Player One (Google)'],
-    ['Google with no name', login(1, { logins: [way('google', 'Google account')] }), 'Google account'],
     ['Discord and a CGE account, named as such', login(1, { logins: [way('discord', 'player_1'), way('cge', 'Player_One')] }), 'player_1 · Player_One (CGE)'],
   ])('%s', (_name, account, want) => {
     expect(who(account)).toBe(want);

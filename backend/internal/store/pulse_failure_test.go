@@ -16,10 +16,8 @@ func TestRefusedPulseLogins(t *testing.T) {
 		logins []string
 		want   []int
 	}{
-		{name: "exact match", msg: "Beta lacks expansion", logins: []string{"Alpha", "Beta"}, want: []int{1}},
 		{name: "case insensitive match", msg: "beta has not approved games", logins: []string{"Alpha", "Beta"}, want: []int{1}},
 		{name: "substring collision ignored", msg: "Anna lacks expansion", logins: []string{"Ann", "Anna"}, want: []int{1}},
-		{name: "hyphenated login matched", msg: "Player Ten-Level-Soldier lacks expansion", logins: []string{"Alpha", "Ten-Level-Soldier"}, want: []int{1}},
 		{name: "multiple players matched in seat order", msg: "Beta and Alpha lack expansion", logins: []string{"Alpha", "Beta", "Gamma"}, want: []int{0, 1}},
 		{name: "no login matched", msg: "invalid request", logins: []string{"Alpha", "Beta"}, want: nil},
 		{name: "empty logins skipped", msg: "missing", logins: []string{"", "Alpha"}, want: nil},

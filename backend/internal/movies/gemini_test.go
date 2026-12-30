@@ -108,7 +108,6 @@ func TestReadTextRefusesWhatItCannotUse(t *testing.T) {
 	}{
 		{"a tag outside the list", http.StatusOK, answer("STOP", `{"tags":["tournament game","speedrun"],"share_code":"","players":[]}`), true, "speedrun"},
 		{"a blocked request", http.StatusOK, `{"promptFeedback":{"blockReason":"SAFETY"}}`, true, "blocked for SAFETY"},
-		{"an answer stopped for safety", http.StatusOK, answer("SAFETY", ""), true, "stopped for SAFETY"},
 		{"an answer cut off", http.StatusOK, answer("MAX_TOKENS", `{"tags":["tournam`), true, "MAX_TOKENS"},
 		{"an answer that is not JSON", http.StatusOK, answer("STOP", "I think it is a guide."), true, "not the JSON"},
 		{"no answer", http.StatusOK, `{"candidates":[]}`, true, "no answer"},

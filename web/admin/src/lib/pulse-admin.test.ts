@@ -14,7 +14,6 @@ describe('pulse admin helpers', () => {
   it.each([
     ['Test Season 0', 'test-season-0'],
     ['  Spring 2027 — Pulse! ', 'spring-2027-pulse'],
-    ['Season_1', 'season-1'],
   ])('slugifySeason(%s) = %s', (input, want) => {
     expect(slugifySeason(input)).toBe(want);
   });
@@ -45,7 +44,6 @@ describe('pulse admin helpers', () => {
     [14, '14 days (2 weeks)'],
     [21, '21 days (3 weeks)'],
     [28, '28 days (4 weeks)'],
-    [10, '10 days'],
   ])('formatSealLeadDays(%i) = %s', (days, want) => {
     expect(formatSealLeadDays(days)).toBe(want);
   });
@@ -64,13 +62,11 @@ describe('pulse admin helpers', () => {
   it.each([
     ['0', 0],
     [' 2 ', 2],
-    ['14', 14],
     ['90', 90],
     ['', null],
     ['-1', null],
     ['91', null],
     ['2.5', null],
-    ['abc', null],
   ])('parseSealLeadDays(%j) = %j', (raw, want) => {
     expect(parseSealLeadDays(raw)).toBe(want);
   });

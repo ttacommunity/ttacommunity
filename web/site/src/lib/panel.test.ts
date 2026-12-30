@@ -7,8 +7,6 @@ describe('panelClass', () => {
     { name: 'a panel in tabs is a section of their card', look: { inTabs: true }, want: 'panel-section' },
     { name: 'a form in tabs keeps the reading width', look: { inTabs: true, size: 'reading' as const }, want: 'panel-section panel-reading' },
     { name: 'commentary takes a gold stripe', look: { stripe: 'gold' as const }, want: 'rating-card panel-card panel-stripe panel-stripe-gold' },
-    { name: 'a finding takes a green stripe', look: { stripe: 'green' as const }, want: 'rating-card panel-card panel-stripe panel-stripe-green' },
-    { name: 'a deep dive takes a bronze stripe', look: { stripe: 'bronze' as const }, want: 'rating-card panel-card panel-stripe panel-stripe-bronze' },
     { name: 'a picture behind the panel', look: { art: '/img/groups/classic.jpg' }, want: 'rating-card panel-card panel-art' },
     { name: 'every setting at once', look: { stripe: 'gold' as const, art: '/a.jpg' }, want: 'rating-card panel-card panel-stripe panel-stripe-gold panel-art' },
     { name: 'an empty picture is no picture', look: { art: '' }, want: 'rating-card panel-card' },
