@@ -37,10 +37,22 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      # Not on the control plane: when its API stalls, DNS fails and cloudflared exits. It has no toleration for the
+      # amd64 nodes, so it runs on the Pi workers.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      # Never two on one node, so one reboot leaves a connector up.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
+          # Count only nodes it may run on: the tainted amd64 nodes would otherwise be empty nodes it can never fill.
+          nodeTaintsPolicy: Honor
           labelSelector:
             matchLabels:
               app: ttac-api-tunnel

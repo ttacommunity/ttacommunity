@@ -63,10 +63,11 @@ spec:
           operator: Equal
           value: amd64-opt-in
           effect: NoSchedule
+      # Never two on one node, so one reboot leaves the API, and Pulse with it, up.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app: api
