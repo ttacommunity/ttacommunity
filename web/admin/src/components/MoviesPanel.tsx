@@ -331,7 +331,7 @@ export default function MoviesPanel() {
               <button type="button" id="movies-recheck" className="btn-antique" disabled={rechecking} onClick={() => void recheck()}>
                 {rechecking ? 'Rechecking…' : 'Recheck unknown games'}
               </button>{' '}
-              <span className="muted">Ties each video waiting for its game, by share code or by its players in starting order, to a game now in our data.</span>
+              <span className="muted">Ties each video waiting for its game, by share code or by its players in starting order, to a game now in our data, and a Pulse video to its Pulse match.</span>
             </p>
             <Notice outcome={shownAt(outcome, 'movies-recheck')} onClose={close} />
             {state.data.videos.length > 0 && (

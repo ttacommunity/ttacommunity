@@ -11,11 +11,11 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `ratings-db` | `password` | `ratings-db` | Password of `ratings`, the ratings database's owner |
 | `ratings-engine` | `database-url` | `engine`, `sync`, `api`'s `migrate` init container | The engine's connection URL, as `ratings`; the api's init container applies the migrations with it, and the sync with CGE writes with it |
 | `ratings-api` | `password`, `database-url` | `api`, `scripts/seed-cluster-db.sh` | The read-only `ratings_api` login |
-| `ratings-admin` | `password`, `database-url` | `api`, `movies`, `feeds` | The api's admin login `ratings_admin_api`, a member of `ratings_admin` (writes only what admin edits) |
-| `ghcr` | `.dockerconfigjson` | `api`, `engine`, `movies`, `feeds`, `backup`, `backup-config`, and the dev site's `api-dev`, `engine-dev`, `movies-dev`, `feeds-dev` | Pulls the private images from GHCR. A machine account's classic token with `read:packages` only |
+| `ratings-admin` | `password`, `database-url` | `api`, `movies`, `movie-frames`, `feeds` | The api's admin login `ratings_admin_api`, a member of `ratings_admin` (writes only what admin edits) |
+| `ghcr` | `.dockerconfigjson` | `api`, `engine`, `movies`, `movie-frames`, `feeds`, `backup`, `backup-config`, and the dev site's `api-dev`, `engine-dev`, `movies-dev`, `movie-frames-dev`, `feeds-dev` | Pulls the private images from GHCR. A machine account's classic token with `read:packages` only |
 | `ratings-dev-engine` | `database-url` | `engine-dev`, `sync-dev`, `api-dev`'s `migrate` init container | The dev engine's connection URL, as `ratings_dev`, owner of `ratings_dev` only; the dev api's init container applies the migrations with it |
 | `ratings-dev-api` | `password`, `database-url` | `api-dev`, `scripts/seed-dev-db.sh` | The dev api's read-only `ratings_dev_api` login |
-| `ratings-dev-admin` | `password`, `database-url` | `api-dev`, `movies-dev`, `feeds-dev` | The dev api's admin login `ratings_dev_admin_api`, a member of `ratings_admin` (writes only what admin edits) |
+| `ratings-dev-admin` | `password`, `database-url` | `api-dev`, `movies-dev`, `movie-frames-dev`, `feeds-dev` | The dev api's admin login `ratings_dev_admin_api`, a member of `ratings_admin` (writes only what admin edits) |
 | `ratings-player` | `password`, `database-url` | `api` | The api's player login `ratings_player_api`, a member of `ratings_player` (sign-ins, sessions, a member's own country and zone) |
 | `ratings-dev-player` | `password`, `database-url` | `api-dev` | The dev api's player login `ratings_dev_player_api`, a member of `ratings_player` |
 | `discord-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Discord application, whose id is `DISCORD_CLIENT_ID` in `api.yaml` (not the Access sign-in Worker's app) |
@@ -35,8 +35,8 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `cloudflare-analytics` | `token`, `account-id` | `api`, `api-dev` | The site's visit count: a Cloudflare API token that can only read the account's analytics (below, "The visit count"), and the account's id. Optional: without it the api counts no visits |
 | `images-r2` | `account-id`, `access-key-id`, `secret-access-key`, `bucket`, `public-url` | `api` | Images (below, "Images"): the account's id, an R2 token that can read and write objects in the bucket `ttacommunity-assets` alone, that bucket's name, and the address it is served at (`https://assets.ttacommunity.org`). Optional: without it images are off; with only some keys the api refuses to start |
 | `images-r2-dev` | as `images-r2` | `api-dev` | As `images-r2`, for the dev site: the bucket `ttacommunity-assets-dev` at `https://assets-dev.ttacommunity.org`, with a token for that bucket alone |
-| `movies` | `hub-secret`, `youtube-api-key` | `api`, `movies` | Movies (below, "Movies"): the secret YouTube's hub signs its pushes to the api with (32 bytes or more), and a Google Cloud API key limited to the YouTube Data API v3. Optional for the api: without it the hub's callback is off; the `movies` job needs it |
-| `movies-dev` | `hub-secret`, `youtube-api-key` | `api-dev`, `movies-dev` | As `movies`, for the dev site, with a hub secret of its own |
+| `movies` | `hub-secret`, `youtube-api-key`, `gemini-api-key` | `api`, `movies`, `movie-frames` (not its `frames` container, which holds no secret) | Movies (below, "Movies"): the secret YouTube's hub signs its pushes to the api with (32 bytes or more), a Google Cloud API key limited to the YouTube Data API v3, and a Gemini API key, which Gemini tags new videos with. Optional for the api: without it the hub's callback is off; the `movies` job needs the first two. `gemini-api-key` is optional for both: without it no video is tagged |
+| `movies-dev` | `hub-secret`, `youtube-api-key`, `gemini-api-key` | `api-dev`, `movies-dev`, `movie-frames-dev` | As `movies`, for the dev site, with a hub secret of its own |
 | `twitch` | `client-id`, `client-secret`, `eventsub-secret` | `api` | Twitch (below, "Twitch"): the id and secret of the Twitch app, and the secret EventSub signs its pushes to the api with (10 to 100 characters). Optional: without it Twitch is off; with only some keys the api refuses to start |
 | `twitch-dev` | `client-id`, `client-secret`, `eventsub-secret` | `api-dev` | As `twitch`, with an EventSub secret of its own; the app may be the same |
 | `ttac-api-tunnel` | `credentials.json` | `ttac-api-tunnel` | The `ttac-api` tunnel's credentials (below, "The tunnels") |
@@ -72,7 +72,7 @@ up nightly"). Reissuing is for when that copy is lost.
 | `cloudflare-analytics` | **Reissued**: a new API token with Account Analytics Read alone (below, "The visit count"), then the Secret; delete the old token |
 | `twitch`, `twitch-dev` | **Reissued**: a new client secret on the app (dev.twitch.tv, Your Console, Applications, Manage, New Secret) and a new EventSub secret, then the Secret (below, "Twitch"), a restart of the api, and each streamer removed and added again in admin, which subscribes them with the new secret |
 | `images-r2`, `images-r2-dev` | **Reissued**: a new R2 token for the bucket (below, "Images"), then the Secret and a restart of the api; delete the old token. The images stay in the bucket |
-| `movies`, `movies-dev` | **New at any time**: a new hub secret (below, "Movies"), and the API key reissued in Google Cloud (Credentials, the key, Regenerate key) or kept; then run the `movies` job by hand, which renews every subscription with the new secret |
+| `movies`, `movies-dev` | **New at any time**: a new hub secret (below, "Movies"), and the API key reissued in Google Cloud (Credentials, the key, Regenerate key) or kept; then run the `movies` job by hand, which renews every subscription with the new secret. The Gemini key: make a new one in Google AI Studio, put it in the Secret (below, "Movies"), restart the api, then delete the old key there |
 | `ghcr`, `ttacommunity-github-app` | **Reissued** by the cluster's maintainers, who issued them |
 
 ## Creating them
@@ -456,6 +456,28 @@ kubectl -n ttacommunity create job --from=cronjob/movies movies-manual-1
 
 A new hub secret takes effect for a channel when the job next subscribes it,
 so run the job by hand after replacing one.
+
+`gemini-api-key` is a Gemini API key from Google AI Studio
+(https://aistudio.google.com, Get API key), made in a Google Cloud project
+of its own **with no billing account**, so it uses only the free tier and
+cannot spend. Adding billing to that project makes all of its use paid. On
+the free tier Google may use what is sent to improve its products, so the
+tagger sends only what a video shows in public (below). The api
+sends a new video's title and description to Gemini for its tags, and the
+`movies` job does the same for every shown video that has none. The
+`movie-frames` job sends frames of a video whose text gives no replay code,
+for the players of its game. To add the
+key to the Secret that exists, or to replace it (for dev, `movies-dev` and
+`api-dev`); run the `read` line on its own, then the rest:
+
+```sh
+umask 077
+read -rsp 'Gemini API key: ' k; echo; printf %s "$k" > /dev/shm/gemini-key; unset k
+jq -n --rawfile k /dev/shm/gemini-key '{stringData: {"gemini-api-key": $k}}' > /dev/shm/movies-patch.json
+kubectl -n ttacommunity patch secret movies --type merge --patch-file /dev/shm/movies-patch.json
+rm /dev/shm/gemini-key /dev/shm/movies-patch.json
+kubectl -n ttacommunity rollout restart deployment/api
+```
 
 ### Twitch
 

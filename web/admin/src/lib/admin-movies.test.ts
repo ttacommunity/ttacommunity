@@ -215,6 +215,7 @@ describe('the tagging form', () => {
   it.each<[string, AdminVideo, string]>([
     ['not tagged', plain, 'Not tagged'],
     ['tied to a game', tagged({ match_id: 41 }), 'Game 41'],
+    ['tied to a Pulse match', tagged({ share_code: 'ABCDEFGHIJ', pulse_match_id: 93 }), 'Pulse match 93'],
     ['waiting with players and a code', tagged({ players: ['Ann', 'Bob'], share_code: 'ABCDEFGHIJ' }), 'Waiting: Ann, Bob · ABCDEFGHIJ'],
     ['waiting with a code only', tagged({ share_code: 'ABCDEFGHIJ' }), 'Waiting: ABCDEFGHIJ'],
     ['no game', tagged({}), 'No game'],

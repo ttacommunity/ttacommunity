@@ -16,8 +16,10 @@ import (
 )
 
 // MovieHub is what the hub's callback needs: the secret pushes are signed with, our answer to the hub's check
-// of a request, a pushed video's verdict, storing or removing what it pushes, and noting a stream to check.
+// of a request, a pushed video's verdict, storing or removing what it pushes, noting a stream to check, and
+// having a stored video tagged from its text, which TagPushed starts without waiting for.
 type MovieHub interface {
+	TagPushed(videoID string)
 	Secret() []byte
 	ConfirmMovieHub(ctx context.Context, channelID, mode string, leaseSeconds int, at time.Time) (bool, error)
 	ClassifyPushed(ctx context.Context, e movies.PushedEntry, at time.Time) (store.PushedVideo, error)
@@ -85,7 +87,8 @@ func (s *server) ConfirmMovieHub(ctx context.Context, req ConfirmMovieHubRequest
 }
 
 // ReceiveMoviePush stores each video the hub pushed for a linked channel, with its verdict, noting a live or
-// scheduled stream for YouTube Live, and removes each it says was deleted. A failure to store answers 500, so the hub sends the push again.
+// scheduled stream for YouTube Live and having it tagged, and removes each it says was deleted. A failure to
+// store answers 500, so the hub sends the push again.
 func (s *server) ReceiveMoviePush(ctx context.Context, req ReceiveMoviePushRequestObject) (ReceiveMoviePushResponseObject, error) {
 	body, err := io.ReadAll(req.Body)
 	if err != nil {
@@ -108,6 +111,7 @@ func (s *server) ReceiveMoviePush(ctx context.Context, req ReceiveMoviePushReque
 		if err != nil {
 			return nil, err
 		}
+		s.movieHub.TagPushed(v.VideoID)
 		if v.Stream {
 			if err := s.movieHub.NoteYouTubeStream(ctx, v.VideoID, v.ChannelID, now); err != nil {
 				return nil, err

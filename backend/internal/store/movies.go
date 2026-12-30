@@ -27,8 +27,8 @@ type MovieCreator struct {
 }
 
 // MovieVideo is one visible video in the public Movies feed, with its tags, the game it shows (nil for none or
-// not yet in our data), and what the video shows of its game: its players in starting order (hidden ones masked)
-// and its share code, "" when not known.
+// not yet in our data) or the Pulse match (nil for none), and what the video shows of its game: its players in
+// starting order (hidden ones masked) and its share code, "" when not known.
 type MovieVideo struct {
 	VideoID       string
 	ChannelID     string
@@ -39,6 +39,7 @@ type MovieVideo struct {
 	ThumbnailURL  string
 	Tags          []string
 	Game          *MovieGame
+	PulseMatch    *MoviePulseMatch
 	Players       []string
 	Code          string
 }
@@ -51,6 +52,16 @@ type MovieGame struct {
 	Number                                           int
 	Name                                             string
 	Players                                          []string
+}
+
+// MoviePulseMatch is the TTA Pulse match a video shows: its season, mode, name and finish, and its players in
+// seat order, deleted or banned ones masked.
+type MoviePulseMatch struct {
+	MatchID                  int64
+	Season, SeasonName, Mode string
+	Name                     string
+	FinishedAt               time.Time
+	Players                  []string
 }
 
 // MovieTournament is one tournament, season and stage that shown videos' games are from, with how many.
@@ -114,7 +125,8 @@ func moviesWhere(q MoviesQuery) (string, []any) {
 	for _, word := range strings.Fields(q.Search) {
 		w := arg(word)
 		conds = append(conds, "(strpos(lower(v.title), lower("+w+")) > 0 OR vt.share_code = upper("+w+
-			") OR EXISTS (SELECT 1 FROM games g WHERE g.game_id = vt.game_id AND g.share_code = upper("+w+")))")
+			") OR EXISTS (SELECT 1 FROM games g WHERE g.game_id = vt.game_id AND g.share_code = upper("+w+"))"+
+			" OR EXISTS (SELECT 1 FROM pulse_matches m WHERE m.match_id = vt.pulse_match_id AND m.cge_game_code = upper("+w+")))")
 	}
 	for _, group := range VideoTagGroups {
 		var chosen []string
@@ -142,8 +154,9 @@ func moviesWhere(q MoviesQuery) (string, []any) {
 	}
 	if len(q.Players) > 0 {
 		names := lowerNames(q.Players)
-		conds = append(conds, "(SELECT count(DISTINCT lower(p.name)) FROM seats x JOIN players p USING (player_id) "+
-			"WHERE x.game_id = vt.game_id AND lower(p.name) = ANY("+arg(names)+")) = "+arg(len(names)))
+		conds = append(conds, "(SELECT count(DISTINCT lower(p.name)) FROM players p WHERE lower(p.name) = ANY("+arg(names)+") AND "+
+			"(p.player_id IN (SELECT player_id FROM seats WHERE game_id = vt.game_id) OR "+
+			"p.player_id IN (SELECT player_id FROM pulse_match_players WHERE match_id = vt.pulse_match_id))) = "+arg(len(names)))
 	}
 	return strings.Join(conds, " AND "), args
 }
@@ -314,6 +327,9 @@ func (s *RatingsReader) addMovieTagging(ctx context.Context, videos []MovieVideo
 	if err := gRows.Err(); err != nil {
 		return fmt.Errorf("reading movie games: %w", err)
 	}
+	if err := s.addMoviePulseMatches(ctx, videos, at, ids); err != nil {
+		return err
+	}
 	var games []int64
 	for _, v := range videos {
 		if v.Game != nil {
@@ -325,6 +341,11 @@ func (s *RatingsReader) addMovieTagging(ctx context.Context, videos []MovieVideo
 		return fmt.Errorf("reading movie games: %w", err)
 	}
 	for i := range videos {
+		if m := videos[i].PulseMatch; m != nil {
+			for j := range m.Players {
+				names = append(names, &m.Players[j])
+			}
+		}
 		if g := videos[i].Game; g != nil {
 			g.Name = places[g.GameID].Name()
 			for j := range g.Players {
@@ -333,6 +354,38 @@ func (s *RatingsReader) addMovieTagging(ctx context.Context, videos []MovieVideo
 		}
 	}
 	return s.maskNames(ctx, names)
+}
+
+// addMoviePulseMatches fills in the Pulse match of each video (at gives its index by id, ids lists them) that
+// shows one.
+func (s *RatingsReader) addMoviePulseMatches(ctx context.Context, videos []MovieVideo, at map[string]int, ids []string) error {
+	rows, err := s.pool.Query(ctx, `
+		SELECT vt.video_id, m.match_id, se.slug, se.name, m.mode, m.game_name, m.finished_at,
+		       ARRAY(SELECT p.name FROM pulse_match_players x JOIN players p USING (player_id)
+		             WHERE x.match_id = m.match_id ORDER BY x.seat)
+		FROM video_tagging vt JOIN pulse_matches m ON m.match_id = vt.pulse_match_id
+		JOIN pulse_seasons se ON se.season_id = m.season_id
+		WHERE vt.video_id = ANY($1)`, ids)
+	if err != nil {
+		return fmt.Errorf("reading movie Pulse matches: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var m MoviePulseMatch
+		var finished *time.Time
+		if err := rows.Scan(&id, &m.MatchID, &m.Season, &m.SeasonName, &m.Mode, &m.Name, &finished, &m.Players); err != nil {
+			return fmt.Errorf("reading movie Pulse matches: %w", err)
+		}
+		if finished != nil {
+			m.FinishedAt = finished.UTC()
+		}
+		videos[at[id]].PulseMatch = &m
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("reading movie Pulse matches: %w", err)
+	}
+	return nil
 }
 
 // movieTournaments lists each tournament, season and stage that shown videos' games are from, with how many.

@@ -207,11 +207,12 @@ export function videoPage(videos: readonly AdminVideo[], page: number): { page: 
 
 export type VideoTaggingBody = components['schemas']['VideoTagging'];
 
-/** Sums up what a video holds of its game for the videos table: its game, what it is waiting with, or none. */
+/** Sums up what a video holds of its game for the videos table: its game or Pulse match, what it is waiting with, or none. */
 export function taggingSummary(v: AdminVideo): string {
   const t = v.tagging;
   if (t === null) return 'Not tagged';
   if (t.match_id !== null) return `Game ${t.match_id}`;
+  if (t.pulse_match_id != null) return `Pulse match ${t.pulse_match_id}`;
   const known = [(t.players ?? []).join(', '), t.share_code ?? ''].filter((x) => x !== '');
   return known.length === 0 ? 'No game' : `Waiting: ${known.join(' · ')}`;
 }

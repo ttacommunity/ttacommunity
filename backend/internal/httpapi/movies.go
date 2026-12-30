@@ -156,6 +156,7 @@ func (s *server) GetMovies(ctx context.Context, req GetMoviesRequestObject) (Get
 			ThumbnailUrl:  v.ThumbnailURL,
 			Tags:          make([]VideoTag, len(v.Tags)),
 			Game:          movieGame(v.Game),
+			PulseMatch:    moviePulseMatch(v.PulseMatch),
 			Players:       v.Players,
 		}
 		if videos[i].Players == nil {
@@ -186,6 +187,15 @@ func movieGame(g *store.MovieGame) *MovieGame {
 	}
 	return &MovieGame{MatchId: g.GameID, Tournament: g.Tournament, TournamentName: g.TournamentName, Season: g.Season,
 		Stage: g.Stage, Group: g.Group, Game: nonZero(g.Number), Name: g.Name, Players: g.Players}
+}
+
+// moviePulseMatch is the API's form of the Pulse match a video shows, or nil for none.
+func moviePulseMatch(m *store.MoviePulseMatch) *MoviePulseMatch {
+	if m == nil {
+		return nil
+	}
+	return &MoviePulseMatch{MatchId: m.MatchID, Season: m.Season, SeasonName: m.SeasonName, Mode: PulseMatchMode(m.Mode),
+		Name: m.Name, FinishedAt: m.FinishedAt, Players: m.Players}
 }
 
 // nonZero is n, or nil when n is 0.

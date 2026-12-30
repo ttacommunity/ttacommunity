@@ -1,0 +1,12 @@
+[project]
+name = "ttac-frames"
+version = "1.0.0"
+description = "The tools the Movies frames job takes a video's frames with: yt-dlp and ffmpeg"
+requires-python = "==3.12.*"
+dependencies = [
+    "imageio-ffmpeg>=0.6",
+    "yt-dlp>=2026.11.23",
+]
+
+[tool.uv]
+package = false

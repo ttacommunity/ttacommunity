@@ -11,6 +11,7 @@ import {
   nothingFound,
   filtersChosen,
   waitingLine,
+  pulseMatchLine,
   moviesGameHref,
   gameVideosLabel,
   placeChoices,
@@ -329,5 +330,11 @@ describe('chosenFilters', () => {
 
   it('has no chip when nothing is chosen, the search and sort included', () => {
     expect(chosenFilters({ ...start, search: 'final', sort: 'title' }, creators, tournaments, null)).toEqual([]);
+  });
+});
+
+describe('pulseMatchLine', () => {
+  it('names the Pulse season and the players in their seats', () => {
+    expect(pulseMatchLine({ season_name: 'Winter Season', players: ['Eve', 'Dan'] })).toBe('TTA Pulse · Winter Season · Eve, Dan');
   });
 });

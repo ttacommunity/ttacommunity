@@ -211,6 +211,11 @@ export function waitingLine(players: readonly string[]): string {
   return players.length === 0 ? '' : tr('Players: {players}', { players: players.join(', ') });
 }
 
+/** The line naming the TTA Pulse match a video shows: its season and its players in seat order. */
+export function pulseMatchLine(match: { season_name: string; players: readonly string[] }): string {
+  return tr('TTA Pulse · {season} · {players}', { season: match.season_name, players: match.players.join(', ') });
+}
+
 /** What the page says when a view finds no video. */
 export function nothingFound(view: MoviesView): string {
   const filtered = view.tags.length > 0 || view.tournament !== '' || view.players.length > 0 || view.game !== null;
