@@ -44,6 +44,7 @@ import {
   decayTooltip,
   shieldDeltaBadge,
   shieldDeltaTooltip,
+  shieldNote,
   shieldTooltip,
   effectiveSealLeadDays,
   inactivityNote,
@@ -1118,6 +1119,16 @@ describe('standingWinRateValue and standings sorting', () => {
       'Second',
       'Unranked',
     ]);
+    const shieldedRows: PulseStandingRow[] = [
+      makeRow({ player: 'Prov', provisional: true, upset_shield: 0 }),
+      makeRow({ player: 'Low', upset_shield: 2 }),
+      makeRow({ player: 'High', upset_shield: 7 }),
+    ];
+    expect(sortRows(shieldedRows, PULSE_STANDING_SORT, { col: 'shield', desc: true }).map((r) => r.player)).toEqual([
+      'High',
+      'Low',
+      'Prov',
+    ]);
   });
 
   it('sorts fixed pairs by team name or players and unranked last on rank', () => {
@@ -1151,6 +1162,16 @@ describe('standingWinRateValue and standings sorting', () => {
     expect(sortRows(pairs, PULSE_PAIR_SORT, { col: 'player', desc: false }).map((p) => p.player_a)).toEqual([
       'Bob',
       'Eve',
+      'Zed',
+    ]);
+    const shieldedPairs: PulsePairStandingRow[] = [
+      mkPair({ player_a: 'Zed', player_b: 'Yak', provisional: true, upset_shield: 0 }),
+      mkPair({ player_a: 'Bob', player_b: 'Dan', upset_shield: 1 }),
+      mkPair({ player_a: 'Eve', player_b: 'Fay', upset_shield: 5 }),
+    ];
+    expect(sortRows(shieldedPairs, PULSE_PAIR_SORT, { col: 'shield', desc: true }).map((p) => p.player_a)).toEqual([
+      'Eve',
+      'Bob',
       'Zed',
     ]);
   });
@@ -1253,5 +1274,10 @@ describe('Upset Shield helpers', () => {
   it('shieldTooltip summarizes capacity and rules', () => {
     expect(shieldTooltip(4, 10)).toContain('4/10');
     expect(shieldTooltip(4, 10)).toContain('Charges add no bonus rating points.');
+  });
+
+  it('shieldNote explains the column rule', () => {
+    expect(shieldNote(10)).toContain('0–10');
+    expect(shieldNote(10)).toContain('E ≥ 90%');
   });
 });

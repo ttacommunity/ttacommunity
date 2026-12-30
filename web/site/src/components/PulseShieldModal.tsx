@@ -48,7 +48,7 @@ export default function PulseShieldModal() {
                 {tr('E ≥ 90% corresponds to roughly 385–400+ rating points ahead in 1v1 against a calibrated opponent (or ~275+ team-average points in 2v2 because of √2 team scaling). Scaling the upset’s Glicko-2 weight softens both the rating drop and the volatility/RD spike. Draws are neutral. In 3p/4p, you earn at most +1 charge per match if you beat a heavy underdog without losing to one, and charges only shield pairwise losses against heavy underdogs. Against uncalibrated opponents, E uses their converged calibration prior (leave-one-out after the season seals).')}
               </p>
               <p>
-                {tr('You can view a player’s current shield meter on each calibrated mode card of their Pulse player profile, and see +1🛡 / −k🛡 badges beside affected games in match history.')}
+                {tr('You can view a player’s current shield meter in the standings table by turning on “Show raw rating & shield”, on each calibrated mode card of their Pulse player profile, and as +1🛡 / −k🛡 badges beside affected games in match history.')}
               </p>
             </SheetSection>
 

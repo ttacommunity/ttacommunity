@@ -1358,6 +1358,7 @@ export type PulseStandingSortCol =
   | 'conservative'
   | 'modeBonus'
   | 'raw'
+  | 'shield'
   | 'activity'
   | 'games'
   | 'record'
@@ -1369,6 +1370,7 @@ export const PULSE_STANDING_SORT: SortColumns<PulseStandingRow, PulseStandingSor
   conservative: { value: (r) => r.conservative_rating, first: 'desc' },
   modeBonus: { value: (r) => r.mode_bonus, first: 'desc' },
   raw: { value: (r) => r.rating, first: 'desc' },
+  shield: { value: (r) => (r.provisional ? null : (r.upset_shield ?? null)), first: 'desc' },
   activity: { value: (r) => r.inactivity_tier, first: 'asc' },
   games: { value: (r) => r.games, first: 'desc' },
   record: { value: (r) => [r.wins, -r.losses], first: 'desc' },
@@ -1380,6 +1382,7 @@ export type PulsePairSortCol =
   | 'player'
   | 'conservative'
   | 'raw'
+  | 'shield'
   | 'activity'
   | 'games'
   | 'record'
@@ -1390,6 +1393,7 @@ export const PULSE_PAIR_SORT: SortColumns<PulsePairStandingRow, PulsePairSortCol
   player: { value: (p) => p.team_name ?? `${p.player_a} & ${p.player_b}`, first: 'asc' },
   conservative: { value: (p) => p.conservative_rating, first: 'desc' },
   raw: { value: (p) => p.rating, first: 'desc' },
+  shield: { value: (p) => (p.provisional ? null : p.upset_shield), first: 'desc' },
   activity: { value: (p) => p.inactivity_tier, first: 'asc' },
   games: { value: (p) => p.games, first: 'desc' },
   record: { value: (p) => [p.wins, -p.losses], first: 'desc' },
@@ -1408,6 +1412,11 @@ export function inactivityNote(maxTier: number): string {
     count: capped,
     penalties,
   });
+}
+
+/** shieldNote explains the Upset Shield column header rule. */
+export function shieldNote(maxShield: number): string {
+  return tr('Upset Shield (0–{max}): +1 per heavy-favorite win (E ≥ 90%), up to 5 spent automatically to soften upset losses by 10% per charge (up to 50%).', { max: maxShield });
 }
 
 type SeasonSealFields = Pick<PulseSeasonInfo, 'starts_at' | 'ends_at' | 'seal_lead_days'>;
