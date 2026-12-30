@@ -2823,7 +2823,7 @@ paths:
       operationId: getPulseSeasons
       tags: [pulse]
       summary: List all TTA Pulse seasons
-      description: Returns all Pulse seasons newest first for the season switcher.
+      description: Returns all Pulse seasons newest first for the season switcher, and the players of their finished matches.
       responses:
         "200":
           description: Pulse seasons
@@ -2893,7 +2893,7 @@ paths:
       description: |
         Returns recent Pulse matches with seated players, scores, computed 2v2
         team sums/outcomes and any moderator pact rulings. Optionally filtered
-        by season slug, mode, and one or more player names, and paginated.
+        by season slug, mode, state, and one or more player names, and paginated.
       parameters:
         - name: season
           in: query
@@ -2904,6 +2904,11 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/PulseMatchMode"
+        - name: state
+          in: query
+          description: Only matches in this state; every state when left out.
+          schema:
+            $ref: "#/components/schemas/PulseMatchState"
         - name: player
           in: query
           description: Filter to matches containing these player names (case-insensitive).
@@ -2943,6 +2948,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PulseMatchList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
   /v1/me/feedback:
     get:
       operationId: getMyFeedback
@@ -18612,6 +18619,9 @@ components:
           description: Change in conservative rating (r - 3*RD) from this match; null until the match finishes
         delta_provisional:
           type: boolean
+    PulseMatchState:
+      type: string
+      enum: [prepared, running, finished, cancelled, failed]
     PulseMatch:
       type: object
       additionalProperties: false
@@ -18630,8 +18640,7 @@ components:
         game_name:
           type: string
         state:
-          type: string
-          enum: [prepared, running, finished, cancelled, failed]
+          $ref: "#/components/schemas/PulseMatchState"
         failure_code:
           type: string
           nullable: true
@@ -19036,6 +19045,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PulseSeasonInfo"
+        players:
+          type: array
+          description: Everyone who finished a Pulse match in any season, by name; left out of admin's list.
+          items:
+            type: string
     PulseBandDependency:
       type: object
       additionalProperties: false

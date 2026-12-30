@@ -80,6 +80,24 @@ func (r *RatingsReader) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, err
 	return out, rows.Err()
 }
 
+// PulsePlayers names everyone who finished a Pulse match in any season, by name, hidden players left out.
+func (r *RatingsReader) PulsePlayers(ctx context.Context) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.name FROM players p
+		WHERE EXISTS (SELECT 1 FROM pulse_match_players mp JOIN pulse_matches m USING (match_id)
+		              WHERE mp.player_id = p.player_id AND m.state = 'finished')
+		  AND `+notHiddenPlayer+`
+		ORDER BY lower(p.name), p.name`)
+	if err != nil {
+		return nil, fmt.Errorf("pulse players query: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading pulse players: %w", err)
+	}
+	return names, nil
+}
+
 // pulseBoard is a season's board for one mode as it was rated, with what it was rated from: how many matches had
 // finished, when the last finished or was ruled on, when a team was last renamed, the season's window and seal cutoff, and the hour.
 type pulseBoard struct {

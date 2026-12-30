@@ -50,19 +50,6 @@
   margin-bottom: 1rem;
 }
 
-.pulse-matches-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.pulse-player-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
 .pulse-filter-status {
   margin: 0 0 0.75rem;
 }

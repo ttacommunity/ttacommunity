@@ -61,6 +61,7 @@ export const sections: readonly NavSection[] = [
     pages: [
       { label: 'Lobby & Standings', href: '/pulse/', description: 'Scheduled Superblitz matchmaking, live queue and seasonal standings' },
       { label: 'Rules & Rating Guide', href: '/pulse/info/', description: 'How TTA Pulse works: schedule, modes, 2v2 rules and GlickoD ratings' },
+      { label: 'Games', href: '/pulse/games/', description: 'Every finished Pulse game, by season, mode and player, with replay codes' },
       { label: 'Stats', href: '/pulse/stats/', description: 'Games played, the busiest times of the week, and players per season' },
       { label: 'FAQ', href: '/pulse/faq/', description: 'Common questions about matchmaking, the Ready check, and rules' },
     ],

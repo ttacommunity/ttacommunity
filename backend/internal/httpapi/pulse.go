@@ -478,6 +478,12 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 	if req.Params.Mode != nil {
 		filter.Mode = string(*req.Params.Mode)
 	}
+	if req.Params.State != nil {
+		if !req.Params.State.Valid() {
+			return GetPulseMatches400JSONResponse{badRequest400("no such match state")}, nil
+		}
+		filter.State = string(*req.Params.State)
+	}
 	if req.Params.Player != nil {
 		filter.Players = *req.Params.Player
 	}
@@ -548,8 +554,12 @@ func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestOb
 	for i, r := range rows {
 		out[i] = toPulseSeasonInfo(r)
 	}
+	players, err := s.ratings.PulsePlayers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return GetPulseSeasons200JSONResponse{
-		Body:    PulseSeasonList{Seasons: out},
+		Body:    PulseSeasonList{Seasons: out, Players: &players},
 		Headers: GetPulseSeasons200ResponseHeaders{CacheControl: cacheCurrent},
 	}, nil
 }

@@ -36,6 +36,7 @@ type PulseReads interface {
 	PulseMatchesPage(ctx context.Context, filter store.PulseMatchFilter, asOf time.Time) (store.PulseMatchPage, error)
 	PulseMatchByID(ctx context.Context, id int64, asOf time.Time) (store.PulseMatchRow, bool, error)
 	PulseSeasons(ctx context.Context) ([]store.PulseSeasonRow, error)
+	PulsePlayers(ctx context.Context) ([]string, error)
 	PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (store.PulseLeaderboard, error)
 	PulseStats(ctx context.Context, asOf time.Time) (store.PulseStats, error)
 }

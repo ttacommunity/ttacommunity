@@ -583,6 +583,7 @@ export interface PulseMatchPageResult {
 export interface PulseMatchQuery {
   season?: string;
   mode?: PulseMatchMode | 'all';
+  state?: PulseMatch['state'];
   players?: readonly string[];
   matchAll?: boolean;
   page?: number;
@@ -600,6 +601,7 @@ export function pulseMatchesQueryParams(query: PulseMatchQuery = {}): string {
   const params = new URLSearchParams();
   if (query.season) params.set('season', query.season);
   if (query.mode && query.mode !== 'all') params.set('mode', query.mode);
+  if (query.state) params.set('state', query.state);
   if (query.players && query.players.length > 0) {
     let hasPlayer = false;
     for (const p of query.players) {
@@ -651,11 +653,19 @@ export async function fetchPulseMatches(
   return res.matches;
 }
 
+/** PulseSeasonList is every Pulse season, newest first, and who has finished a match in any. */
+export type PulseSeasonList = components['schemas']['PulseSeasonList'];
+
+/** fetchPulseSeasons fetches the Pulse seasons, newest first. */
 export async function fetchPulseSeasons(apiUrl: string): Promise<PulseSeasonInfo[]> {
+  return (await fetchPulseSeasonList(apiUrl)).seasons;
+}
+
+/** fetchPulseSeasonList fetches the Pulse seasons and players. */
+export async function fetchPulseSeasonList(apiUrl: string): Promise<PulseSeasonList> {
   const res = await fetch(`${apiUrl}/v1/pulse/seasons`);
   if (!res.ok) throw new Error(await readError(res));
-  const data = (await res.json()) as { seasons: PulseSeasonInfo[] };
-  return data.seasons;
+  return (await res.json()) as PulseSeasonList;
 }
 
 export async function fetchPulseLeaderboard(

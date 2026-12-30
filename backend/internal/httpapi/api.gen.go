@@ -1614,33 +1614,6 @@ func (e PulseMatchAge) Valid() bool {
 	}
 }
 
-// Defines values for PulseMatchState.
-const (
-	PulseMatchStateCancelled PulseMatchState = "cancelled"
-	PulseMatchStateFailed    PulseMatchState = "failed"
-	PulseMatchStateFinished  PulseMatchState = "finished"
-	PulseMatchStatePrepared  PulseMatchState = "prepared"
-	PulseMatchStateRunning   PulseMatchState = "running"
-)
-
-// Valid indicates whether the value is a known member of the PulseMatchState enum.
-func (e PulseMatchState) Valid() bool {
-	switch e {
-	case PulseMatchStateCancelled:
-		return true
-	case PulseMatchStateFailed:
-		return true
-	case PulseMatchStateFinished:
-		return true
-	case PulseMatchStatePrepared:
-		return true
-	case PulseMatchStateRunning:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for PulseMatchTeamOutcome.
 const (
 	PulseMatchTeamOutcomeDraw     PulseMatchTeamOutcome = "draw"
@@ -1680,6 +1653,33 @@ func (e PulseMatchMode) Valid() bool {
 	case PulseMatchModeN3p:
 		return true
 	case PulseMatchModeN4p:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseMatchState.
+const (
+	PulseMatchStateCancelled PulseMatchState = "cancelled"
+	PulseMatchStateFailed    PulseMatchState = "failed"
+	PulseMatchStateFinished  PulseMatchState = "finished"
+	PulseMatchStatePrepared  PulseMatchState = "prepared"
+	PulseMatchStateRunning   PulseMatchState = "running"
+)
+
+// Valid indicates whether the value is a known member of the PulseMatchState enum.
+func (e PulseMatchState) Valid() bool {
+	switch e {
+	case PulseMatchStateCancelled:
+		return true
+	case PulseMatchStateFailed:
+		return true
+	case PulseMatchStateFinished:
+		return true
+	case PulseMatchStatePrepared:
+		return true
+	case PulseMatchStateRunning:
 		return true
 	default:
 		return false
@@ -7780,9 +7780,6 @@ type PulseMatch struct {
 // PulseMatchAge The Age CGE last reported the game in; empty before its first report.
 type PulseMatchAge string
 
-// PulseMatchState defines model for PulseMatch.State.
-type PulseMatchState string
-
 // PulseMatchTeamOutcome defines model for PulseMatch.TeamOutcome.
 type PulseMatchTeamOutcome string
 
@@ -7816,6 +7813,9 @@ type PulseMatchPlayer struct {
 	Standing *int `json:"standing"`
 	Team     *int `json:"team"`
 }
+
+// PulseMatchState defines model for PulseMatchState.
+type PulseMatchState string
 
 // PulseModeCounts defines model for PulseModeCounts.
 type PulseModeCounts struct {
@@ -7920,6 +7920,8 @@ type PulseSeasonInfoSeating2v2 string
 
 // PulseSeasonList defines model for PulseSeasonList.
 type PulseSeasonList struct {
+	// Players Everyone who finished a Pulse match in any season, by name; left out of admin's list.
+	Players *[]string         `json:"players,omitempty"`
 	Seasons []PulseSeasonInfo `json:"seasons"`
 }
 
@@ -9963,6 +9965,9 @@ type GetPulseLeaderboardParams struct {
 type GetPulseMatchesParams struct {
 	Season *string         `form:"season,omitempty" json:"season,omitempty"`
 	Mode   *PulseMatchMode `form:"mode,omitempty" json:"mode,omitempty"`
+
+	// State Only matches in this state; every state when left out.
+	State *PulseMatchState `form:"state,omitempty" json:"state,omitempty"`
 
 	// Player Filter to matches containing these player names (case-insensitive).
 	Player *[]string `form:"player,omitempty" json:"player,omitempty"`
@@ -18352,6 +18357,19 @@ func (siw *ServerInterfaceWrapper) GetPulseMatches(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mode"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
 		}
 		return
 	}
@@ -44664,6 +44682,27 @@ func (response GetPulseMatches200JSONResponse) VisitGetPulseMatchesResponse(w ht
 		w.Header().Set("Cache-Control", v)
 	}
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulseMatches400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetPulseMatches400JSONResponse) VisitGetPulseMatchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }

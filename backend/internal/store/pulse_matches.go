@@ -82,6 +82,7 @@ type PulsePactReportRow struct {
 type PulseMatchFilter struct {
 	SeasonSlug string
 	Mode       string
+	State      string // "" for every state
 	Players    []string
 	MatchAll   bool
 	Page       int
@@ -149,6 +150,7 @@ func (r *RatingsReader) PulseMatchesPage(ctx context.Context, filter PulseMatchF
 	whereClause := `
 		WHERE ($1 = '' OR s.slug = $1)
 		  AND ($2 = '' OR m.mode = $2)
+		  AND ($6 = '' OR m.state = $6)
 		  AND ($3 = 0 OR m.match_id = $3)
 		  AND (
 		    cardinality($4::text[]) = 0
@@ -179,7 +181,7 @@ func (r *RatingsReader) PulseMatchesPage(ctx context.Context, filter PulseMatchF
 		SELECT count(*)
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
-		`+whereClause, seasonSlug, mode, int64(0), players, filter.MatchAll).Scan(&total)
+		`+whereClause, seasonSlug, mode, int64(0), players, filter.MatchAll, filter.State).Scan(&total)
 	if err != nil {
 		return PulseMatchPage{}, fmt.Errorf("pulse matches count: %w", err)
 	}
@@ -187,7 +189,7 @@ func (r *RatingsReader) PulseMatchesPage(ctx context.Context, filter PulseMatchF
 	if total > 0 {
 		pages = (total + limit - 1) / limit
 	}
-	matches, err := r.pulseMatchesQuery(ctx, whereClause, seasonSlug, mode, 0, players, filter.MatchAll, limit, offset, asOf)
+	matches, err := r.pulseMatchesQuery(ctx, whereClause, seasonSlug, mode, 0, players, filter.MatchAll, filter.State, limit, offset, asOf)
 	if err != nil {
 		return PulseMatchPage{}, err
 	}
@@ -199,9 +201,10 @@ func (r *RatingsReader) PulseMatchByID(ctx context.Context, id int64, asOf time.
 	whereClause := `
 		WHERE ($1 = '' OR s.slug = $1)
 		  AND ($2 = '' OR m.mode = $2)
+		  AND ($6 = '' OR m.state = $6)
 		  AND ($3 = 0 OR m.match_id = $3)
 		  AND (cardinality($4::text[]) = 0 OR $5::bool IS NOT NULL)`
-	matches, err := r.pulseMatchesQuery(ctx, whereClause, "", "", id, nil, false, 1, 0, asOf)
+	matches, err := r.pulseMatchesQuery(ctx, whereClause, "", "", id, nil, false, "", 1, 0, asOf)
 	if err != nil || len(matches) == 0 {
 		return PulseMatchRow{}, false, err
 	}
@@ -209,7 +212,7 @@ func (r *RatingsReader) PulseMatchByID(ctx context.Context, id int64, asOf time.
 }
 
 // pulseMatchesQuery reads up to limit matches matching whereClause starting at offset.
-func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seasonSlug, mode string, id int64, players []string, matchAll bool, limit, offset int, asOf time.Time) ([]PulseMatchRow, error) {
+func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seasonSlug, mode string, id int64, players []string, matchAll bool, state string, limit, offset int, asOf time.Time) ([]PulseMatchRow, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state, m.failure_code,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
@@ -220,7 +223,7 @@ func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seas
 		LEFT JOIN players fp ON fp.player_id = m.ruling_forfeit_player_id
 		`+whereClause+`
 		ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
-		LIMIT $6 OFFSET $7`, seasonSlug, mode, id, players, matchAll, limit, offset)
+		LIMIT $7 OFFSET $8`, seasonSlug, mode, id, players, matchAll, state, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("pulse matches query: %w", err)
 	}
