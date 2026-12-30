@@ -1,7 +1,7 @@
 /** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, its tabs: the player's own stats; the news for them; notifications; TTA Pulse; the ways in, connecting a CGE account (which links them to their TTA username), the player's own country and zone and, linked, any ban, and signing out; the data we keep and deleting the account; help and feedback. A first sign-in lands here, with the way back to the page it started from. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab, shownTab } from '@ttac/shared/tabs';
 import { useDialog } from '@ttac/shared/Dialog';
@@ -82,11 +82,6 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
     <>
       <PageHeader title={tr('Your account')} subtitle={tr('Sign in to take part in what the community runs, as the player you are on CGE.')} />
       <Panels>
-        {notice !== null && (
-          <Panel label={tr('Sign-in result')} size="reading">
-            <OutcomeNotice kind={notice.kind} text={notice.text} onClose={() => setNotice(null)} />
-          </Panel>
-        )}
         {load.kind !== 'ready' ? (
           <Waiting load={load} what="your account" />
         ) : (
@@ -96,6 +91,7 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
             me={load.data}
             state={accountState(load.data)}
             first={first}
+            notice={notice !== null && <OutcomeNotice kind={notice.kind} text={notice.text} onClose={() => setNotice(null)} />}
             opening={opening}
             back={back}
             returnTo={returnTo}
@@ -107,9 +103,9 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
   );
 }
 
-type AccountProps = Props & { me: Me | null; state: AccountState; first: boolean; opening: AccountTab; back: string | null; returnTo: string; refresh: () => void };
+type AccountProps = Props & { me: Me | null; state: AccountState; first: boolean; notice: ReactNode; opening: AccountTab; back: string | null; returnTo: string; refresh: () => void };
 
-function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, returnTo, refresh }: AccountProps) {
+function Account({ apiUrl, turnstileSitekey, me, state, first, notice, opening, back, returnTo, refresh }: AccountProps) {
   const [hash, setHash] = useHash();
   const shown = shownTab(ACCOUNT_TABS, hashTab(ACCOUNT_TABS, hash) ?? opening);
   const [dataOpened, setDataOpened] = useState(false);
@@ -123,7 +119,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
     if (shown === 'pulse') setPulseOpened(true);
     if (shown === 'help') setHelpOpened(true);
   }, [shown]);
-  if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} returnTo={returnTo} />;
+  if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} notice={notice} returnTo={returnTo} />;
   const who = signedInAs(me);
   const tabs = [
     {
@@ -205,6 +201,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
           </PanelHeader>
           {who.detail !== '' && <p className="account-muted">{who.detail}</p>}
           {first && <p>{tr('You are signed in. Add your details now, or go back and add them any time from this page.')}</p>}
+          {notice}
         </>
       }
       label={tr('Your account')}
@@ -225,10 +222,11 @@ function BackLink({ back, changed, saved }: { back: string | null; changed: bool
   );
 }
 
-function SignIn({ apiUrl, turnstileSitekey, returnTo }: { apiUrl: string; turnstileSitekey: string; returnTo: string }) {
+function SignIn({ apiUrl, turnstileSitekey, notice, returnTo }: { apiUrl: string; turnstileSitekey: string; notice: ReactNode; returnTo: string }) {
   const [emailOpen, setEmailOpen] = useState(false);
   return (
     <Panel id="account-sign-in" title={tr('Sign in or create an account')} size="reading">
+      {notice}
       <ul className="account-ways">
         <li>
           <p className="account-muted account-before"><Tr text="The account you play Through the Ages with. It proves your TTA username, so you are linked to your player at once, and lets us start games for you for <1>TTA Pulse</1> and tournaments like <2>US Open</2>." parts={[(words) => <a href="/pulse/">{words}</a>, (words) => <a href="/blitz/">{words}</a>]} /></p>
