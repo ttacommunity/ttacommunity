@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the frames image without Docker or privileges, and push it.
-# yt-dlp and ffmpeg's wheels are downloaded for linux/amd64 and layered, with frames/grab.sh, onto the pinned
+# yt-dlp, Deno's and ffmpeg's wheels are downloaded for linux/amd64 and layered, with frames/grab.sh, onto the pinned
 # Python base with crane, as scripts/engine-image.sh does for the engine. Prints the digest.
 #
 # Usage: scripts/frames-image.sh <image ref, e.g. ghcr.io/org/repo/frames:tag>
