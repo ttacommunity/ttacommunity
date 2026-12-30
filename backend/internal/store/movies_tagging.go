@@ -117,9 +117,9 @@ const linkWaiting = `
 	), by_players AS (
 		SELECT w.video_id, min(g.game_id) AS game_id
 		FROM waiting w
-		JOIN games g ON g.state = 'played' AND g.date BETWEEN w.day - $2::int AND w.day + 1
-		 AND g.game_id IN (SELECT x.game_id FROM seats x JOIN players p ON p.player_id = x.player_id
-		                   WHERE lower(p.name) = lower(w.players[1]))
+		CROSS JOIN LATERAL (SELECT DISTINCT x.game_id FROM players p JOIN seats x ON x.player_id = p.player_id
+		                    WHERE lower(p.name) = lower(w.players[1])) first_player
+		JOIN games g ON g.game_id = first_player.game_id AND g.state = 'played' AND g.date BETWEEN w.day - $2::int AND w.day + 1
 		LEFT JOIN import_batches b ON b.batch_id = g.batch_id
 		WHERE w.video_id NOT IN (SELECT video_id FROM by_code)
 		  AND EXISTS (SELECT 1 FROM video_tags t WHERE t.video_id = w.video_id AND t.tag = 'tournament game')
