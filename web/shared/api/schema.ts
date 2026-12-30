@@ -4813,7 +4813,7 @@ export interface paths {
         put?: never;
         /**
          * Start a rating run now (admins only)
-         * @description Starts the engine as a Job for the requested ranking track (default community). The run is not published: publish it once it is complete. Audited. The Origin must be the admin site.
+         * @description Starts the engine as one Job, which rates the community, superblitz and community_superblitz rankings one after another, each in a run of its own. None is published: publish each once it is complete. Audited. The Origin must be the admin site.
          */
         post: operations["postAdminRun"];
         delete?: never;
@@ -5654,9 +5654,6 @@ export interface components {
         };
         /** @enum {string} */
         RankingTrack: "community" | "superblitz" | "community_superblitz" | "pulse";
-        StartRunRequest: {
-            ranking?: components["schemas"]["RankingTrack"];
-        };
         StartedRun: {
             /** @description The engine Job's name */
             job: string;
@@ -18579,11 +18576,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["StartRunRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description The engine Job was created */
             202: {

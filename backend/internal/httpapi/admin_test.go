@@ -181,11 +181,11 @@ func (f *fakeAdmins) EngineGoing(context.Context) (bool, error) {
 	return true, nil
 }
 
-func (f *fakeAdmins) StartRun(_ context.Context, ranking string) (string, error) {
+func (f *fakeAdmins) StartRun(context.Context) (string, error) {
 	if f.startErr != nil {
 		return "", f.startErr
 	}
-	f.notes = append(f.notes, "start "+ranking)
+	f.notes = append(f.notes, "start")
 	return "engine-dev-admin-x7k2p", nil
 }
 

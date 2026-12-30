@@ -36,8 +36,8 @@ export default function SyncCard() {
   return (
     <AdminCard id="sync-heading" title="Sync with CGE">
       <p className="muted">
-        A sync fetches the tournaments shared with us from CGE, loads what changed, and then rates and publishes a new run
-        if anything did. One runs by itself every night.
+        A sync fetches the tournaments shared with us from CGE, loads what changed, and then rates and publishes all
+        three types if anything did. One runs by itself every night.
       </p>
       {message !== '' && <LoadNotice message={message} />}
       {state !== null && (

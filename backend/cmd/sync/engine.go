@@ -124,10 +124,16 @@ func notRated(rankings []string, owed bool, got store.CGEAPIApplied) string {
 }
 
 // rate rates each ranking with eng and publishes the run it wrote, with no news of it, writing a line for each
-// to w. It stops at the first ranking whose engine fails or leaves no complete run.
+// to w. A ranking whose engine fails or leaves no complete run does not keep the others from being rated.
 func rate(ctx context.Context, w *progress, eng engine, pool *pgxpool.Pool, rankings []string) error {
 	admin := store.NewAdminStore(pool)
-	for _, ranking := range rankings {
+	prewarm := func(run int64) {
+		if _, err := admin.PrewarmPlayerPages(ctx, run); err != nil && !errors.Is(err, context.Canceled) {
+			fmt.Fprintf(w, "  run %d's player pages were not prewarmed; they load as they are visited\n", run)
+		}
+	}
+	published := map[string]int64{}
+	err := rateEach(ctx, rankings, func(ranking string) error {
 		before, _, err := store.NewestRun(ctx, pool, ranking)
 		if err != nil {
 			return err
@@ -136,24 +142,43 @@ func rate(ctx context.Context, w *progress, eng engine, pool *pgxpool.Pool, rank
 		err = eng.Rate(ctx, ranking)
 		stop()
 		if err != nil {
-			return fmt.Errorf("rating %s: %w", ranking, err)
+			return err
 		}
 		run, err := store.PublishNewRun(ctx, pool, ranking, before)
 		if err != nil {
-			return fmt.Errorf("rating %s: %w", ranking, err)
+			return err
 		}
+		published[ranking] = run
 		fmt.Fprintf(w, "rated %s: run %d, published\n", ranking, run)
-		if _, err := admin.PrewarmPlayerPages(ctx, run); err != nil && !errors.Is(err, context.Canceled) {
-			fmt.Fprintf(w, "  its player pages were not prewarmed; they load as they are visited\n")
+		prewarm(run)
+		return nil
+	})
+	// The later runs evicted the first ranking's pages, the most read.
+	if first := published[rankings[0]]; first != 0 && len(rankings) > 1 {
+		prewarm(first)
+	}
+	return err
+}
+
+// rateEach calls one for each ranking in order, going on when one fails but not once ctx has ended. It returns
+// every failure, each naming its ranking.
+func rateEach(ctx context.Context, rankings []string, one func(ranking string) error) error {
+	var failed []error
+	for _, ranking := range rankings {
+		if err := one(ranking); err != nil {
+			failed = append(failed, fmt.Errorf("rating %s: %w", ranking, err))
+		}
+		if ctx.Err() != nil {
+			break
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // runWatchEvery is how often a sync reads how far the engine's run is.
 const runWatchEvery = 5 * time.Second
 
-// cleanUp deletes the old runs, keeping each ranking's keep newest (none is deleted when keep is 0), and writes
+// cleanUp deletes the old runs, keeping each ranking's keep newest complete ones (none is deleted when keep is 0), and writes
 // how many to w. Without apply it only counts them.
 func cleanUp(ctx context.Context, w io.Writer, pool *pgxpool.Pool, keep int, apply bool) error {
 	if keep == 0 {
@@ -165,10 +190,10 @@ func cleanUp(ctx context.Context, w io.Writer, pool *pgxpool.Pool, keep int, app
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "%d old runs would be deleted, keeping each ranking's newest %d (nothing is deleted without -apply)\n", len(old), keep)
+		fmt.Fprintf(w, "%d old runs would be deleted, keeping each ranking's newest %d complete (nothing is deleted without -apply)\n", len(old), keep)
 		return nil
 	}
 	deleted, left, err := store.DeleteOldRuns(ctx, pool, keep)
-	fmt.Fprintf(w, "%d old runs deleted, keeping each ranking's newest %d; %d could not go now and stay\n", len(deleted), keep, len(left))
+	fmt.Fprintf(w, "%d old runs deleted, keeping each ranking's newest %d complete; %d could not go now and stay\n", len(deleted), keep, len(left))
 	return err
 }

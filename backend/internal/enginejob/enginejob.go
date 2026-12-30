@@ -108,12 +108,12 @@ type jobList struct {
 	} `json:"items"`
 }
 
-// Start creates an engine Job for ranking (the template's args alone when empty), as StartWith does.
-func (s *Starter) Start(ctx context.Context, ranking string) (string, error) {
-	if ranking == "" {
-		return s.StartWith(ctx)
-	}
-	return s.StartWith(ctx, "--ranking", ranking)
+// Rankings are the rankings a rating run rates, in order: Standard, the most read, first.
+var Rankings = []string{"community", "superblitz", "community_superblitz"}
+
+// Start creates one engine Job that rates each of Rankings, as StartWith does.
+func (s *Starter) Start(ctx context.Context) (string, error) {
+	return s.StartWith(ctx, append([]string{"--ranking"}, Rankings...)...)
 }
 
 // StartWith creates a Job from the CronJob's template, with args after the template's own, and returns its

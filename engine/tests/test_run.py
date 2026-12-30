@@ -636,6 +636,55 @@ def test_the_command_runs_what_it_is_asked_at_the_version_in_pyproject(monkeypat
     assert any("2 workers" in line for line in lines)
 
 
+def rated_by(conn):
+    """Returns each run's ranking and status, in the order the runs were made."""
+    return [
+        (r["slug"], r["status"])
+        for r in conn.execute(
+            "SELECT k.slug, r.status FROM rating_runs r JOIN rankings k USING (ranking_id) ORDER BY r.run_id"
+        )
+    ]
+
+
+def test_the_command_rates_several_rankings_in_order(monkeypatch, db_url, conn, add_match):  # fmt: skip
+    season(conn, add_match)
+    run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
+    monkeypatch.setenv("RATINGS_DATABASE_URL", db_url)
+    lines = []
+    monkeypatch.setattr("builtins.print", lambda *a, **_: lines.append(str(a[0])))
+
+    main(["--formats", "2", "--ranking", "community", "superblitz"])
+
+    assert rated_by(conn)[1:] == [("community", "complete"), ("superblitz", "complete")]
+    # The first ranking's current run, the one most read, is what the database holds in memory at the end.
+    assert lines[-1].startswith(f"run {current(conn)}'s player pages prewarmed: ")
+
+
+def test_the_command_rates_the_next_ranking_when_one_fails(monkeypatch, db_url, conn, add_match):  # fmt: skip
+    season(conn, add_match)
+    monkeypatch.setenv("RATINGS_DATABASE_URL", db_url)
+
+    with pytest.raises(SystemExit, match="snails"):
+        main(["--formats", "2", "--ranking", "snails", "community"])
+
+    assert rated_by(conn) == [("community", "complete")]
+
+
+def test_a_stopped_command_starts_no_other_ranking(monkeypatch, db_url, conn, add_match):  # fmt: skip
+    season(conn, add_match)
+    monkeypatch.setenv("RATINGS_DATABASE_URL", db_url)
+
+    def stopped(*_, **__):
+        raise runner.Stopped
+
+    monkeypatch.setattr(runner, "_compute", stopped)
+
+    with pytest.raises(runner.Stopped):
+        main(["--formats", "2", "--ranking", "community", "superblitz"])
+
+    assert rated_by(conn) == [("community", "failed")]
+
+
 def test_a_tournaments_only_run_refuses_changed_matches(conn, add_match):
     season(conn, add_match)
     full = run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
