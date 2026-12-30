@@ -1817,22 +1817,22 @@ func (e RankBy) Valid() bool {
 
 // Defines values for RankingTrack.
 const (
-	Community           RankingTrack = "community"
-	CommunitySuperblitz RankingTrack = "community_superblitz"
-	Pulse               RankingTrack = "pulse"
-	Superblitz          RankingTrack = "superblitz"
+	RankingTrackCommunity           RankingTrack = "community"
+	RankingTrackCommunitySuperblitz RankingTrack = "community_superblitz"
+	RankingTrackPulse               RankingTrack = "pulse"
+	RankingTrackSuperblitz          RankingTrack = "superblitz"
 )
 
 // Valid indicates whether the value is a known member of the RankingTrack enum.
 func (e RankingTrack) Valid() bool {
 	switch e {
-	case Community:
+	case RankingTrackCommunity:
 		return true
-	case CommunitySuperblitz:
+	case RankingTrackCommunitySuperblitz:
 		return true
-	case Pulse:
+	case RankingTrackPulse:
 		return true
-	case Superblitz:
+	case RankingTrackSuperblitz:
 		return true
 	default:
 		return false
@@ -2342,6 +2342,7 @@ const (
 	VideoTagN3p            VideoTag = "3p"
 	VideoTagN4p            VideoTag = "4p"
 	VideoTagNews           VideoTag = "news"
+	VideoTagPulse          VideoTag = "pulse"
 	VideoTagReview         VideoTag = "review"
 	VideoTagSeries         VideoTag = "series"
 	VideoTagTierList       VideoTag = "tier list"
@@ -2368,6 +2369,8 @@ func (e VideoTag) Valid() bool {
 	case VideoTagN4p:
 		return true
 	case VideoTagNews:
+		return true
+	case VideoTagPulse:
 		return true
 	case VideoTagReview:
 		return true

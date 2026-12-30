@@ -17237,7 +17237,7 @@ components:
           description: All of the creator's videos the Movies page shows, under the search when there is one
     VideoTag:
       type: string
-      enum: [commentary, review, guide, tier list, history, news, tournament game, casual game, 2p, 3p, 4p, live, series]
+      enum: [commentary, review, guide, tier list, history, news, tournament game, casual game, pulse, 2p, 3p, 4p, live, series]
       description: What a video is, the kind and player count of the game it shows, and extras
     MovieGame:
       type: object

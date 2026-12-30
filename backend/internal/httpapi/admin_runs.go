@@ -56,7 +56,7 @@ func (s *server) PostAdminRun(ctx context.Context, req PostAdminRunRequestObject
 	if !ok {
 		return PostAdminRun403JSONResponse{forbidden(onlyAdminsRun)}, nil
 	}
-	ranking := Community
+	ranking := RankingTrackCommunity
 	if req.Body != nil && req.Body.Ranking != nil {
 		ranking = *req.Body.Ranking
 		if !ranking.Valid() {

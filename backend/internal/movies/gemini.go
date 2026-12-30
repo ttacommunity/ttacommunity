@@ -84,7 +84,8 @@ Answer with:
   - "history": a look back at past events or old games.
   - "news": an announcement about a tournament, the game or the community.
   - "tournament game": the video shows a game of a tournament or league.
-  - "casual game": the video shows a game outside any tournament (a friendly, a queue or ladder game).
+  - "casual game": the video shows a game outside any tournament and outside TTA Pulse (a friendly, a queue or ladder game).
+  - "pulse": the video shows a TTA Pulse game. TTA Pulse is the community's blitz queue that pairs players by rating; a title such as "Pulse vs ..." or "TTA Pulse vs ..." names one. A Pulse game gets "pulse" and neither "tournament game" nor "casual game".
   - "2p", "3p", "4p": how many players the shown game has, when the text says or the players named make it plain.
   - "live": the video is a live stream.
   - "series": one game told over several videos (a turn or part number).

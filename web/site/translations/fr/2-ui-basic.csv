@@ -1319,6 +1319,7 @@
 "Movies","news","A kind of video","actualités","","yes",""
 "Movies","tournament game","","partie de tournoi","","yes",""
 "Movies","casual game","","partie amicale","","yes",""
+"Movies","pulse","","Pulse","","",""
 "Movies","live","Recorded as it was streamed","en direct","","yes",""
 "Movies","series","One of several videos","série","","yes",""
 "Several pages","View seat win rates for {format}","","Voir les taux de victoire par position : {format}","","yes",""

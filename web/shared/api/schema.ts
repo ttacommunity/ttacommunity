@@ -10440,7 +10440,7 @@ export interface components {
          * @description What a video is, the kind and player count of the game it shows, and extras
          * @enum {string}
          */
-        VideoTag: "commentary" | "review" | "guide" | "tier list" | "history" | "news" | "tournament game" | "casual game" | "2p" | "3p" | "4p" | "live" | "series";
+        VideoTag: "commentary" | "review" | "guide" | "tier list" | "history" | "news" | "tournament game" | "casual game" | "pulse" | "2p" | "3p" | "4p" | "live" | "series";
         /** @description The game a video shows */
         MovieGame: {
             /** Format: int64 */
@@ -19808,7 +19808,7 @@ export const myDataFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const myDataFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
 export const ratingDeltaPreferenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingDeltaPreference"]> = ["none", "last_update", "month", "quarter", "year"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];
-export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "2p", "3p", "4p", "live", "series"];
+export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "pulse", "2p", "3p", "4p", "live", "series"];
 export const videoTaggingByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTagging"]["by"]> = ["tagger", "admin"];
 export const nostradamusQuestionKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NostradamusQuestion"]["kind"]> = ["pick", "set", "number"];
 export const myNostradamusStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyNostradamus"]["status"]> = ["none", "requested", "accepted", "refused"];

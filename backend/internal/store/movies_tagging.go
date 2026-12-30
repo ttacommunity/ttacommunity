@@ -17,7 +17,7 @@ import (
 // player count, and extras. A filter keeps a video with any chosen tag of each kind it names.
 var VideoTagGroups = [][]string{
 	{"commentary", "review", "guide", "tier list", "history", "news"},
-	{"tournament game", "casual game"},
+	{"tournament game", "casual game", "pulse"},
 	{"2p", "3p", "4p"},
 	{"live", "series"},
 }
