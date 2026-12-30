@@ -103,7 +103,7 @@ func TestNostradamusTheSiteShowsAGameOnceARoundIsPublished(t *testing.T) {
 	t.Run("nostradamus a game not shown on the site is none to a player", func(t *testing.T) {
 		g, p := nostradamusPlayers(t)
 		ctx := context.Background()
-		l := signedIn(t, p, discordID(g.b.id("100000000000000001"), g.b.n("bea_d"), g.b.n("Bea")), g.b.n("token-1"))
+		l := addSignedIn(t, p.pool, discordID(g.b.id("100000000000000001"), g.b.n("bea_d"), g.b.n("Bea")), g.b.n("token-1"))
 		approved(t, g.admin, p, l, g.b.n("Bea"))
 		hash := tokenHash(g.b.n("token-1"))
 		if err := g.admin.UnpublishNostradamusRound(ctx, g.slug, g.round); err != nil {
@@ -228,7 +228,7 @@ func nostradamusPlayers(t *testing.T) (predictionGame, *PlayerStore) {
 func TestNostradamusAPlayerAsksToJoinAndAnswersOnceAccepted(t *testing.T) {
 	g, p := nostradamusPlayers(t)
 	ctx := context.Background()
-	l := signedIn(t, p, discordID(g.b.id("100000000000000001"), g.b.n("bea_d"), g.b.n("Bea")), g.b.n("token-1"))
+	l := addSignedIn(t, p.pool, discordID(g.b.id("100000000000000001"), g.b.n("bea_d"), g.b.n("Bea")), g.b.n("token-1"))
 	approved(t, g.admin, p, l, g.b.n("Bea"))
 	hash := tokenHash(g.b.n("token-1"))
 	answer := []NostradamusGiven{{Question: g.q, Answer: []string{"Cy"}, Tokens: 1}}
@@ -281,7 +281,7 @@ func TestNostradamusAnswersAreRefusedWhenTheyShouldBe(t *testing.T) {
 	t.Run("nostradamus answers are refused when they should be", func(t *testing.T) {
 		g, p := nostradamusPlayers(t)
 		ctx := context.Background()
-		l := signedIn(t, p, discordID(g.b.id("100000000000000001"), g.b.n("bea_d"), g.b.n("Bea")), g.b.n("token-1"))
+		l := addSignedIn(t, p.pool, discordID(g.b.id("100000000000000001"), g.b.n("bea_d"), g.b.n("Bea")), g.b.n("token-1"))
 		approved(t, g.admin, p, l, g.b.n("Bea"))
 		hash := tokenHash(g.b.n("token-1"))
 		if _, err := g.admin.AddNostradamusParticipant(ctx, g.slug, NostradamusEntrant{Entrant: BlitzEntrant{Name: g.b.n("Bea"), Zone: "UTC"}}); err != nil {
@@ -354,7 +354,7 @@ func TestNostradamusAnswersAreRefusedWhenTheyShouldBe(t *testing.T) {
 func answerAs(t *testing.T, g predictionGame, p *PlayerStore, answer string) []byte {
 	t.Helper()
 	ctx := context.Background()
-	l := signedIn(t, p, discordID(g.b.id("100000000000000001"), g.b.n("bea_d"), g.b.n("Bea")), g.b.n("token-1"))
+	l := addSignedIn(t, p.pool, discordID(g.b.id("100000000000000001"), g.b.n("bea_d"), g.b.n("Bea")), g.b.n("token-1"))
 	approved(t, g.admin, p, l, g.b.n("Bea"))
 	hash := tokenHash(g.b.n("token-1"))
 	if _, err := p.RequestNostradamusEntry(ctx, hash, g.slug, g.now); err != nil {

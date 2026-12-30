@@ -104,10 +104,8 @@ func TestAMemberWithNoPlayerCannotJoinPulse(t *testing.T) {
 	pool, a, p, b := playersFixture(t)
 	hour := signInAt.Truncate(time.Hour).Add(time.Hour)
 	exec(t, pool, "a season", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, 'Season', $2, $3)", "s"+b.id("1"), hour.Add(-24*time.Hour), hour.Add(90*24*time.Hour))
-	if _, err := a.AddMember(context.Background(), Member{Name: b.n("ann"), DiscordName: b.n("ann_discord"), Zone: "Pacific/Auckland"}); err != nil {
-		t.Fatalf("AddMember: %v", err)
-	}
-	signedIn(t, p, discordID(b.id("100000000000000001"), b.n("ann_discord"), ""), b.n("token"))
+	addMembers(t, pool, member{Name: b.n("ann"), DiscordName: b.n("ann_discord"), Zone: "Pacific/Auckland"})
+	approved(t, a, p, addSignedIn(t, pool, discordID(b.id("100000000000000001"), b.n("ann_discord"), ""), b.n("token")), b.n("ann"))
 	err := p.JoinPulseQueue(context.Background(), tokenHash(b.n("token")), []string{"1v1"}, nil, nil, false, false, hour.Add(10*time.Minute))
 	if !errors.Is(err, ErrPulseNoPlayer) {
 		t.Errorf("JoinPulseQueue for a member with no player = %v, want ErrPulseNoPlayer", err)
