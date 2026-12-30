@@ -22,7 +22,7 @@ spec:
             app: engine
         spec:
           restartPolicy: Never
-          # An amd64 large node (the image is amd64 only), unstableserver when it is up.
+          # The server when it is up, else the laptop: the image is amd64 only.
           affinity:
             nodeAffinity:
               requiredDuringSchedulingIgnoredDuringExecution:
@@ -30,7 +30,7 @@ spec:
                   - matchExpressions:
                       - key: workload-size
                         operator: In
-                        values: [large]
+                        values: [large, medium]
                       - key: kubernetes.io/arch
                         operator: In
                         values: [amd64]

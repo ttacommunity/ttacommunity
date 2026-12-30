@@ -823,9 +823,10 @@ Secrets, hosts and labels. TLS terminates at
 Cloudflare, and traffic arrives through a cloudflared tunnel.
 
 The nodes are labelled by size (`workload-size`: small, medium, large).
-The api's two replicas run on any sized node, spread across nodes, and a
-disruption budget keeps one up while a node is drained. The engine's Job
-runs on the large node.
+The api's two replicas run on any sized node, never two on one, and a
+disruption budget keeps one up while a node is drained. The tunnel's two
+connectors are spread the same way, on the arm64 workers. The engine's Job
+runs on an amd64 node: the large one when it is up, else a medium one.
 
 ### Failover
 
