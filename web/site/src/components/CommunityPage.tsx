@@ -18,6 +18,7 @@ import {
   editionLabel,
   editionToShow,
   matchesSearch,
+  pageHolding,
   parseCommunityView,
   summaryTitle,
   titleMark,
@@ -27,6 +28,7 @@ import {
 } from '../lib/community';
 import './CommunityPage.css';
 import Segmented from '@ttac/shared/Segmented';
+import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
 import PlayerSearch, { type SearchPlayer } from './PlayerSearch';
 import MetricCard, { MetricGrid } from './MetricCard';
 import Panel from './Panel';
@@ -154,7 +156,7 @@ function Explainers({ data }: { data: LeaderboardData }) {
   );
 }
 
-function Controls({ view, slots, names }: { view: CommunityView; slots: number; names: SearchPlayer[] }) {
+function Controls({ view, slots, names, findMe }: { view: CommunityView; slots: number; names: SearchPlayer[]; findMe: ReactNode }) {
   return (
     <div className="view-bar comm-controls">
       <form method="get" action="/tournaments/community/" className="comm-search-form">
@@ -166,6 +168,7 @@ function Controls({ view, slots, names }: { view: CommunityView; slots: number; 
             {tr('Clear')}
           </a>
         )}
+        {findMe}
       </form>
       <Segmented
         label={tr('View')}
@@ -180,7 +183,7 @@ function Controls({ view, slots, names }: { view: CommunityView; slots: number; 
   );
 }
 
-function Table({ data, view, rows, children }: { data: LeaderboardData; view: CommunityView; rows: CommunityRow[]; children?: ReactNode }) {
+function Table({ data, view, rows, mine, ownRow, children }: { data: LeaderboardData; view: CommunityView; rows: CommunityRow[]; mine: string | null; ownRow: RowRef; children?: ReactNode }) {
   const columns = data.categories.flatMap((c) => c.columns);
   const sheetOrder = columns.map((c) => c.id);
   const standard = view.view === 'standard';
@@ -238,8 +241,9 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
                 const counting = countingColumns(r.scores, sheetOrder, count);
                 const sums = tournamentSums(r.scores, data.summary, counting);
                 const mark = titleMark(r, wcName);
+                const own = r.name.toLowerCase() === mine?.toLowerCase();
                 return (
-                  <tr key={r.name}>
+                  <tr key={r.name} ref={own ? ownRow : undefined} className={own ? 'row-chosen jump-highlight' : undefined}>
                     <td className={isTopThree(r.rank) ? 'col-pinned comm-pinned-rank rank-col top-3-rank' : 'col-pinned comm-pinned-rank rank-col'}>{rank(r.rank)}</td>
                     <td className="col-pinned comm-pinned-name text-left">
                       <Flag country={r.country} />{' '}
@@ -293,7 +297,7 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
 
 /** CommunityPage renders the edition, view, search and page named in the address, from the current run. */
 export default function CommunityPage({ apiUrl }: { apiUrl: string }) {
-  const [view] = useState(() => parseCommunityView(new URLSearchParams(window.location.search)));
+  const [view, setView] = useState(() => parseCommunityView(new URLSearchParams(window.location.search)));
   const state = useLoad(String(view.edition), async () => {
     const [editions, run] = await Promise.all([communityEditions(apiUrl), currentRun(apiUrl)]);
     const edition = editionToShow(view.edition, editions);
@@ -301,11 +305,26 @@ export default function CommunityPage({ apiUrl }: { apiUrl: string }) {
     return { board: await communityLeaderboard(apiUrl, run.run_id, edition), editions };
   });
 
+  const me = useMyPlayer(apiUrl);
+  const own = useOwnRow();
+  const [sought, setSought] = useState(false);
+
   if (state.kind !== 'ready') return <Waiting load={state} what="the community leaderboard" />;
 
   const data = state.data.board;
   const found = view.search ? data.rows.filter((r) => matchesSearch(r.name, view.search)) : data.rows;
   const { rows: shown, page, pages: total } = pageOf(found, view.page, view.perPage);
+  const myPage = me === null ? null : pageHolding(data.rows, me, view.perPage);
+  const findMe = () => {
+    setSought(true);
+    if (myPage === null) return;
+    const q = new URLSearchParams(window.location.search);
+    q.delete('q');
+    q.set('page', String(myPage));
+    window.history.replaceState(null, '', `?${q}`);
+    setView({ ...view, search: '', page: myPage });
+    own.find();
+  };
   const onPage = { ...view, page, edition: data.edition };
 
   return (
@@ -318,6 +337,7 @@ export default function CommunityPage({ apiUrl }: { apiUrl: string }) {
           view={onPage}
           slots={editionFacts(data).slots}
           names={data.rows.map((r) => ({ name: r.name, country: r.country }))}
+          findMe={<FindMe player={me} onFind={findMe} note={sought && myPage === null ? tr('You are not in this edition.') : undefined} />}
         />
         <Inset form="figures">
           <div>
@@ -332,7 +352,7 @@ export default function CommunityPage({ apiUrl }: { apiUrl: string }) {
                 ? tr('Tournament Sums ({count} Tournaments)', { count: editionFacts(data).tournaments })
                 : tr('All {count} Period Columns', { count: editionFacts(data).slots }) }} /></div>
         </Inset>
-        <Table data={data} view={onPage} rows={shown}>
+        <Table data={data} view={onPage} rows={shown} mine={sought ? me : null} ownRow={own.row}>
           {total > 1 && (
             <Pager
               page={page}

@@ -24,6 +24,7 @@ import Tex from '../components/Tex';
 import { divisionTagClass } from '../lib/divisions';
 import SignInNote from '../components/SignInNote';
 import SignUpSamples from '../components/SignUpSamples';
+import FindMeSample from '../components/FindMeSample';
 import PlayerSearchSamples from '../components/PlayerSearchSamples';
 import ScrollTable from '../components/ScrollTable';
 import OrderList from '@ttac/shared/OrderList';
@@ -169,6 +170,11 @@ const rows = [
       <DesignSection title="Player search">
         <p slot="about">Every player search and filter is this one box, <code>PlayerSearch</code>: its options say what it does (search, fill a field, filter), never how it looks or what it says.</p>
         <PlayerSearchSamples client:only="react" />
+      </DesignSection>
+
+      <DesignSection title="Find me">
+        <p slot="about">The button beside a long table's search, <code>FindMe</code>, for a signed-in player: it goes to their own row, or says why there is none.</p>
+        <FindMeSample client:only="react" />
       </DesignSection>
 
       <DesignSection title="Button rows">

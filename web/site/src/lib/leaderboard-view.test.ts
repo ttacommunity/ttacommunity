@@ -22,6 +22,8 @@ import {
   pickPlayer,
   hiddenMatches,
   hiddenNote,
+  findPlayer,
+  viewAtPage,
   titleOptions,
   titlesInOrder,
   viewParams,
@@ -163,6 +165,11 @@ describe('search', () => {
 
   it('jumps to an exact name, ignoring case, keeping the whole table', () => {
     expect(search(pool, 'ANN')).toEqual({ rows: pool, jumpTo: 'ann' });
+  });
+
+  it('jumps to an exact name that starts like an exclusion', () => {
+    const odd = rankPool([row('-Wren-', 1900), row('Finch', 1800)], view());
+    expect(search(odd, '-Wren-')).toEqual({ rows: odd, jumpTo: '-Wren-' });
   });
 
   it('jumps to the only match', () => {
@@ -587,6 +594,35 @@ describe('hiddenMatches and hiddenNote', () => {
     expect(hiddenMatches(rows, view(), 'grebe')).toBeNull();
     expect(hiddenMatches(rows, view(), 'nobody')).toBeNull();
     expect(hiddenMatches(rows, view(), '')).toBeNull();
+  });
+});
+
+describe('findPlayer', () => {
+  const rows = [row('Finch', 1900), row('Wren', 1800, 12), row('Wrenna', 1700)];
+
+  it.each([
+    ['one the filters show', 'finch', 'shown'],
+    ['one a filter hides, whoever else the name matches', 'Wren', 'hidden'],
+    ['one with no rating here', 'Robin', 'absent'],
+  ])('finds %s', (_, name, want) => {
+    expect(findPlayer(rows, view(), name).kind).toBe(want);
+  });
+
+  it('gives the view that shows a hidden player, searched for, and why they are hidden', () => {
+    const got = findPlayer(rows, view({ search: 'finch', page: 3 }), 'Wren');
+    if (got.kind !== 'hidden') throw new Error(`got ${got.kind}, want hidden`);
+    expect(got.show).toMatchObject({ search: 'Wren', minOpps: 12, page: 1 });
+    expect(search(rankPool(rows, got.show), got.show.search).jumpTo).toBe('Wren');
+    expect(got.note).toBe('Wren is hidden by the minimum of 30 opponents (12 played).');
+  });
+});
+
+describe('viewAtPage', () => {
+  it.each([
+    ['drops a search that jumped to a player, which would hold the page', 'Finch', ''],
+    ['keeps a search that narrows the table', null, 'finch'],
+  ])('%s', (_, jumpTo, want) => {
+    expect(viewAtPage(view({ search: 'finch', page: 1 }), 3, jumpTo)).toMatchObject({ page: 3, search: want });
   });
 });
 

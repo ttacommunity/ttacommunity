@@ -21,7 +21,7 @@ import {
   fetchMe,
   isFirstSignIn,
   sharedMe,
-  navLabel,
+  myPlayer, navLabel,
   needsContact,
   showsAdminLink,
   rememberSignedIn,
@@ -52,6 +52,17 @@ const byGoogle: Me = { ...base, provider: 'google', username: 'Player One', logi
 const cge = { provider: 'cge' as const, username: 'Player_One', display_name: '', email: '' };
 const byCGE: Me = { ...base, provider: 'cge', username: 'Player_One', logins: [cge] };
 const ann = { name: 'ann', player: 'Ann', banned: false, ban_reason: '' };
+
+describe('myPlayer', () => {
+  it.each([
+    ['nobody signed in', null, null],
+    ['an account linked to no member', base, null],
+    ['a member with no rated games', { ...base, member: { ...ann, player: '' } }, null],
+    ['a member with rated games: the name on the ratings pages', { ...base, member: ann }, 'Ann'],
+  ])('of %s', (_, me, want) => {
+    expect(myPlayer(me)).toBe(want);
+  });
+});
 
 describe('accountTab', () => {
   it.each([

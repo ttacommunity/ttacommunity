@@ -15,6 +15,7 @@ import {
 } from '@ttac/shared/ratings';
 import PageHeader from '@ttac/shared/PageHeader';
 import { count } from '@ttac/shared/numbers';
+import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
 import PlayerSearch from './PlayerSearch';
 import Panel from './Panel';
 import Panels from './Panels';
@@ -39,11 +40,13 @@ import {
   page,
   boardOfYear,
   excludePlayer,
+  findPlayer,
   parseView,
   rankPool,
   search,
   hiddenMatches,
   hiddenNote,
+  viewAtPage,
   sortRows,
   titleOptions,
   viewParams,
@@ -72,6 +75,7 @@ import ScrollTable from './ScrollTable';
 import Waiting from './Waiting';
 import Pager from './Pager';
 import { useLoad } from './useLoad';
+import { followsLink, type Link } from '../lib/navigate';
 import { readAddress, useAddressView, type Address } from './useAddressView';
 
 type Shown = { board: Board; year: YearLeaderboard | null; lastGame: string | null };
@@ -180,6 +184,27 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
     () => page(sortRows(found.rows, view.sort, view.order), view.page, found.jumpTo),
     [found, view.sort, view.order, view.page],
   );
+  const me = useMyPlayer(apiUrl);
+  const own = useOwnRow();
+  const [soughtIn, setSoughtIn] = useState<View | null>(null);
+  const mine = me === null || soughtIn !== view || state.kind !== 'ready' ? null : findPlayer(players, view, me, fromYear?.played, cutoff);
+  const findMe = () => {
+    if (me === null || state.kind !== 'ready') return;
+    setSoughtIn(view);
+    if (findPlayer(players, view, me, fromYear?.played, cutoff).kind !== 'shown') return;
+    if (view.search !== me) go({ ...view, search: me, page: 1 });
+    own.find();
+  };
+  const showMe = (next: View): Link => {
+    const link = linkTo(next);
+    return {
+      ...link,
+      onClick: (e) => {
+        link.onClick(e);
+        if (!followsLink(e)) own.find();
+      },
+    };
+  };
   const chosen = chosenFilters(view);
   const onExclude = useCallback(
     (name: string) => go({ ...view, search: excludePlayer(view.search, name), page: 1 }),
@@ -205,6 +230,19 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
             actions={
               <>
                 <PlayerSearch players={players} value={view.search} onSearch={(term) => go({ ...view, search: term, page: 1 })} />
+                <FindMe
+                  player={me}
+                  onFind={findMe}
+                  note={
+                    mine?.kind === 'absent' ? (
+                      tr('You are not in these ratings.')
+                    ) : mine?.kind === 'hidden' ? (
+                      <>
+                        {mine.note} <a {...showMe(mine.show)}>{tr('Show anyway')}</a>
+                      </>
+                    ) : undefined
+                  }
+                />
                 <OptionsToggle
                   title={tr('Toggle advanced rating options, season archive, and filters')}
                   active={hasOptions(view)}
@@ -260,6 +298,8 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
                 view={view}
                 rows={shown.rows}
                 jumpTo={found.jumpTo}
+                me={me}
+                ownRow={own.row}
                 changes={changes}
                 list={list}
                 linkTo={linkTo}
@@ -271,8 +311,8 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
                 page={shown.page}
                 pages={shown.pages}
                 total={{ count: shown.total, noun: 'players' }}
-                link={(page) => linkTo({ ...view, page })}
-                go={(page) => go({ ...view, page })}
+                link={(page) => linkTo(viewAtPage(view, page, found.jumpTo))}
+                go={(page) => go(viewAtPage(view, page, found.jumpTo))}
               />
             </>
           )}
@@ -353,6 +393,9 @@ interface TableProps {
   view: View;
   rows: RankedRow[];
   jumpTo: string | null;
+  /** The reader's player, and the ref for their row. */
+  me: string | null;
+  ownRow: RowRef;
   changes: Map<string, Delta> | null;
   /** The run's monthly list, which the rating columns' notes explain; null for a board without one. */
   list: Board['list'];
@@ -424,7 +467,7 @@ function Retired() {
 }
 
 /** The table of one page of players, with sortable headers and the searched player highlighted. */
-function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onExclude }: TableProps) {
+function Table({ view, rows, jumpTo, me, ownRow, changes, list, linkTo, caption, hidden, onExclude }: TableProps) {
   const jumped = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
     const t = setTimeout(() => jumped.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
@@ -455,7 +498,14 @@ function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onE
         </thead>
         <tbody>
           {rows.map((p) => (
-            <tr key={p.name} ref={p.name === jumpTo ? jumped : undefined} className={p.name === jumpTo ? 'row-chosen jump-highlight' : undefined}>
+            <tr
+              key={p.name}
+              ref={(el) => {
+                if (p.name === jumpTo) jumped.current = el;
+                if (p.name.toLowerCase() === me?.toLowerCase()) ownRow(el);
+              }}
+              className={p.name === jumpTo ? 'row-chosen jump-highlight' : undefined}
+            >
               <td className={show.isTopThree(p.displayRank) ? 'col-pinned rank-col top-3-rank' : 'col-pinned rank-col'}>
                 {show.rank(p.displayRank)}
                 {changes !== null && <RankChange delta={changes.get(p.name)} rank={rankNow(p, view)} />}

@@ -134,6 +134,12 @@ export function matchesSearch(name: string, search: string): boolean {
   return name.toLowerCase().includes(search.toLowerCase());
 }
 
+/** pageHolding is the page a player's row is on, perPage rows to a page; null when they are not among the rows. */
+export function pageHolding(rows: readonly CommunityRow[], name: string, perPage: number): number | null {
+  const at = rows.findIndex((r) => r.name.toLowerCase() === name.toLowerCase());
+  return at < 0 ? null : Math.floor(at / perPage) + 1;
+}
+
 /** whole formats points as upstream's "{:,.0f}". */
 export function whole(n: number): string {
   return n.toLocaleString(numberLocale(), { maximumFractionDigits: 0 });

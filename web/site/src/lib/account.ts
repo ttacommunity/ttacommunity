@@ -25,6 +25,11 @@ export function accountState(me: Me | null): AccountState {
   return { kind: 'unlinked' };
 }
 
+/** myPlayer is the signed-in player's name on the ratings pages; null for nobody, or an account with no rated player. */
+export function myPlayer(me: Me | null): string | null {
+  return me?.member?.player || null;
+}
+
 /** banNotice is a banned member's ban, with the reason the admin gave ('' for none), or null for anyone else. */
 export function banNotice(state: AccountState): { reason: string } | null {
   return state.kind === 'linked' && state.member.banned ? { reason: state.member.ban_reason } : null;

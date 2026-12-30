@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
 import type { CommunityLeaderboard, CommunityRow } from '@ttac/shared/ratings';
-import { columnTitle, countingColumns, editionFacts, editionLabel, editionToShow, parseCommunityView, summaryTitle, titleMark, tournamentSums } from './community';
+import { columnTitle, countingColumns, editionFacts, editionLabel, editionToShow, pageHolding, parseCommunityView, summaryTitle, titleMark, tournamentSums } from './community';
 
 const row = (r: Partial<CommunityRow>): CommunityRow => ({
   rank: 1, name: 'ann', country: null, title: null, points: 0, events: 0, scores: {}, ...r,
@@ -52,6 +52,18 @@ describe('parseCommunityView', () => {
     expect(parseCommunityView(new URLSearchParams('per_page=all&view=EXPANDED')).perPage).toBe(2000);
     expect(parseCommunityView(new URLSearchParams('per_page=all&view=EXPANDED')).view).toBe('expanded');
     expect(parseCommunityView(new URLSearchParams('page=x&view=grid'))).toMatchObject({ page: 1, perPage: 50, view: 'standard' });
+  });
+});
+
+describe('pageHolding', () => {
+  const rows = ['ann', 'bob', 'cat'].map((name) => row({ name }));
+
+  it.each([
+    ['the last row of a page', 'Bob', 1],
+    ['the first row of the next', 'cat', 2],
+    ['a player who is not ranked', 'dan', null],
+  ])('finds %s', (_, name, want) => {
+    expect(pageHolding(rows, name, 2)).toBe(want);
   });
 });
 
