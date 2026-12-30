@@ -70,6 +70,7 @@ type fakeRatings struct {
 	pulseActive      bool
 	pulseMatches     []store.PulseMatchRow
 	pulseSeasons     []store.PulseSeasonRow
+	pulsePlayers     []string
 	pulseLeaderboard store.PulseLeaderboard
 	pulseErr         error
 }

@@ -38,6 +38,10 @@ func (s *winChanceRatingsStub) PulseSeasons(_ context.Context) ([]store.PulseSea
 	return nil, nil
 }
 
+func (s *winChanceRatingsStub) PulsePlayers(_ context.Context) ([]string, error) {
+	return nil, nil
+}
+
 func (s *winChanceRatingsStub) PulseLeaderboard(_ context.Context, _, _ string, _ time.Time) (store.PulseLeaderboard, error) {
 	return store.PulseLeaderboard{}, store.ErrPulseSeasonNotFound
 }
@@ -55,6 +59,10 @@ func (f *fakeRatings) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, e
 		return nil, f.pulseErr
 	}
 	return f.pulseSeasons, nil
+}
+
+func (f *fakeRatings) PulsePlayers(_ context.Context) ([]string, error) {
+	return f.pulsePlayers, f.pulseErr
 }
 
 func (f *fakeRatings) PulseLeaderboard(_ context.Context, _, _ string, _ time.Time) (store.PulseLeaderboard, error) {
@@ -551,15 +559,41 @@ func TestGetPulseMatchesForwardsPlayerFilterAndPaging(t *testing.T) {
 	r := &recordingPulseRatings{}
 	mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?player=Alice&player=Bob&match_all=true&page=2&limit=20&season=s1-2026&mode=1v1", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?player=Alice&player=Bob&match_all=true&page=2&limit=20&season=s1-2026&mode=1v1&state=finished&with_video=true&game=7", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 	if r.got.SeasonSlug != "s1-2026" || r.got.Mode != "1v1" || !r.got.MatchAll || r.got.Page != 2 || r.got.Limit != 20 {
 		t.Errorf("got filter = %+v, want season=s1-2026 mode=1v1 matchAll=true page=2 limit=20", r.got)
 	}
+	if r.got.State != "finished" {
+		t.Errorf("got state = %q, want finished", r.got.State)
+	}
+	if !r.got.WithVideo || r.got.Game != 7 {
+		t.Errorf("got with video = %t, game = %d; want true and 7", r.got.WithVideo, r.got.Game)
+	}
 	if len(r.got.Players) != 2 || r.got.Players[0] != "Alice" || r.got.Players[1] != "Bob" {
 		t.Errorf("got players = %v, want [Alice Bob]", r.got.Players)
+	}
+}
+
+func TestGetPulseMatchesRefusesABadFilter(t *testing.T) {
+	for _, query := range []string{"state=lost", "game=0"} {
+		t.Run(query, func(t *testing.T) {
+			r := &recordingPulseRatings{}
+			mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, time.Now)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?"+query, nil))
+			if rec.Code != http.StatusBadRequest || r.got.Limit != 0 {
+				t.Errorf("status = %d, filter read = %+v; want 400 and no read", rec.Code, r.got)
+			}
+		})
+	}
+}
+
+func TestGetPulseMatchesSaysHowManyVideosShowAMatch(t *testing.T) {
+	if got := toPulseMatch(store.PulseMatchRow{Videos: 2}).Videos; got != 2 {
+		t.Errorf("videos = %d, want 2", got)
 	}
 }
 
@@ -577,6 +611,7 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
 	sealedNow, rawSealedNow := 1434.5, 1732.0
 	r := &fakeRatings{
+		pulsePlayers: []string{"PulseAlpha", "PulseBeta"},
 		pulseSeasons: []store.PulseSeasonRow{
 			{Slug: "s1-2026", Name: "Season 1", StartsAt: now, EndsAt: now.Add(90 * 24 * time.Hour), Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", SealLeadDays: 2},
 		},
@@ -608,6 +643,7 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &seasonList); err != nil {
 		t.Fatalf("unmarshal seasons: %v", err)
 	}
+	wantJSON(t, rec.Body.Bytes(), "players", `["PulseAlpha","PulseBeta"]`)
 	if len(seasonList.Seasons) != 1 || seasonList.Seasons[0].SealLeadDays != 2 {
 		t.Errorf("seasons = %+v, want one season with seal_lead_days=2", seasonList.Seasons)
 	}

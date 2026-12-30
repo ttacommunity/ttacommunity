@@ -92,6 +92,12 @@ func movieFilters(p GetMoviesParams, q *store.MoviesQuery) string {
 		}
 		q.Game = *p.Game
 	}
+	if p.PulseMatch != nil {
+		if *p.PulseMatch < 1 || p.Game != nil {
+			return "bad parameter: pulse_match"
+		}
+		q.PulseMatch = *p.PulseMatch
+	}
 	return ""
 }
 

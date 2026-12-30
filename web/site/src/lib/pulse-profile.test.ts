@@ -18,6 +18,7 @@ function mkMatch(overrides: Partial<PulseMatch> & { match_id: number }): PulseMa
     created_at: '2026-12-20T12:00:00Z',
     finished_at: '2026-12-20T13:00:00Z',
     ruling_note: '',
+    videos: 0,
     players: [],
     ...overrides,
   };

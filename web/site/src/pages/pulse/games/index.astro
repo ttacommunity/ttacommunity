@@ -1,0 +1,12 @@
+---
+/** TTA Pulse games: every finished Pulse game, by season, mode and player. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import PulseGamesPage from '../../../components/PulseGamesPage';
+---
+<SiteLayout
+  title="TTA Pulse Games | Through the Ages community"
+  description="Every finished TTA Pulse game, by season, mode and player, with scores and replay codes."
+>
+  <PulseGamesPage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

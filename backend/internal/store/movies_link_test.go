@@ -4,7 +4,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -373,6 +376,7 @@ func TestTheMoviesFeedShowsAndFindsAPulseVideosMatch(t *testing.T) {
 		{name: "its creator's videos", q: MoviesQuery{Channels: []string{channel}}},
 		{name: "a player of its match", q: MoviesQuery{Channels: []string{channel}, Players: []string{n("ann")}}},
 		{name: "its match's code", q: MoviesQuery{Channels: []string{channel}, Search: strings.ToLower(code)}},
+		{name: "its match", q: MoviesQuery{PulseMatch: match}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -383,6 +387,65 @@ func TestTheMoviesFeedShowsAndFindsAPulseVideosMatch(t *testing.T) {
 			m := feed.Videos[0].PulseMatch
 			if m == nil || m.MatchID != match || !slices.Equal(m.Players, []string{n("ann"), n("bob")}) {
 				t.Errorf("got Pulse match %+v, want match %d with ann and bob in their seats", m, match)
+			}
+		})
+	}
+}
+
+func TestTheMoviesFeedForAPulseMatch(t *testing.T) {
+	pool := shared(t)
+	r := NewRatingsReader(asReader(t, pool))
+	n := names()
+	unseen := linkPulseMatch(t, pool, "finished", time.Date(2026, 12, 20, 11, 0, 0, 0, time.UTC), "", n("ann"), n("bob"))
+	feed, err := r.Movies(context.Background(), MoviesQuery{PulseMatch: unseen})
+	if err != nil || len(feed.Videos) != 0 {
+		t.Errorf("a match no video shows: %d videos, %v; want none", len(feed.Videos), err)
+	}
+	if _, err := r.Movies(context.Background(), MoviesQuery{PulseMatch: math.MaxInt64}); !errors.Is(err, ErrNoGame) {
+		t.Errorf("an unknown match: %v, want ErrNoGame", err)
+	}
+}
+
+func TestPulseMatchesCountAndFindTheirShownVideos(t *testing.T) {
+	pool := shared(t)
+	ctx := context.Background()
+	n := names()
+	day := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	channel := fmt.Sprintf("UC%022d", cgeUser())
+	exec(t, pool, "a channel", "INSERT INTO video_channels (channel_id, name) VALUES ($1, 'Invented Caster')", channel)
+	video := func(match int64, tta bool) {
+		id := fmt.Sprintf("p%010d", cgeUser())
+		exec(t, pool, "a video", `INSERT INTO videos (video_id, channel_id, title, published_at, thumbnail_url, is_tta, tta_reason)
+			VALUES ($1, $2, 'Pulse', $3, 'x', $4, 'invented')`, id, channel, day, tta)
+		exec(t, pool, "its tagging", "INSERT INTO video_tagging (video_id, pulse_match_id, set_by, set_at) VALUES ($1, $2, 'tagger', $3)", id, match, day)
+	}
+	twice := linkPulseMatch(t, pool, "finished", day, "", n("ann"), n("bob"))
+	hidden := linkPulseMatch(t, pool, "finished", day, "", n("ann"), n("bob"))
+	none := linkPulseMatch(t, pool, "finished", day, "", n("ann"), n("bob"))
+	video(twice, true)
+	video(twice, true)
+	video(hidden, false)
+
+	r := NewRatingsReader(asReader(t, pool))
+	for _, tt := range []struct {
+		name      string
+		withVideo bool
+		want      map[int64]int
+	}{
+		{"every match", false, map[int64]int{twice: 2, hidden: 0, none: 0}},
+		{"only those with a video", true, map[int64]int{twice: 2}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := r.PulseMatchesPage(ctx, PulseMatchFilter{Players: []string{n("ann")}, WithVideo: tt.withVideo}, signInAt)
+			if err != nil {
+				t.Fatalf("PulseMatchesPage: %v", err)
+			}
+			videos := map[int64]int{}
+			for _, m := range got.Matches {
+				videos[m.MatchID] = m.Videos
+			}
+			if !maps.Equal(videos, tt.want) || got.Total != len(tt.want) {
+				t.Errorf("videos by match = %v of %d, want %v", videos, got.Total, tt.want)
 			}
 		})
 	}

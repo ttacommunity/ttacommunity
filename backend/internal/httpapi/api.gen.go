@@ -1614,33 +1614,6 @@ func (e PulseMatchAge) Valid() bool {
 	}
 }
 
-// Defines values for PulseMatchState.
-const (
-	PulseMatchStateCancelled PulseMatchState = "cancelled"
-	PulseMatchStateFailed    PulseMatchState = "failed"
-	PulseMatchStateFinished  PulseMatchState = "finished"
-	PulseMatchStatePrepared  PulseMatchState = "prepared"
-	PulseMatchStateRunning   PulseMatchState = "running"
-)
-
-// Valid indicates whether the value is a known member of the PulseMatchState enum.
-func (e PulseMatchState) Valid() bool {
-	switch e {
-	case PulseMatchStateCancelled:
-		return true
-	case PulseMatchStateFailed:
-		return true
-	case PulseMatchStateFinished:
-		return true
-	case PulseMatchStatePrepared:
-		return true
-	case PulseMatchStateRunning:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for PulseMatchTeamOutcome.
 const (
 	PulseMatchTeamOutcomeDraw     PulseMatchTeamOutcome = "draw"
@@ -1680,6 +1653,33 @@ func (e PulseMatchMode) Valid() bool {
 	case PulseMatchModeN3p:
 		return true
 	case PulseMatchModeN4p:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseMatchState.
+const (
+	PulseMatchStateCancelled PulseMatchState = "cancelled"
+	PulseMatchStateFailed    PulseMatchState = "failed"
+	PulseMatchStateFinished  PulseMatchState = "finished"
+	PulseMatchStatePrepared  PulseMatchState = "prepared"
+	PulseMatchStateRunning   PulseMatchState = "running"
+)
+
+// Valid indicates whether the value is a known member of the PulseMatchState enum.
+func (e PulseMatchState) Valid() bool {
+	switch e {
+	case PulseMatchStateCancelled:
+		return true
+	case PulseMatchStateFailed:
+		return true
+	case PulseMatchStateFinished:
+		return true
+	case PulseMatchStatePrepared:
+		return true
+	case PulseMatchStateRunning:
 		return true
 	default:
 		return false
@@ -7775,13 +7775,13 @@ type PulseMatch struct {
 	Team1Score          *int                   `json:"team1_score"`
 	Team2Score          *int                   `json:"team2_score"`
 	TeamOutcome         *PulseMatchTeamOutcome `json:"team_outcome"`
+
+	// Videos How many videos on the Movies page show the match
+	Videos int `json:"videos"`
 }
 
 // PulseMatchAge The Age CGE last reported the game in; empty before its first report.
 type PulseMatchAge string
-
-// PulseMatchState defines model for PulseMatch.State.
-type PulseMatchState string
 
 // PulseMatchTeamOutcome defines model for PulseMatch.TeamOutcome.
 type PulseMatchTeamOutcome string
@@ -7816,6 +7816,9 @@ type PulseMatchPlayer struct {
 	Standing *int `json:"standing"`
 	Team     *int `json:"team"`
 }
+
+// PulseMatchState defines model for PulseMatchState.
+type PulseMatchState string
 
 // PulseModeCounts defines model for PulseModeCounts.
 type PulseModeCounts struct {
@@ -7920,6 +7923,8 @@ type PulseSeasonInfoSeating2v2 string
 
 // PulseSeasonList defines model for PulseSeasonList.
 type PulseSeasonList struct {
+	// Players Everyone who finished a Pulse match in any season, by name; left out of admin's list.
+	Players *[]string         `json:"players,omitempty"`
 	Seasons []PulseSeasonInfo `json:"seasons"`
 }
 
@@ -9943,6 +9948,9 @@ type GetMoviesParams struct {
 
 	// Game The game the video shows
 	Game *int64 `form:"game,omitempty" json:"game,omitempty"`
+
+	// PulseMatch The TTA Pulse match the video shows; not together with game
+	PulseMatch *int64 `form:"pulse_match,omitempty" json:"pulse_match,omitempty"`
 }
 
 // ConfirmMovieHubParams defines parameters for ConfirmMovieHub.
@@ -9963,6 +9971,15 @@ type GetPulseLeaderboardParams struct {
 type GetPulseMatchesParams struct {
 	Season *string         `form:"season,omitempty" json:"season,omitempty"`
 	Mode   *PulseMatchMode `form:"mode,omitempty" json:"mode,omitempty"`
+
+	// State Only matches in this state; every state when left out.
+	State *PulseMatchState `form:"state,omitempty" json:"state,omitempty"`
+
+	// WithVideo When true, only matches a video on the Movies page shows.
+	WithVideo *bool `form:"with_video,omitempty" json:"with_video,omitempty"`
+
+	// Game Open on the page holding this match (its match_id), when the filters keep it
+	Game *int64 `form:"game,omitempty" json:"game,omitempty"`
 
 	// Player Filter to matches containing these player names (case-insensitive).
 	Player *[]string `form:"player,omitempty" json:"player,omitempty"`
@@ -18070,6 +18087,19 @@ func (siw *ServerInterfaceWrapper) GetMovies(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// ------------- Optional query parameter "pulse_match" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pulse_match", r.URL.Query(), &params.PulseMatch, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pulse_match"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pulse_match", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMovies(w, r, params)
 	}))
@@ -18352,6 +18382,45 @@ func (siw *ServerInterfaceWrapper) GetPulseMatches(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mode"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "with_video" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "with_video", r.URL.Query(), &params.WithVideo, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with_video"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with_video", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "game" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "game", r.URL.Query(), &params.Game, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "game"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game", Err: err})
 		}
 		return
 	}
@@ -44664,6 +44733,27 @@ func (response GetPulseMatches200JSONResponse) VisitGetPulseMatchesResponse(w ht
 		w.Header().Set("Cache-Control", v)
 	}
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulseMatches400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetPulseMatches400JSONResponse) VisitGetPulseMatchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }

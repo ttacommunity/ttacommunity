@@ -2022,7 +2022,7 @@ export interface paths {
         };
         /**
          * List all TTA Pulse seasons
-         * @description Returns all Pulse seasons newest first for the season switcher.
+         * @description Returns all Pulse seasons newest first for the season switcher, and the players of their finished matches.
          */
         get: operations["getPulseSeasons"];
         put?: never;
@@ -2088,7 +2088,7 @@ export interface paths {
          * Recent TTA Pulse matches
          * @description Returns recent Pulse matches with seated players, scores, computed 2v2
          *     team sums/outcomes and any moderator pact rulings. Optionally filtered
-         *     by season slug, mode, and one or more player names, and paginated.
+         *     by season slug, mode, state, and one or more player names, and paginated.
          */
         get: operations["getPulseMatches"];
         put?: never;
@@ -11100,6 +11100,8 @@ export interface components {
             conservative_delta?: number | null;
             delta_provisional?: boolean;
         };
+        /** @enum {string} */
+        PulseMatchState: "prepared" | "running" | "finished" | "cancelled" | "failed";
         PulseMatch: {
             /** Format: int64 */
             match_id: number;
@@ -11107,8 +11109,7 @@ export interface components {
             mode: components["schemas"]["PulseMatchMode"];
             game_code?: string | null;
             game_name: string;
-            /** @enum {string} */
-            state: "prepared" | "running" | "finished" | "cancelled" | "failed";
+            state: components["schemas"]["PulseMatchState"];
             /** @description Why CGE could not launch the match (e.g. expansion_missing, player_not_linked, timeout); null when not failed or unknown. */
             failure_code?: string | null;
             /**
@@ -11132,6 +11133,8 @@ export interface components {
             /** Format: date-time */
             ruled_at?: string | null;
             players: components["schemas"]["PulseMatchPlayer"][];
+            /** @description How many videos on the Movies page show the match */
+            videos: number;
         };
         PulseMatchList: {
             matches: components["schemas"]["PulseMatch"][];
@@ -11305,6 +11308,8 @@ export interface components {
         };
         PulseSeasonList: {
             seasons: components["schemas"]["PulseSeasonInfo"][];
+            /** @description Everyone who finished a Pulse match in any season, by name; left out of admin's list. */
+            players?: string[];
         };
         PulseBandDependency: {
             player: string;
@@ -13569,6 +13574,8 @@ export interface operations {
                 players?: string[];
                 /** @description The game the video shows */
                 game?: number;
+                /** @description The TTA Pulse match the video shows; not together with game */
+                pulse_match?: number;
             };
             header?: never;
             path?: never;
@@ -14037,6 +14044,12 @@ export interface operations {
             query?: {
                 season?: string;
                 mode?: components["schemas"]["PulseMatchMode"];
+                /** @description Only matches in this state; every state when left out. */
+                state?: components["schemas"]["PulseMatchState"];
+                /** @description When true, only matches a video on the Movies page shows. */
+                with_video?: boolean;
+                /** @description Open on the page holding this match (its match_id), when the filters keep it */
+                game?: number;
                 /** @description Filter to matches containing these player names (case-insensitive). */
                 player?: string[];
                 /** @description When true, require all listed players in the same match; when false (default), match any listed player. */
@@ -14060,6 +14073,7 @@ export interface operations {
                     "application/json": components["schemas"]["PulseMatchList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
         };
     };
     getMyFeedback: {
@@ -19847,7 +19861,7 @@ export const myPushDeviceServiceValues: ReadonlyArray<FlattenedDeepRequired<comp
 export const pulseDiscordStatusStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseDiscordStatus"]["state"]> = ["member", "not-member", "no-login", "off", "unavailable"];
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
 export const pulseLeaderboardModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseLeaderboardMode"]> = ["overall", "1v1", "3p", "4p", "2v2"];
-export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];
+export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchState"]> = ["prepared", "running", "finished", "cancelled", "failed"];
 export const pulseMatchAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["age"]> = ["A", "I", "II", "III", "IV"];
 export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
 export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];

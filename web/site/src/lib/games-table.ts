@@ -1,9 +1,11 @@
 /** A games table's rows, the same for any tournament's games, and how a list of them is paged and counted. */
 import { tr } from '@ttac/shared/i18n';
 import { count } from '@ttac/shared/numbers';
+import type { Track } from '@ttac/shared/tracks';
+import type { VideosOf } from './movies';
 
-/** GameSeat is one player in a row: the name shown, the player to link (null for none), a muted detail after the name, the score (null with no game) and how the seat ended. */
-export type GameSeat = { label: string; link: string | null; detail: string; score: number | null; note: string };
+/** GameSeat is one player in a row: the name shown, the player to link (null for none) and the ratings their page opens at (the standard ones when left out), a muted detail after the name, the score (null with no game) and how the seat ended. */
+export type GameSeat = { label: string; link: string | null; ranking?: Track; detail: string; score: number | null; note: string };
 
 /** GameRow is one game: its date ('' for none), what it belongs to (a season, a round), where it was played, a state to tag it with, whether it went unplayed, its seats and its replay code; the game and count of its videos, whether the reader was sent to it, and why the organisers ruled on it. */
 export type GameRow = {
@@ -16,7 +18,7 @@ export type GameRow = {
   seats: GameSeat[];
   code: string | null;
   you?: string;
-  video?: { game: number; count: number };
+  video?: VideosOf & { count: number };
   chosen?: true;
   ruling?: string;
 };

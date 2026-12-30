@@ -78,7 +78,7 @@ export default function GamesTable({
                 )}
                 {r.video !== undefined && (
                   <span className="game-video">
-                    <VideosLink game={r.video.game} videos={r.video.count} />
+                    <VideosLink of={r.video} videos={r.video.count} />
                   </span>
                 )}
               </td>
@@ -89,7 +89,7 @@ export default function GamesTable({
                       {s.link === null ? (
                         <span className="game-seat-name">{s.label}</span>
                       ) : (
-                        <PlayerLink name={s.link}>{s.label}</PlayerLink>
+                        <PlayerLink name={s.link} ranking={s.ranking}>{s.label}</PlayerLink>
                       )}
                       {s.detail !== '' && <span className="game-outcome"> {s.detail}</span>}
                       {s.score !== null && ` ${score(s.score)}`}

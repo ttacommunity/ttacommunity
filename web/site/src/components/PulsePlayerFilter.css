@@ -1,0 +1,13 @@
+/* The Pulse games' player filter: the search, its help and My games on one line. */
+.pulse-matches-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pulse-player-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}

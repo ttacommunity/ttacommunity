@@ -173,6 +173,7 @@ describe('pulse match results and spoiler-free mode', () => {
     team2_score: 340,
     team_outcome: 'draw',
     ruling_note: '',
+    videos: 0,
     players: [
       { seat: 1, player: 'Alpha', team: 1, is_fixed_pair: true, result: 'finished', standing: 1, score: 200 },
       { seat: 2, player: 'Beta', team: 1, is_fixed_pair: true, result: 'finished', standing: 3, score: 140 },
@@ -744,6 +745,7 @@ describe('pulseMatchesQueryParams', () => {
       { season: 's1', mode: '2v2' as const, players: [' Alice ', '', 'Bob'], matchAll: true, page: 2, limit: 20 },
       'season=s1&mode=2v2&player=Alice&player=Bob&match_all=true&page=2&limit=20',
     ],
+    ['only finished matches with a video, at one game', { state: 'finished' as const, withVideo: true, game: 7 }, 'state=finished&with_video=true&game=7'],
     ['omits match_all without players', { matchAll: true, players: [] }, ''],
   ])('%s', (_name, query, want) => {
     expect(pulseMatchesQueryParams(query)).toBe(want);
@@ -778,6 +780,7 @@ describe('groupMatchesByDay', () => {
     created_at: finishedAt,
     finished_at: finishedAt,
     ruling_note: '',
+    videos: 0,
     players: [],
   });
 

@@ -43,6 +43,17 @@ func pulseOpenSlot(t *testing.T, pool *pgxpool.Pool, slug string) int64 {
 	return slot
 }
 
+// addPulseMatch adds a 1v1 match in state to slot, first in seat 1 and second in seat 2.
+func addPulseMatch(t *testing.T, pool *pgxpool.Pool, slot int64, state string, first, second int64) {
+	t.Helper()
+	exec(t, pool, "a "+state+" match", `
+		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state)
+		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', $3 FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
+		INSERT INTO pulse_match_players (match_id, seat, player_id)
+		SELECT match_id, seat, player FROM m, (VALUES (1, $4::bigint), (2, $5::bigint)) AS s(seat, player)`,
+		"m-"+snowflake(), slot, state, first, second)
+}
+
 // pulseMember adds a member named name with their player, as a CGE link makes them, signs them in, and returns the member's id and the session's token hash.
 // The member has no player: pulsePlayer gives them one.
 func pulseMember(t *testing.T, a *AdminStore, p *PlayerStore, b built, name string) (int64, []byte) {
@@ -292,6 +303,96 @@ func TestPulseMatchesSayWhichAgeARunningGameIsIn(t *testing.T) {
 	}
 	if len(matches) != 1 || matches[0].Age == nil || *matches[0].Age != "II" {
 		t.Errorf("matches = %+v, want the one running match in Age II", matches)
+	}
+}
+
+func TestPulseMatchesInOneState(t *testing.T) {
+	pool := shared(t)
+	n := names()
+	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
+	slug := "s" + snowflake()
+	slot := pulseOpenSlot(t, pool, slug)
+	for _, state := range []string{"finished", "running", "failed"} {
+		addPulseMatch(t, pool, slot, state, ids[0], ids[1])
+	}
+	r := NewRatingsReader(asReader(t, pool))
+	for _, tt := range []struct {
+		state string
+		want  int
+	}{{"finished", 1}, {"failed", 1}, {"cancelled", 0}, {"", 3}} {
+		t.Run("state "+tt.state, func(t *testing.T) {
+			got, err := r.PulseMatchesPage(context.Background(), PulseMatchFilter{SeasonSlug: slug, State: tt.state}, signInAt)
+			if err != nil {
+				t.Fatalf("PulseMatchesPage: %v", err)
+			}
+			if got.Total != tt.want || len(got.Matches) != tt.want {
+				t.Errorf("total = %d, matches = %d, want %d of each", got.Total, len(got.Matches), tt.want)
+			}
+		})
+	}
+}
+
+func TestPulseMatchesOpenOnThePageHoldingAGame(t *testing.T) {
+	pool := shared(t)
+	n := names()
+	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
+	slug := "s" + snowflake()
+	slot := pulseOpenSlot(t, pool, slug)
+	for range 5 {
+		addPulseMatch(t, pool, slot, "finished", ids[0], ids[1])
+	}
+	addPulseMatch(t, pool, slot, "failed", ids[0], ids[1])
+	r := NewRatingsReader(asReader(t, pool))
+	all, err := r.PulseMatches(context.Background(), slug, "", 10, signInAt)
+	if err != nil || len(all) != 6 {
+		t.Fatalf("PulseMatches = %d matches, %v; want 6", len(all), err)
+	}
+	failed, newest, oldest := all[0].MatchID, all[1].MatchID, all[5].MatchID
+	for _, tt := range []struct {
+		name string
+		game int64
+		want int
+	}{{"the newest", newest, 1}, {"the oldest", oldest, 3}, {"one the filters leave out", failed, 1}} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := r.PulseMatchesPage(context.Background(), PulseMatchFilter{SeasonSlug: slug, State: "finished", Game: tt.game, Limit: 2}, signInAt)
+			if err != nil {
+				t.Fatalf("PulseMatchesPage: %v", err)
+			}
+			holds := slices.ContainsFunc(got.Matches, func(m PulseMatchRow) bool { return m.MatchID == tt.game })
+			if got.Page != tt.want || holds != (tt.game != failed) {
+				t.Errorf("page = %d, holds the game = %t; want page %d", got.Page, holds, tt.want)
+			}
+		})
+	}
+}
+
+func TestPulsePlayersAreThoseWhoFinishedAMatch(t *testing.T) {
+	pool := shared(t)
+	n := names()
+	ids := pulsePlayers(t, pool, n("ann"), n("ben"), n("cat"), n("dan"))
+	slot := pulseOpenSlot(t, pool, "s"+snowflake())
+	addPulseMatch(t, pool, slot, "finished", ids[0], ids[1])
+	addPulseMatch(t, pool, slot, "finished", ids[0], ids[1])
+	addPulseMatch(t, pool, slot, "failed", ids[2], ids[3])
+	hideAccount(t, pool, n("ben"), "banned")
+
+	got, err := NewRatingsReader(asReader(t, pool)).PulsePlayers(context.Background())
+	if err != nil {
+		t.Fatalf("PulsePlayers: %v", err)
+	}
+	for _, tt := range []struct {
+		name string
+		want int
+	}{{"ann", 1}, {"ben", 0}, {"cat", 0}} {
+		count := 0
+		for _, p := range got {
+			if p == n(tt.name) {
+				count++
+			}
+		}
+		if count != tt.want {
+			t.Errorf("%s is listed %d times, want %d", tt.name, count, tt.want)
+		}
 	}
 }
 

@@ -6,7 +6,7 @@ import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import { statusClass } from '@ttac/shared/status';
 import { formatTime, viewerZone } from '@ttac/shared/time';
-import Tip, { ColumnNote } from '@ttac/shared/Tip';
+import Tip from '@ttac/shared/Tip';
 import {
   PULSE_MATCHES_PER_PAGE,
   fetchPulseMatchesQuery,
@@ -18,10 +18,8 @@ import {
   mySeatIn,
   nextLoadOnError,
   pulseMatchesQueryParams,
-  resolvePulsePlayerFilter,
   seatOutcomeTone,
   seatPlace,
-  splitPulseFilterTrailing,
   type MyPulseQueue,
   type PulseMatch,
   type PulseMatchMode,
@@ -32,8 +30,9 @@ import Pager from './Pager';
 import Panel from './Panel';
 import Place from './Place';
 import PlayerLink from './PlayerLink';
-import PlayerSearch, { type SearchPlayer } from './PlayerSearch';
+import type { SearchPlayer } from './PlayerSearch';
 import PulsePactReport from './PulsePactReport';
+import PulsePlayerFilter, { usePulsePlayerFilter } from './PulsePlayerFilter';
 import { SpoilerButton } from './Spoilers';
 import { useSpoilers } from './useSpoilers';
 import Waiting from './Waiting';
@@ -47,9 +46,6 @@ const MODE_OPTIONS: Option<ModeFilter>[] = [
   { value: '4p', label: '4p' },
   { value: '2v2', label: '2v2' },
 ];
-
-const FILTER_HELP =
-  'Filter by player name. Separate multiple names with commas (Alice, Bob) to show games with any of them. Use "and" or "+" (Alice and Bob, Alice + Bob) to show games where all of them played together.';
 
 const EMPTY_PLAYERS: readonly SearchPlayer[] = [];
 
@@ -187,9 +183,6 @@ export function PulseMatchListView({
 export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerName = null, sharedMatches, players = EMPTY_PLAYERS, waitForSeason = false }: Props) {
   const zone = viewerZone();
   const [mode, setMode] = useState<ModeFilter>('all');
-  const [playerInput, setPlayerInput] = useState('');
-  const [appliedFilter, setAppliedFilter] = useState('');
-  const [myGamesOnly, setMyGamesOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
@@ -197,16 +190,6 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [matches, setMatches] = useState<PulseMatch[]>([]);
   const lastLoadedQuery = useRef<string | null>(null);
-
-  // Debounce typed player filter so typing doesn't spam the API.
-  useEffect(() => {
-    if (appliedFilter === playerInput) return;
-    const id = window.setTimeout(() => {
-      setAppliedFilter(playerInput);
-      setPage(1);
-    }, 300);
-    return () => window.clearTimeout(id);
-  }, [playerInput, appliedFilter]);
 
   const candidatePlayers = useMemo(() => {
     const byLower = new Map<string, SearchPlayer>();
@@ -224,12 +207,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
 
   const knownNames = useMemo(() => players.map((p) => p.name).filter(Boolean), [players]);
 
-  const effectiveFilter = useMemo(() => {
-    if (myGamesOnly && myPlayerName) {
-      return { players: [myPlayerName], matchAll: false };
-    }
-    return resolvePulsePlayerFilter(appliedFilter, knownNames);
-  }, [myGamesOnly, myPlayerName, appliedFilter, knownNames]);
+  const { filter: effectiveFilter, box } = usePulsePlayerFilter(knownNames, myPlayerName, () => setPage(1));
 
   const queryParams = pulseMatchesQueryParams({
     season: seasonSlug,
@@ -269,12 +247,6 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
     setPage(1);
   };
 
-  const toggleMyGames = () => {
-    if (!myPlayerName) return;
-    setMyGamesOnly((cur) => !cur);
-    setPage(1);
-  };
-
   const pageLink = (target: number) => ({
     href: '#pulse-matches',
     onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -299,44 +271,18 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
       title="Recent Matches"
       subtitle={`Live and completed TTA Pulse games, times in ${zone}. Hide the spoilers to browse replay codes without seeing results.`}
       aside={
-        <SpoilerButton />
+        <>
+          <a className="btn-antique" href="/pulse/games/">
+            {tr('All games')}
+          </a>
+          <SpoilerButton />
+        </>
       }
     >
       <div className="pulse-matches-bar">
         <Segmented label="Filter matches by mode" look="filter" options={MODE_OPTIONS} value={mode} onChange={changeMode} />
 
-        <div className="pulse-matches-filters">
-          <div className="pulse-player-filter" title={FILTER_HELP}>
-            <PlayerSearch
-              players={candidatePlayers}
-              value={myGamesOnly ? (myPlayerName ?? '') : playerInput}
-              disabled={myGamesOnly}
-              splitTrailing={splitPulseFilterTrailing}
-              onChange={(next) => setPlayerInput(next)}
-              onSearch={(term) => {
-                setPlayerInput(term);
-                setAppliedFilter(term);
-                setPage(1);
-              }}
-            />
-            <ColumnNote note={FILTER_HELP} />
-          </div>
-
-          <button
-            type="button"
-            className={myGamesOnly ? 'btn-antique' : 'btn-quiet'}
-            aria-pressed={myGamesOnly}
-            disabled={!myPlayerName}
-            title={
-              myPlayerName
-                ? `Show only matches played by ${myPlayerName}`
-                : 'Sign in and link your TTA account to filter to your own games'
-            }
-            onClick={toggleMyGames}
-          >
-            My games
-          </button>
-        </div>
+        <PulsePlayerFilter players={candidatePlayers} {...box} />
       </div>
 
       {activeFilterSummary !== null && load.kind === 'ready' && (
