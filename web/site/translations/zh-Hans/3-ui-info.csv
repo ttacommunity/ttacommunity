@@ -58,7 +58,6 @@
 "Account","Connect the CGE account you play Through the Ages with: it proves your TTA username, so you are linked at once.","","关联你玩历史巨轮所用的 CGE 账号：它能证明你的 TTA 用户名，因此会立即完成关联。","","",""
 "Account","Time zone, for pairing and the times shown to you","","时区（用于配对和向你显示时间）","","",""
 "Account","Removed {name}.","","已移除 {name}。","","",""
-"Account","We have no way to reach you: you don't use Discord here, and we have no email address for you. Add one below, so organisers can contact you about events you sign up for.","","我们无法联系到你：你在这里没有使用 Discord，我们也没有你的邮箱地址。请在下方添加邮箱，方便主办方就你报名的赛事与你联系。","","",""
 "Account","Your new email address. We email it a link: opening it changes your address, and the old one stops signing you in.","","你的新邮箱地址。我们会向它发送一个链接：打开后你的地址即会更改，旧地址将不能再用于登录。","","",""
 "Account","Add an email address to enable signing in using email.","","添加邮箱地址后即可使用邮箱登录。","","",""
 "Account","It also enables Admins and Organisers to contact you for events you sign up for if you don't have Discord.","","如果你没有 Discord，管理员和主办方也可以通过邮箱就你报名的赛事与你联系。","","",""

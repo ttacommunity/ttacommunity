@@ -10,7 +10,7 @@ import { errorText, type Load } from '@ttac/shared/load';
 import { PROVIDER_NAMES } from '@ttac/shared/providers';
 import { knownZones, shownZone, viewerZone } from '@ttac/shared/time';
 import { countryNames, type Country } from '@ttac/shared/countries';
-import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, backLabel, backPath, banNotice, cgeAccount, changeMyDetails, deleteAccount, deleteQuestion, draftChanged, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeQuestion, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
+import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, backLabel, backPath, banNotice, cgeAccount, changeMyDetails, deleteAccount, deleteQuestion, draftChanged, fetchCountries, fetchMe, isFirstSignIn, rememberSignedIn, removeQuestion, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
@@ -493,7 +493,7 @@ function Details({ apiUrl, me, back, refresh }: DetailsProps) {
   );
 }
 
-/** WaysIn lists the ways into the account, a connected CGE account among them, each removable while another remains, adds Discord, Microsoft, Google or an email address, changes the email address, and asks for one when nobody could reach the player. */
+/** WaysIn lists the ways into the account, a connected CGE account among them, each removable while another remains, adds Discord, Microsoft, Google or an email address and changes the email address. */
 function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () => void }) {
   const { ways, canAdd } = waysIn(me);
   const expansion = ways.find((w) => w.provider === 'cge')?.expansion;
@@ -561,11 +561,6 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
           ))}
         </div>
       )}
-      {needsContact(me) && !changing && (
-        <Note>
-          {tr("We have no way to reach you: you don't use Discord here, and we have no email address for you. Add one below, so organisers can contact you about events you sign up for.")}
-        </Note>
-      )}
       {(canAdd.email || changing) && (
         <form className="account-form" onSubmit={(e) => void add(e)}>
           {changing ? (
@@ -573,9 +568,7 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
           ) : (
             <>
               <label htmlFor="account-add-email">{tr('Add an email address to enable signing in using email.')}</label>
-              {!needsContact(me) && (
-                <p className="account-muted">{tr("It also enables Admins and Organisers to contact you for events you sign up for if you don't have Discord.")}</p>
-              )}
+              <p className="account-muted">{tr("It also enables Admins and Organisers to contact you for events you sign up for if you don't have Discord.")}</p>
             </>
           )}
           <div className="account-row">

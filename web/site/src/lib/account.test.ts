@@ -22,7 +22,6 @@ import {
   isFirstSignIn,
   sharedMe,
   myPlayer, navLabel,
-  needsContact,
   showsAdminLink,
   rememberSignedIn,
   removeQuestion,
@@ -253,19 +252,6 @@ describe('signInHref', () => {
     ['cge' as const, 'https://api.example/v1/auth/cge?return=%2Fblitz%2F'],
   ])('opens the api, which sends the browser to %s and back to the page', (provider, want) => {
     expect(signInHref('https://api.example/', provider, '/blitz/')).toBe(want);
-  });
-});
-
-describe('needsContact', () => {
-  it.each([
-    ['Discord', base, false],
-    ['an email way in', byEmail, false],
-    ['Microsoft with an email', byMicrosoft, false],
-    ['Microsoft with none', { ...byMicrosoft, logins: [unnamed] }, true],
-    ['Google with an email', byGoogle, false],
-    ['Google with none', { ...byGoogle, logins: [{ ...google, email: '' }] }, true],
-  ])('%s', (_name, me, want) => {
-    expect(needsContact(me)).toBe(want);
   });
 });
 

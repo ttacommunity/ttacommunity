@@ -151,11 +151,6 @@ export function addWayInHref(apiUrl: string, provider: Signer | 'cge'): string {
   return `${apiUrl.replace(/\/+$/, '')}/v1/auth/${provider}?add=true`;
 }
 
-/** needsContact says whether the account gives organisers no way to reach the player: no Discord, and no email from any way in. */
-export function needsContact(me: Me): boolean {
-  return !me.logins.some((l) => l.provider === 'discord' || l.email !== '');
-}
-
 const ACCOUNT = '/account/';
 
 /** backPath is a page on the site to go back to after signing in, with any query, or null for anything else: another site, a fragment, the account page itself. The api applies the same rules. */
