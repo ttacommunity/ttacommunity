@@ -842,7 +842,7 @@
 "TTA Pulse","This season uses the New Leaders & Wonders expansion, and CGE says your account doesn't own it. Once you have it, check again: CGE sends you straight back here.",""
 "TTA Pulse","This season uses the New Leaders & Wonders expansion, and CGE hasn't told us whether you own it. Check with CGE to play: it sends you straight back here.",""
 "TTA Pulse","Your queue is paused because CGE did not allow seating your account. Reconnect your CGE account in Account Settings, then reach out to an admin to re-enable Pulse.",""
-"TTA Pulse","Your queue is paused because CGE could not launch a game for your account ({reason}). Please reach out to an admin and we will help get you back in.",""
+"TTA Pulse","Reload this page first: it may be out of date. If you still see this, CGE could not launch a game for your account ({reason}): reach out to an admin and we will help get you back in.",""
 "TTA Pulse","CGE says your account doesn't own the <1>New Leaders & Wonders</1> expansion.",""
 "TTA Pulse","This TTA Pulse season uses its cards, so every player in a match needs it. You can't join the queue without it.",""
 "TTA Pulse","Once you have it, check again: CGE sends you straight back here.",""
