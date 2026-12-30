@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -317,6 +318,28 @@ func (d adminDeps) StartSync(ctx context.Context) (string, error) {
 		return "", enginejob.ErrNotSetUp
 	}
 	return d.syncStarter.StartWith(ctx)
+}
+
+// StartSignUpsFetch starts a sync that reads only the sign-ups from CGE's API, of the tournament alone when it
+// is not 0 and of its stage's players when that is not 0, or returns enginejob.ErrNotSetUp when SYNC_CRONJOB is
+// not set.
+func (d adminDeps) StartSignUpsFetch(ctx context.Context, tournament, stage int) (string, error) {
+	if d.syncStarter == nil {
+		return "", enginejob.ErrNotSetUp
+	}
+	return d.syncStarter.StartWith(ctx, signUpsArgs(tournament, stage)...)
+}
+
+// signUpsArgs are the sync's arguments that read the sign-ups: of every tournament, of one, or of one's stage.
+func signUpsArgs(tournament, stage int) []string {
+	args := []string{"-sign-ups"}
+	if tournament != 0 {
+		args = append(args, "-tournament", strconv.Itoa(tournament))
+		if stage != 0 {
+			args = append(args, "-stage", strconv.Itoa(stage))
+		}
+	}
+	return args
 }
 
 // SyncGoing reports whether a sync's Job is unfinished, or returns enginejob.ErrNotSetUp when SYNC_CRONJOB is

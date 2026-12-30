@@ -3725,6 +3725,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/cge-sign-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CGE's tournaments whose stages a sync listed (admins and organisers)
+         * @description Every tournament of CGE's whose stages a sync listed, with CGE's state for it, how many of its stages are past planning and the latest of those with how many players have each status; and whether a sync is running now.
+         */
+        get: operations["getAdminCgeSignUps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/cge-sign-ups/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read sign-ups from CGE's API now (admins and organisers)
+         * @description Starts a Job from the sync's CronJob that reads only sign-ups: it loads no game and rates nothing. With nothing named it lists the stages of the tournaments shared with our application that are new to us or changed since each was last read, and reads the players of each stage that is preparing, once more after it starts, and of a running stage never read. With `cge_tournament`, one we hold, it does so for that tournament, changed or not; with `stage` too, one of its stages past planning, it reads that stage's players, which is how a finished stage's are read. One sync runs at a time. Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminCgeSignUpsFetch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/cge-sign-ups/{tournament}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of CGE's tournaments with its stages (admins and organisers)
+         * @description The tournament's stages as a sync last listed them, the latest first, each with CGE's state for it, when its players were read (absent when they never were) and how many have each status; and whether a sync is running now.
+         */
+        get: operations["getAdminCgeSignUpStages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/cge-sign-ups/{tournament}/stages/{stage}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The players of one of CGE's stages (admins and organisers)
+         * @description The stage's players as a sync last read them, in CGE's order: each one's CGE login, our player of that CGE account when we hold one, where they stand and since when. 404 for a stage whose players were never read.
+         */
+        get: operations["getAdminCgeSignUpPlayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/standings-check": {
         parameters: {
             query?: never;
@@ -5800,6 +5880,97 @@ export interface components {
         StartedSync: {
             /** @description The sync Job's name */
             job: string;
+        };
+        AdminCgeSignUps: {
+            /** @description Whether a sync is running now */
+            running: boolean;
+            tournaments: components["schemas"]["AdminCgeSignUpTournament"][];
+        };
+        AdminCgeSignUpTournament: {
+            cge_tournament: number;
+            /** @description CGE's name for the tournament when it was read */
+            name: string;
+            state: components["schemas"]["CgeTournamentState"];
+            /**
+             * Format: date-time
+             * @description When the tournament's stages were last listed
+             */
+            read_at: string;
+            /** @description How many of its stages are past planning */
+            stages: number;
+            latest?: components["schemas"]["AdminCgeSignUpStage"];
+        };
+        AdminCgeSignUpStages: {
+            /** @description Whether a sync is running now */
+            running: boolean;
+            tournament: components["schemas"]["AdminCgeSignUpTournament"];
+            /** @description The tournament's stages, the latest first */
+            stages: components["schemas"]["AdminCgeSignUpStage"][];
+        };
+        AdminCgeSignUpStage: {
+            /** @description The stage's number in its tournament, from 1 */
+            stage: number;
+            state: components["schemas"]["CgeStageState"];
+            /**
+             * Format: date-time
+             * @description When the stage's players were last read; absent when they never were
+             */
+            players_read_at?: string;
+            players: components["schemas"]["CgeSignUpCounts"];
+        };
+        AdminCgeSignUpPlayers: {
+            /** @description The stage's players, in CGE's order */
+            players: components["schemas"]["AdminCgeSignUpPlayer"][];
+        };
+        AdminCgeSignUpPlayer: {
+            /** @description The player's CGE login when the stage was read; empty for a deleted account */
+            login: string;
+            /** @description The name of our player of that CGE account; absent when we hold none */
+            player?: string;
+            status: components["schemas"]["CgeSignUpStatus"];
+            /**
+             * Format: date-time
+             * @description Since when the player has had the status
+             */
+            changed_at: string;
+        };
+        CgeSignUpsFetch: {
+            /** @description CGE's id of the one tournament to read, changed or not */
+            cge_tournament?: number;
+            /** @description With cge_tournament, the number of the one stage whose players to read, whatever its state */
+            stage?: number;
+        };
+        /**
+         * @description CGE's state for a tournament
+         * @enum {string}
+         */
+        CgeTournamentState: "preparing" | "ready" | "running" | "between_stages" | "finished";
+        /**
+         * @description CGE's state for a stage
+         * @enum {string}
+         */
+        CgeStageState: "planned" | "preparing" | "running" | "finished";
+        /**
+         * @description Where a player stands in a stage, in CGE's words
+         * @enum {string}
+         */
+        CgeSignUpStatus: "invited" | "requested" | "joined" | "waiting" | "declined" | "blocked" | "not_participating";
+        /** @description How many of a stage's players have each of CGE's statuses */
+        CgeSignUpCounts: {
+            /** @description Invited by a moderator, no answer yet */
+            invited: number;
+            /** @description Asked to join, waiting for a moderator */
+            requested: number;
+            /** @description Taking part in the stage */
+            joined: number;
+            /** @description Accepted, waiting for a free place */
+            waiting: number;
+            /** @description Declined the invitation */
+            declined: number;
+            /** @description Blocked by a moderator */
+            blocked: number;
+            /** @description Still invited, asking or waiting when the stage started */
+            not_participating: number;
         };
         StandingsCheck: {
             /** @description Every CGE stage both hold, in CGE's order */
@@ -11539,6 +11710,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description CGE's id for the tournament */
+        CgeTournament: number;
         NostradamusEditionSlug: string;
         NostradamusRoundId: number;
         NostradamusQuestionId: number;
@@ -16599,6 +16772,115 @@ export interface operations {
             503: components["responses"]["NotSetUp"];
         };
     };
+    getAdminCgeSignUps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tournaments, the one read last first */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCgeSignUps"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminCgeSignUpsFetch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CgeSignUpsFetch"];
+            };
+        };
+        responses: {
+            /** @description The Job was created */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedSync"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["NotSetUp"];
+        };
+    };
+    getAdminCgeSignUpStages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CGE's id for the tournament */
+                tournament: components["parameters"]["CgeTournament"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tournament and its stages */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCgeSignUpStages"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminCgeSignUpPlayers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CGE's id for the tournament */
+                tournament: components["parameters"]["CgeTournament"];
+                /** @description The stage's number in its tournament, from 1 */
+                stage: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stage's players */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCgeSignUpPlayers"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAdminStandingsCheck: {
         parameters: {
             query?: never;
@@ -19784,6 +20066,9 @@ export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<component
 export const rankingTrackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankingTrack"]> = ["community", "superblitz", "community_superblitz", "pulse"];
 export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunChangeSection"]["section"]> = ["counts", "results", "titles", "community_leaderboard", "records"];
 export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
+export const cgeTournamentStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeTournamentState"]> = ["preparing", "ready", "running", "between_stages", "finished"];
+export const cgeStageStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeStageState"]> = ["planned", "preparing", "running", "finished"];
+export const cgeSignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeSignUpStatus"]> = ["invited", "requested", "joined", "waiting", "declined", "blocked", "not_participating"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
 export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback", "pulse_pact_report", "blitz_game_failed"];

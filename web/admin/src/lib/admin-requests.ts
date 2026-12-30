@@ -226,6 +226,14 @@ export const dataSummary = get('/api/data');
 export const syncState = get('/api/sync');
 /** startSync starts a sync with CGE's API now. */
 export const startSync = to('/api/sync', 'POST');
+/** cgeSignUps lists CGE's tournaments whose stages were listed, each with its latest stage's players by status. */
+export const cgeSignUps = get('/api/cge-sign-ups');
+/** cgeSignUpStages gives one of CGE's tournaments with its stages. */
+export const cgeSignUpStages = (tournament: number) => get(`/api/cge-sign-ups/${tournament}`);
+/** cgeSignUpPlayers lists the players of one of CGE's stages. */
+export const cgeSignUpPlayers = (tournament: number, stage: number) => get(`/api/cge-sign-ups/${tournament}/stages/${stage}`);
+/** fetchCgeSignUps starts a read of sign-ups from CGE's API now: of every tournament, of one, or of one stage's players. */
+export const fetchCgeSignUps = (body: Schemas['CgeSignUpsFetch'] = {}) => to('/api/cge-sign-ups/fetch', 'POST', body);
 /** seasonResultsPath is where a season's played games download, as a CSV. */
 export const seasonResultsPath = (slug: string, label: string) => `${season(slug, label)}/results.csv`;
 /** exportPath is where every input table downloads, as a zip. */

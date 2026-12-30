@@ -548,6 +548,21 @@ Job of the CronJob `ENGINE_CRONJOB` names; on your machine, as a command in
 the folder `ENGINE_DIR` names. Admin's Data card starts the same sync with
 **Sync with CGE now**, where the api's `SYNC_CRONJOB` names the sync's
 CronJob.
+Last of all it reads the sign-ups: for each tournament CGE lists that it has
+not read before or that changed since, its stages and CGE's state for each,
+and the players of each stage that is preparing, with where each stands
+(invited, asked to join, joined, waiting, declined, blocked, not taking
+part), replacing the stage's players held; once more those of a stage that
+has started since; and once those of a running stage it never read. A
+finished stage is listed without its players. A failure there is reported
+and the sync still completes. `-sign-ups` reads the sign-ups alone: no game
+is loaded, nothing is rated and the sync is not recorded. With
+`-tournament <CGE's id>` it reads that tournament, changed or not, and with
+`-stage <number>` too the players of that stage whatever its state, which
+is how a finished stage's players are read. Admin's Sign-ups tab starts
+each: **Fetch now** on the tab and on a tournament's page, **Fetch past**
+beside a stage. It asks CGE only for the tournaments and stages CGE's own
+lists name.
 Each sync that writes is recorded, and the next asks only for the
 tournaments changed since it started; `-all` lists every tournament again
 (the daily sync, for the edits CGE does not report as a change). Of each

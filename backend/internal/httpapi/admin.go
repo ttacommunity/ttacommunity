@@ -88,6 +88,15 @@ type MovieAdmin interface {
 	StartSync(ctx context.Context) (string, error)
 	// SyncGoing reports whether a sync's Job has not finished: enginejob.ErrNotSetUp as StartSync.
 	SyncGoing(ctx context.Context) (bool, error)
+	// StartSignUpsFetch starts a sync that reads only the sign-ups, as StartSync starts a whole one: of the
+	// tournament alone when it is not 0, and of its stage's players when that is not 0.
+	StartSignUpsFetch(ctx context.Context, tournament, stage int) (string, error)
+	// CGESignUpTournaments lists every tournament of CGE's whose stages were listed, with its latest stage.
+	CGESignUpTournaments(ctx context.Context) ([]store.CGESignUpTournament, error)
+	// CGESignUpStages returns the tournament and its stages, the latest first; false when we hold none.
+	CGESignUpStages(ctx context.Context, tournament int) (store.CGESignUpTournament, []store.CGESignUpCounts, bool, error)
+	// CGESignUpPlayers returns the stage's players in CGE's order; false when they were never read.
+	CGESignUpPlayers(ctx context.Context, tournament, stage int) ([]store.CGESignUpPlayer, bool, error)
 }
 
 // TwitchAdmin is the Twitch streamers whose streams are posted: the feeds, and Twitch's side of them, looking a
