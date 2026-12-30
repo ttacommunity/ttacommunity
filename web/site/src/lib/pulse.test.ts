@@ -1252,6 +1252,6 @@ describe('Upset Shield helpers', () => {
 
   it('shieldTooltip summarizes capacity and rules', () => {
     expect(shieldTooltip(4, 10)).toContain('4/10');
-    expect(shieldTooltip(4, 10)).toContain('Adds 0 rating points.');
+    expect(shieldTooltip(4, 10)).toContain('Charges add no bonus rating points.');
   });
 });
