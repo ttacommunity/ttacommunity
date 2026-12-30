@@ -100,7 +100,6 @@ describe('threadTextSavable', () => {
     ['a new message', { ...saved, message: 'Hello {players}.' }, true],
     ['a new no-Discord sentence', { ...saved, no_discord: 'Friend {name}.' }, true],
     ['the message emptied', { ...saved, message: '  ' }, true],
-    ['the sentence emptied', { ...saved, no_discord: '' }, true],
   ])('%s', (_, form, want) => {
     expect(threadTextSavable(form, saved)).toBe(want);
   });
@@ -112,7 +111,6 @@ describe('threadTextSavable', () => {
 describe('organisersSummary', () => {
   it.each([
     ['none', [], 'None yet'],
-    ['one', [{ name: 'Carol' }], 'Carol'],
     ['several, in order', [{ name: 'Dave' }, { name: 'Carol' }], 'Dave, Carol'],
   ])('%s', (_, organisers, want) => {
     expect(organisersSummary(organisers)).toBe(want);

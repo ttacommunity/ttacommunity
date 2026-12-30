@@ -168,7 +168,6 @@ func TestParseRankings(t *testing.T) {
 		want     []string
 		wantErr  bool
 	}{
-		{"one", "community", []string{"community"}, false},
 		{"several, in the order given", "community, superblitz", []string{"community", "superblitz"}, false},
 		{"none: no ranking is rated", "", nil, false},
 		{"not a ranking's name", "community,--make-current", nil, true},

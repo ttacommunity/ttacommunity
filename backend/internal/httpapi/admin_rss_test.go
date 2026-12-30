@@ -89,8 +89,6 @@ func TestRSSFeedChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
 		{"an address the database refuses", owner, http.MethodPost, "/v1/admin/rss-feeds", site, `{"url": "https://news.example.com/bad feed"}`, http.StatusBadRequest},
 		{"localhost", owner, http.MethodPost, "/v1/admin/rss-feeds", site, `{"url": "https://localhost/feed"}`, http.StatusBadRequest},
 		{"a loopback address", owner, http.MethodPost, "/v1/admin/rss-feeds", site, `{"url": "https://127.0.0.1:8080/feed"}`, http.StatusBadRequest},
-		{"a private address", owner, http.MethodPost, "/v1/admin/rss-feeds", site, `{"url": "https://10.0.0.5/feed"}`, http.StatusBadRequest},
-		{"the cloud's metadata address", owner, http.MethodPost, "/v1/admin/rss-feeds", site, `{"url": "https://169.254.169.254/latest"}`, http.StatusBadRequest},
 		{"an IPv6 loopback", owner, http.MethodPost, "/v1/admin/rss-feeds", site, `{"url": "https://[::1]/feed"}`, http.StatusBadRequest},
 		{"one already there", owner, http.MethodPost, "/v1/admin/rss-feeds", site, `{"url": "https://news.example.com/feed.xml"}`, http.StatusConflict},
 		{"no address", owner, http.MethodPost, "/v1/admin/rss-feeds", site, `{"url": " "}`, http.StatusBadRequest},

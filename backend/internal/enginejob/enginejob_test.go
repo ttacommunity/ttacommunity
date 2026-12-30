@@ -154,6 +154,9 @@ func TestStartIgnoresFinishedAndOtherJobs(t *testing.T) {
 	if _, err := starter(t, f).Start(context.Background()); err != nil {
 		t.Errorf("Start: %v", err)
 	}
+	if len(f.created) != 1 {
+		t.Errorf("created %d jobs, want 1", len(f.created))
+	}
 }
 
 func TestStartFailsWithoutCreatingWhenTheClusterRefuses(t *testing.T) {

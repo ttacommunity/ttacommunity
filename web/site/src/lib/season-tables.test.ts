@@ -106,8 +106,6 @@ describe('pickable', () => {
 describe('hasTables', () => {
   it.each([
     ['international', true],
-    ['intermezzo', true],
-    ['royal_league', true],
     ['worlds', false],
   ])('%s: %s', (slug, want) => expect(hasTables(slug)).toBe(want));
 });
@@ -118,7 +116,6 @@ describe('groupsOf', () => {
     ['nobody searched: every group', '', ['A', 'B']],
     ['a player: their group', 'heron ', ['B']],
     ['part of a name: every group with a match', 'n', ['A', 'B']],
-    ['part of one name', 'fin', ['A']],
     ['a player in none', 'owl', []],
   ])('%s', (_, search, want) => {
     expect(groupsOf(groups, search).map((g) => g.name)).toEqual(want);

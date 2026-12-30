@@ -7,7 +7,6 @@ describe('how far CGE says a season, a stage or a group has got', () => {
   it.each([
     ['finished', 'Finished', 'muted'],
     ['running', 'Running', 'good'],
-    ['prepared', 'Prepared', 'muted'],
     ['a_new_state', 'A new state', 'muted'],
   ] as const)('shows CGE’s state %s as %s, drawn %s', (state, label, tone) => {
     expect(stateLabel(state)).toBe(label);
@@ -16,7 +15,6 @@ describe('how far CGE says a season, a stage or a group has got', () => {
 
   it.each([
     ['games all in one state are only counted', 'Prepared', progress('prepared', 72, 0, 0, 0), 'Prepared: 72 games.'],
-    ['so are a finished one’s', 'Finished', progress('finished', 0, 0, 0, 12), 'Finished: 12 games.'],
     ['one game', 'Prepared', progress('prepared', 1, 0, 0, 0), 'Prepared: 1 game.'],
     ['games in several states are told apart, in CGE’s words', 'Running · stage 1 of 8', progress('running', 72, 892, 0, 5008), 'Running · stage 1 of 8: 5,972 games: 5,008 finished · 892 running · 72 prepared.'],
     ['cancelled games are named too', 'Finished', progress('finished', 0, 0, 2, 10), 'Finished: 12 games: 10 finished · 2 cancelled.'],

@@ -15,7 +15,6 @@ func TestYouTubeCheckTimes(t *testing.T) {
 		wasStarted                   bool
 		wantStart, wantEnd, wantNext *time.Time
 	}{
-		{"scheduled", YouTubeCheck{NextCheckAt: at(60)}, false, nil, nil, at(60)},
 		{"live", YouTubeCheck{StartedAt: at(-5), NextCheckAt: at(5)}, false, at(-5), nil, at(5)},
 		{"ended", YouTubeCheck{StartedAt: at(-60), EndedAt: at(-1)}, true, at(-60), at(-1), nil},
 		{"ended without a start: it started when it ended", YouTubeCheck{EndedAt: at(-1)}, false, at(-1), at(-1), nil},

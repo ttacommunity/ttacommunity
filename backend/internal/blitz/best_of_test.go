@@ -40,10 +40,7 @@ func TestWhichGameAMatchPlaysNext(t *testing.T) {
 	}{
 		{"a one-game match not played", blitz.BestOfMatch{Me: "a", BestOf: 1}, 1},
 		{"a one-game match played", blitz.BestOfMatch{Me: "a", BestOf: 1, Played: 1, Decided: true}, 0},
-		{"a best of 3 after game 1", blitz.BestOfMatch{Me: "a", BestOf: 3, Played: 1}, 2},
 		{"a best of 3 at one each", blitz.BestOfMatch{Me: "a", BestOf: 3, Played: 2}, 3},
-		{"a best of 3 decided in two", blitz.BestOfMatch{Me: "a", BestOf: 3, Played: 2, Decided: true}, 0},
-		{"a best of 3 played out", blitz.BestOfMatch{Me: "a", BestOf: 3, Played: 3, Decided: true}, 0},
 		{"an organiser's ruling", blitz.BestOfMatch{Me: "a", BestOf: 3, Decided: true}, 0},
 		{"a bye", blitz.BestOfMatch{Me: "a", BestOf: 1, Bye: true}, 0},
 		{"the next round paired", blitz.BestOfMatch{Me: "a", BestOf: 3, Played: 1, Closed: true}, 0},

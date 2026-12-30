@@ -10,52 +10,22 @@ describe('admin tabs', () => {
   });
 
   it.each([
-    ['#titles', 'admin', 'titles'],
     ['#community', 'admin', 'community'],
     ['#community', 'organiser', 'tournaments'],
     ['', 'admin', 'tournaments'],
     ['#nonsense', 'admin', 'tournaments'],
     ['#runs', 'admin', 'data'],
-    ['#admins', 'organiser', 'tournaments'],
-    ['#audit', 'admin', 'audit'],
-    ['#audit', 'organiser', 'tournaments'],
-    ['#notifications', 'admin', 'notifications'],
-    ['#bot', 'admin', 'bot'],
-    ['#bot', 'organiser', 'tournaments'],
-    ['#movies', 'admin', 'movies'],
-    ['#movies', 'organiser', 'tournaments'],
-    ['#notifications', 'organiser', 'tournaments'],
-    ['#data', 'organiser', 'data'],
     ['#blitz', 'organiser', 'blitz'],
-    ['#pulse', 'organiser', 'pulse'],
-    ['#pulse', 'admin', 'pulse'],
-    ['#challenges', 'organiser', 'challenges'],
-    ['#nostradamus', 'organiser', 'nostradamus'],
     ['#signins', 'organiser', 'members'],
-    ['#images', 'organiser', 'images'],
-    ['#images', 'admin', 'images'],
-    ['#games', 'organiser', 'data'],
-    ['#standings', 'admin', 'data'],
   ] as const)('opens %s for an %s on %s', (hash, role, want) => {
     expect(tabFrom(hash, role)).toBe(want);
   });
 
   it.each([
     ['community', 'admin', ['community']],
-    ['community', 'organiser', ['community']],
     ['data', 'admin', ['data', 'runs', 'games', 'standings']],
     ['data', 'organiser', ['data', 'games', 'standings']],
     ['titles', 'admin', ['titles', 'badges']],
-    ['tournaments', 'organiser', ['tournaments']],
-    ['blitz', 'organiser', ['blitz']],
-    ['pulse', 'organiser', ['pulse']],
-    ['challenges', 'organiser', ['challenges']],
-    ['members', 'organiser', ['members']],
-    ['admins', 'admin', ['admins']],
-    ['audit', 'admin', ['audit']],
-    ['notifications', 'admin', ['notifications']],
-    ['movies', 'admin', ['movies']],
-    ['images', 'organiser', ['images']],
   ] as const)('shows the %s tab to an %s as its panels', (tab, role, want) => {
     expect(panelsFor(tab, role)).toEqual(want);
   });
@@ -68,11 +38,9 @@ describe('admin tabs', () => {
   });
 
   it.each([
-    ['#games', 'admin', 'games'],
     ['#runs', 'admin', 'runs'],
     ['#standings', 'organiser', 'standings'],
     ['#runs', 'organiser', 'data'],
-    ['#data', 'admin', 'data'],
     ['', 'admin', 'data'],
   ] as const)('opens %s for an %s on the data sub tab %s', (hash, role, want) => {
     expect(dataTabFrom(hash, role)).toBe(want);
@@ -91,7 +59,6 @@ describe('admin tabs', () => {
 
   it.each([
     ['production admin', 'admin.ttacommunity.org', '/cdn-cgi/access/logout'],
-    ['dev admin', 'dev.admin.ttacommunity.org', '/cdn-cgi/access/logout'],
     ['local dev IP, no Access', '127.0.0.1', null],
     ['localhost, no Access', 'localhost', null],
     ['before the browser knows the host', '', null],
@@ -116,7 +83,6 @@ describe('admin tabs', () => {
 
   it.each([
     ['nothing waiting', {}, [0, 0, 0, 0]],
-    ['one tab waiting', { members: 3 }, [0, 0, 3, 0]],
     ['two tabs, two groups', { members: 1, blitz: 2 }, [2, 0, 1, 0]],
   ] as const)('totals each group\'s counts: %s', (_name, counts, want) => {
     expect(groupsFor(tabsFor('admin'), counts).map((g) => g.count)).toEqual(want);

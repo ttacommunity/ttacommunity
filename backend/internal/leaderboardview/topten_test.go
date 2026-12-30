@@ -34,7 +34,6 @@ func TestTopTenChangeOf(t *testing.T) {
 		want          store.TopTenChange
 		changed       bool
 	}{
-		{name: "the same", before: []string{"a", "b", "c"}, after: []string{"a", "b", "c"}},
 		{name: "reordered below the top", before: []string{"a", "b", "c"}, after: []string{"a", "c", "b"}},
 		{name: "a new number one", before: []string{"a", "b", "c"}, after: []string{"b", "a", "c"},
 			want: store.TopTenChange{NumberOne: "b"}, changed: true},

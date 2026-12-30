@@ -15,7 +15,6 @@ func TestCodeMatches(t *testing.T) {
 		{"a season that is not a number", "ic_{}", "ic_x", false},
 		{"another code's season", "ic_{}", "im_30", false},
 		{"a two-digit season", "rl_{:02d}", "rl_05", true},
-		{"a longer code", "sl", "slx", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

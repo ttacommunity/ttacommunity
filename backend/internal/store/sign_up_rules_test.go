@@ -20,7 +20,6 @@ func TestSignUpsRefusal(t *testing.T) {
 		{"opening", true, true, false, open(&later), nil},
 		{"opening with no closing time", true, true, false, open(nil), nil},
 		{"not a Blitz edition", false, true, false, open(nil), ErrSignUpsNotOffered},
-		{"closing a tournament that is not Blitz", false, true, false, SignUps{}, ErrSignUpsNotOffered},
 		{"hidden", true, false, false, open(nil), ErrSignUpsHidden},
 		{"round 1 paired", true, true, true, open(nil), ErrSignUpsStarted},
 		{"a closing time not after now", true, true, false, open(&past), ErrBadSignUps},

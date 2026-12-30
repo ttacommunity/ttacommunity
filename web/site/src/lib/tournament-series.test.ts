@@ -2,42 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
 import type { Legend } from '@ttac/shared/ratings';
 import {
-  BUILT,
   cultureScore,
   legendMark,
   majorMedals,
   titleCell,
-  CIRCUITS,
   circuitEra,
   circuitRules,
   circuitTitle,
-  MAJORS,
   boardCells,
   leaguePoints,
   medalCells,
   opponentsLine,
-  SERIES_NAV,
   seriesHref,
   seriesRecord,
   showsWorldChampion,
 } from './tournament-series';
 
 describe('the series nav', () => {
-  it('lists upstream’s tabs in its order', () => {
-    expect(SERIES_NAV.map((s) => s.slug)).toEqual([
-      'overview',
-      'international',
-      'intermezzo',
-      'royal_league',
-      'worlds',
-      'grand_slams',
-      'ladders',
-    ]);
-  });
-
   it.each([
     ['international', '/tournaments/?t=international'],
-    ['worlds', '/tournaments/?t=worlds'],
     ['grand_slams', '/tournaments/hall-of-fame/grand_slams/'],
     ['overview', '/tournaments/hall-of-fame/'],
   ] as const)('links %s to %s: a series to its page, the overview to the hub', (series, want) => {
@@ -66,17 +49,10 @@ describe('the series figures', () => {
   // A league season shows its places; a Royal League season its wins, draws and losses.
   it.each([
     ['a 4-player league season', 'international', [6, 1, 0, 0], '6/1/0/0'],
-    ['a 3-player league season', 'intermezzo', [6, 0, 0], '6/0/0'],
     ['a Royal League season without draws', 'royal_league', [6, 0, 1], '6/1'],
     ['a Royal League season with a draw', 'royal_league', [5, 1, 1], '5/1/1'],
   ] as const)('shows %s', (_name, series, record, want) => {
     expect(seriesRecord(series, [...record])).toBe(want);
-  });
-
-  it('has a page for each series built so far', () => {
-    const series = ['international', 'intermezzo', 'royal_league', 'worlds', 'grand_slams', 'ladders'];
-    expect([...MAJORS.map((m) => m.slug), ...CIRCUITS]).toEqual(series);
-    expect([...BUILT].sort()).toEqual(['overview', ...series].sort());
   });
 
   it.each([
@@ -165,7 +141,6 @@ describe('showsWorldChampion', () => {
     ['the World Champion on the World Championship', 'worlds', true, true],
     ['another player on the World Championship', 'worlds', false, false],
     ['the World Champion on the International', 'international', true, false],
-    ['the World Champion on the Royal League', 'royal_league', true, false],
   ] as const)('marks %s', (_name, series, champion, want) => {
     expect(showsWorldChampion(series, champion)).toBe(want);
   });

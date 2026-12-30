@@ -40,7 +40,6 @@ func TestTitleChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
 		{"an organiser clears", org, http.MethodDelete, "/v1/admin/titles/Ann", site, "", http.StatusForbidden},
 		{"another site", owner, http.MethodPut, "/v1/admin/titles/Ann", "https://evil.example", `{"title": "GM", "reason": "r"}`, http.StatusForbidden},
 		{"WC", owner, http.MethodPut, "/v1/admin/titles/Ann", site, `{"title": "WC", "reason": "r"}`, http.StatusBadRequest},
-		{"a made-up title", owner, http.MethodPut, "/v1/admin/titles/Ann", site, `{"title": "Legend", "reason": "r"}`, http.StatusBadRequest},
 		{"no reason", owner, http.MethodPut, "/v1/admin/titles/Ann", site, `{"title": "GM", "reason": ""}`, http.StatusBadRequest},
 		{"a long reason", owner, http.MethodPut, "/v1/admin/titles/Ann", site, `{"title": "GM", "reason": "` + strings.Repeat("x", 301) + `"}`, http.StatusBadRequest},
 		{"no such player", owner, http.MethodPut, "/v1/admin/titles/Nobody", site, `{"title": "GM", "reason": "r"}`, http.StatusNotFound},

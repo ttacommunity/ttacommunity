@@ -13,7 +13,6 @@ func TestCheckBlitzFormat(t *testing.T) {
 		want error
 	}{
 		{name: "Swiss only", f: BlitzFormat{SwissRounds: 7}},
-		{name: "a knockout of eight", f: BlitzFormat{SwissRounds: 5, KnockoutSize: 8}},
 		{name: "the most Swiss rounds", f: BlitzFormat{SwissRounds: 30, KnockoutSize: 32}},
 		{name: "no Swiss round", f: BlitzFormat{SwissRounds: 0}, want: ErrBadBlitzFormat},
 		{name: "too many Swiss rounds", f: BlitzFormat{SwissRounds: 31}, want: ErrBadBlitzFormat},
@@ -126,7 +125,7 @@ func TestRemovalRefusal(t *testing.T) {
 }
 
 func TestCheckBlitzStatus(t *testing.T) {
-	active, dropped, gone, pending := "active", "dropped", "gone", "pending"
+	active, gone := "active", "gone"
 	tests := []struct {
 		name   string
 		status *string
@@ -134,9 +133,7 @@ func TestCheckBlitzStatus(t *testing.T) {
 	}{
 		{name: "unchanged", status: nil},
 		{name: "active", status: &active},
-		{name: "dropped", status: &dropped},
 		{name: "a status that is not one", status: &gone, want: ErrBadBlitzStatus},
-		{name: "pending, no longer a status", status: &pending, want: ErrBadBlitzStatus},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

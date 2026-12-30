@@ -38,12 +38,12 @@ describe('runSave', () => {
   });
 
   it.each([
-    ['done', OK],
-    ['refused', NO],
-  ])('keeps where it was asked for when %s, its refusal shown there', async (_, result) => {
+    ['done', OK, null],
+    ['refused', NO, 'super gm'],
+  ])('keeps where it was asked for when %s, its refusal shown there', async (_, result, refusedAt) => {
     const { seen } = await states(() => Promise.resolve(result), 'Saved', undefined, 'super gm');
     expect(seen.map((s) => s.at)).toEqual(['super gm', 'super gm']);
-    expect(seen.at(-1)?.refusal?.at ?? 'super gm').toBe('super gm');
+    expect(seen.at(-1)?.refusal?.at ?? null).toBe(refusedAt);
   });
 
   it('returns the result, so the caller can act on it', async () => {

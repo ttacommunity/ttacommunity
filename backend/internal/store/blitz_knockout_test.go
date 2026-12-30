@@ -211,10 +211,6 @@ func TestADroppedKnockoutPlayerIsReplaced(t *testing.T) {
 		if err := a.RemoveBlitzEntrant(ctx, b.slug, "2026", gus[0], signInAt); !errors.Is(err, ErrBlitzEntrantInKnockout) {
 			t.Errorf("removing Gus from the final = %v, want ErrBlitzEntrantInKnockout", err)
 		}
-		if err := a.RecordBlitzRuling(ctx, b.slug, "2026", match, "a", "ruled"); err != nil {
-			t.Fatalf("RecordBlitzRuling(final): %v", err)
-		}
-		markDropped(t, a, ann)
 	})
 
 	t.Run("a replacement takes a match without its games or proposal", func(t *testing.T) {

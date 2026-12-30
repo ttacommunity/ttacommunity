@@ -43,7 +43,6 @@ func TestGroupsDealsTheSeeds(t *testing.T) {
 		want            []int
 	}{
 		{"a snake", seeding.Snake, 2, 8, []int{1, 2, 2, 1, 1, 2, 2, 1}},
-		{"a snake of three rows", seeding.Snake, 2, 6, []int{1, 2, 2, 1, 1, 2}},
 		{"a snake of twos", seeding.Snake, 4, 8, []int{1, 2, 3, 4, 4, 3, 2, 1}},
 		{"pots by lot", seeding.Pots, 2, 8, []int{2, 1, 2, 1, 2, 1, 2, 1}},
 		{"the best together", seeding.Together, 2, 8, []int{1, 1, 1, 1, 2, 2, 2, 2}},

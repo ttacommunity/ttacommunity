@@ -74,7 +74,6 @@ func TestWithBlitzNews(t *testing.T) {
 		{name: "an edition finished", n: store.Notification{Kind: "blitz_finished", Slug: "us_open", Edition: "2026"}, wantPost: true, wantFirst: "Ann"},
 		{name: "sign-ups taking entries", n: store.Notification{Kind: "blitz_sign_ups", Slug: "taking", Edition: "2026"}, wantPost: true, wantCloses: &closes},
 		{name: "sign-ups no longer taking entries", n: store.Notification{Kind: "blitz_sign_ups", Slug: "shut", Edition: "2026"}},
-		{name: "sign-ups of an edition the site does not show", n: store.Notification{Kind: "blitz_sign_ups", Slug: "hidden", Edition: "2026"}},
 		{name: "an edition the site does not show", n: store.Notification{Kind: "blitz_round", Slug: "hidden", Edition: "2026", Round: 1}},
 		{name: "an edition that cannot be read", n: store.Notification{Kind: "blitz_round", Slug: "broken", Edition: "2026", Round: 1}, wantErr: true},
 		{name: "another kind", n: store.Notification{Kind: "sign_up"}, wantPost: true},

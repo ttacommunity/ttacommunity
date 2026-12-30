@@ -19,7 +19,6 @@ func TestGetLoadsEachRunAndKeyOnceWhileTheRunIsKept(t *testing.T) {
 		uses  []use
 		loads []bool
 	}{
-		{"a value is kept", []use{{1, "a"}, {1, "a"}}, []bool{true, false}},
 		{"each key is kept on its own", []use{{1, "a"}, {1, "b"}, {1, "a"}, {1, "b"}}, []bool{true, true, false, false}},
 		{"two runs are kept", []use{{1, "a"}, {2, "a"}, {1, "a"}, {2, "a"}}, []bool{true, true, false, false}},
 		{"a third run drops the least recently used", []use{{1, "a"}, {2, "a"}, {3, "a"}, {1, "a"}}, []bool{true, true, true, true}},

@@ -15,7 +15,7 @@ import (
 func cgePlayer(t *testing.T, a *AdminStore, p *PlayerStore, b built, name, discord string) string {
 	t.Helper()
 	token := b.n(name + "-token")
-	approved(t, a, p, signedIn(t, p, discordID(b.id(discord), token, b.n(name)), token), b.n(name))
+	approved(t, a, p, addSignedIn(t, p.pool, discordID(b.id(discord), token, b.n(name)), token), b.n(name))
 	signsInWithCGE(t, db(t), b.n(name))
 	return token
 }
@@ -58,7 +58,7 @@ func TestNobodyEntersWithoutACGESignIn(t *testing.T) {
 		a, p, reader, _, b := signUpsFixture(t)
 		openSignUps(t, b, a, nil)
 		token := b.n("ivy-token")
-		approved(t, a, p, signedIn(t, p, discordID(b.id("100000000000000007"), token, b.n("Ivy")), token), b.n("Ivy"))
+		approved(t, a, p, addSignedIn(t, p.pool, discordID(b.id("100000000000000007"), token, b.n("Ivy")), token), b.n("Ivy"))
 		if _, err := p.SignUp(context.Background(), tokenHash(token), b.slug, "2026", "", signUpAt); !errors.Is(err, ErrNoCGESignIn) {
 			t.Errorf("SignUp without a CGE sign-in = %v, want %v", err, ErrNoCGESignIn)
 		}
@@ -71,7 +71,7 @@ func TestNobodyEntersWithoutACGESignIn(t *testing.T) {
 		a, p, _, _, b := signUpsFixture(t)
 		openSignUps(t, b, a, nil)
 		token := b.n("newcomer-token")
-		signedIn(t, p, discordID(b.id("100000000000000009"), token, b.n("Newcomer")), token)
+		addSignedIn(t, p.pool, discordID(b.id("100000000000000009"), token, b.n("Newcomer")), token)
 		if _, err := p.SignUp(context.Background(), tokenHash(token), b.slug, "2026", b.n("Newcomer"), signUpAt); !errors.Is(err, ErrNoCGESignIn) {
 			t.Errorf("SignUp without a CGE sign-in = %v, want %v", err, ErrNoCGESignIn)
 		}

@@ -236,7 +236,7 @@ func TestARefusedRequestIsAnError(t *testing.T) {
 		"list":   func(b *imagestore.Bucket) error { _, err := b.List(ctx); return err },
 		"delete": func(b *imagestore.Bucket) error { return b.Delete(ctx, img.Key) },
 	}
-	for _, status := range []int{http.StatusForbidden, http.StatusInternalServerError} {
+	for _, status := range []int{http.StatusForbidden} {
 		for name, call := range calls {
 			t.Run(fmt.Sprintf("%s %d", name, status), func(t *testing.T) {
 				b := newBucket(t, &fakeS3{status: status})

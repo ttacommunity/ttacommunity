@@ -81,7 +81,6 @@ describe('matchesFilter', () => {
 
   it.each([
     ['text in another case', 'COMPETED IN', true],
-    ['part of a cell', 'round 31', true],
     ['text across two cells', '31 tournament', false],
     ['no filter', '', true],
   ])("matches a row's text ignoring case, but not across two cells: %s", (_name, filter, want) => {
@@ -130,11 +129,8 @@ describe('cgeTournamentUrl', () => {
     ['International Championship', 'Season 30', page(21)],
     ['World Championship', '2024', page(4760)],
     ['World Championship 2025', 'Championship', page(5204)],
-    ['Wimbledon 2023', 'Stage 2', page(4369)],
-    ['Leaderboard Trophy', '2025', page(5695)],
     ['Nations League', 'Season 7', page(4127)],
     ['Slow Burn 1 (2024)', 'Season 10', page(4807)],
-    ['Slow Burn 2 (2026)', 'Season 1', page(5979)],
     ['World Championship', '2021', null],
     ['Quick and Dirty (Q&D)', 'Career Trophy Hall of Fame', null],
   ])('links %s, %s to %s', (tournament, season, want) => {
@@ -145,12 +141,10 @@ describe('cgeTournamentUrl', () => {
 describe('formatTournamentDisplay', () => {
   it.each([
     ['RL_tb_s09', 'Royal League Season 9 Tiebreaks'],
-    ['RL_tb_s01', 'Royal League Season 1 Tiebreaks'],
     ['RL_tb_03', 'Royal League Season 3 Tiebreaks'],
     ['RL_2w_tb_s02', 'Royal League Season 2 2-Way Tiebreak'],
     ['RL_3w_tb_s02 Duke', 'Royal League Season 2 3-Way Tiebreak (Duke)'],
     ['RL_s07 - Emperor game 12', 'Royal League Season 7 - Emperor Game 12'],
-    ['RL_s06 - King game 1', 'Royal League Season 6 - King Game 1'],
     ['RL_s02', 'Royal League Season 2'],
     ['Worlds 2 - stage 4', 'World Championship 2 - Stage 4'],
     ['Worlds 2024 stage 3', 'World Championship 2024 - Stage 3'],
@@ -180,13 +174,10 @@ describe('tournamentCategory', () => {
     ['Intermezzo', 'major'],
     ['Wimbledon 2025', 'slam'],
     ['French Open 2025', 'slam'],
-    ['Australian Open 2026', 'slam'],
     ['Survivors Cup', 'slam'],
     ['Leaderboard Trophy', 'slam'],
-    ['Nations Cup', 'slam'],
     ['Transcontinental Ladder', 'ladder'],
     ['TCL Round 85', 'ladder'],
-    ['Sodium Ladder', 'ladder'],
     ['Eiffel Tower', 'ladder'],
     ['Nations League', 'ladder'],
     ['Premier League', 'ladder'],

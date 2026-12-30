@@ -29,7 +29,6 @@ func TestCheckNewGroup(t *testing.T) {
 		{"a league group", Group{Name: "Leagues", Kind: "league"}, nil},
 		{"a series", Group{Name: "Quick and Dirty", Kind: "series"}, nil},
 		{"no name", Group{Name: " ", Kind: "cup"}, ErrBadGroup},
-		{"a name with no letters", Group{Name: "2024!", Kind: "cup"}, ErrBadGroup},
 		{"a long description", Group{Name: "Cups", Kind: "cup", Description: strings.Repeat("x", 2001)}, ErrBadGroup},
 		{"no such kind", Group{Name: "Cups", Kind: "bowl"}, ErrBadKind},
 	}

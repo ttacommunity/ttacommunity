@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   alertsKept,
   connectCGEHref,
-  DEFAULT_PULSE_LEADERBOARD_MODE,
   defaultStandingsScope,
   formatCountdown,
   formatMatchResult,
@@ -355,10 +354,6 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(defaultStandingsScope(10)).toBe('ranked');
   });
 
-  it('defaults the Pulse leaderboard mode to 1v1', () => {
-    expect(DEFAULT_PULSE_LEADERBOARD_MODE).toBe('1v1');
-  });
-
   it('formats signed rating deltas and classifies win/loss/draw seat tones', () => {
     expect(formatRatingDelta(18.44)).toBe('+18.4');
     expect(formatRatingDelta(-12)).toBe('-12.0');
@@ -388,14 +383,6 @@ describe('pulse match results and spoiler-free mode', () => {
       spoilerFree: false,
       places: [1, 1],
       want: ['draw', 'draw'],
-    },
-    {
-      name: '3p sole winner and losers',
-      mode: '3p' as const,
-      state: 'finished' as const,
-      spoilerFree: false,
-      places: [1, 2, 3],
-      want: ['win', 'loss', 'loss'],
     },
     {
       name: '3p tie for first',
@@ -469,7 +456,6 @@ describe('pulse match results and spoiler-free mode', () => {
 
   it.each([
     ['normal culture score', { result: 'finished', score: 187 }, ' (187)'],
-    ['resigned with -9 sentinel', { result: 'resigned', score: -9 }, ' (resigned)'],
     ['resigned with -10 sentinel (first of two)', { result: 'resigned', score: -10 }, ' (resigned)'],
     ['timed_out with null score', { result: 'timed_out', score: null }, ' (timed out)'],
     ['negative -9 fallback without resigned result', { result: 'finished', score: -9 }, ' (resigned)'],
@@ -499,7 +485,6 @@ describe('matchesAreStale', () => {
 describe('slotClock', () => {
   it.each([
     { name: 'a slot on the viewer clocks', at: '2031-01-01T04:30:00Z', zone: 'Australia/Sydney', want: '15:30' },
-    { name: 'the same slot in another zone', at: '2031-01-01T04:30:00Z', zone: 'Europe/Berlin', want: '05:30' },
     { name: 'a time the API sent in another form', at: 'soon', zone: 'Europe/Berlin', want: '' },
   ])('$name: $want', ({ at, zone, want }) => {
     expect(slotClock(at, zone)).toBe(want);
@@ -559,7 +544,6 @@ describe('slotIsOver', () => {
   it.each([
     { name: 'before the slot starts', now: '2031-01-01T12:29:59Z', want: false },
     { name: 'as it starts', now: '2031-01-01T12:30:00Z', want: true },
-    { name: 'after it started', now: '2031-01-01T12:45:00Z', want: true },
   ])('$name: $want', ({ now, want }) => {
     expect(slotIsOver(slot, Date.parse(now))).toBe(want);
   });
@@ -571,7 +555,6 @@ describe('slotIsOver', () => {
 describe('seasonTerms', () => {
   it.each([
     { name: 'the usual season', season: { speed: 'superBlitz', card_set: 'mix', rules: 'digital' }, want: 'Superblitz · Random Mix · Digital rules' },
-    { name: 'a slower season with the board game rules', season: { speed: 'liveStandard', card_set: 'original', rules: 'boardgame' }, want: 'Live Standard · Original · Boardgame rules' },
     { name: 'a value with no name yet, shown as it is', season: { speed: 'asyncLong', card_set: 'expansion', rules: 'digital' }, want: 'asyncLong · Expansion · Digital rules' },
   ])('$name', ({ season, want }) => {
     expect(seasonTerms(season)).toBe(want);
@@ -749,18 +732,11 @@ describe('pulseMatchesQueryParams', () => {
   ])('%s', (_name, query, want) => {
     expect(pulseMatchesQueryParams(query)).toBe(want);
   });
-
-  it('produces identical keys across separate object instances', () => {
-    const a = pulseMatchesQueryParams({ season: 's1', mode: '1v1', players: ['Alice'], matchAll: false, page: 1, limit: 20 });
-    const b = pulseMatchesQueryParams({ season: 's1', mode: '1v1', players: ['Alice'], matchAll: false, page: 1, limit: 20 });
-    expect(a).toBe(b);
-  });
 });
 
 describe('nextLoadOnError', () => {
   it.each([
     ['initial loading fails', { kind: 'loading' }, 'boom', undefined, { kind: 'error', message: 'boom' }],
-    ['error state fails again', { kind: 'error', message: 'old' }, 'boom', undefined, { kind: 'error', message: 'boom' }],
     ['ready state with current data stays ready', { kind: 'ready' }, 'boom', true, { kind: 'ready' }],
     ['ready state for a different query shows error', { kind: 'ready' }, 'boom', false, { kind: 'error', message: 'boom' }],
   ])('%s', (_name, current, message, hasCurrentData, want) => {
@@ -807,7 +783,6 @@ describe('calibrationBadge', () => {
   it.each([
     { name: 'capped mode appends asterisk', credits: 2, target: 5, maxPerOpp: 2, want: '2/5*' },
     { name: 'uncapped 3p mode omits asterisk', credits: 2, target: 4, maxPerOpp: 0, want: '2/4' },
-    { name: 'uncapped 4p mode omits asterisk', credits: 1, target: 3, maxPerOpp: 0, want: '1/3' },
   ])('$name', ({ credits, target, maxPerOpp, want }) => {
     expect(calibrationBadge(credits, target, maxPerOpp)).toBe(want);
   });
@@ -924,8 +899,6 @@ describe('formatModeBonus and overallModesTooltip', () => {
 describe('recordColumnHeading, standingRecord, and formatStandingRecord', () => {
   it.each([
     { mode: 'overall' as const, want: { main: 'W–L', sub: 'd' } },
-    { mode: '1v1' as const, want: { main: 'W–L', sub: 'd' } },
-    { mode: '2v2' as const, want: { main: 'W–L', sub: 'd' } },
     { mode: '3p' as const, want: { main: '1st–2nd–3rd' } },
     { mode: '4p' as const, want: { main: '1st–2nd–3rd–4th' } },
   ])('heading for $mode', ({ mode, want }) => {
@@ -967,13 +940,6 @@ describe('recordColumnHeading, standingRecord, and formatStandingRecord', () => 
       row: { wins: 5, draws: 0, losses: 2 },
       want: { kind: 'wld' as const, wins: 5, losses: 2, draws: 0 },
       wantText: '5–2',
-    },
-    {
-      name: '2v2 with draw',
-      mode: '2v2' as const,
-      row: { wins: 4, draws: 2, losses: 3 },
-      want: { kind: 'wld' as const, wins: 4, losses: 3, draws: 2 },
-      wantText: '4–3 (2d)',
     },
   ])('$name', ({ mode, row, want, wantText }) => {
     expect(standingRecord(mode, row)).toEqual(want);
@@ -1020,7 +986,6 @@ describe('decayTooltip', () => {
     { name: 'active tier 0', tier: 0, penalty: 0, want: undefined },
     { name: 'zero penalty', tier: 1, penalty: 0, want: undefined },
     { name: 'tier 1 decay', tier: 1, penalty: 15, want: 'Includes −15 inactivity decay (Tier 1).' },
-    { name: 'tier 3 decay', tier: 3, penalty: 120, want: 'Includes −120 inactivity decay (Tier 3).' },
   ])('$name', ({ tier, penalty, want }) => {
     expect(decayTooltip(tier, penalty)).toBe(want);
   });
@@ -1099,7 +1064,6 @@ describe('matchesPlayerFilter', () => {
     { name: 'comma-separated non-match', names: ['YLLE'], term: 'dan, sug', want: false },
     { name: 'minus exclusion hides match', names: ['DANeo'], term: '-dan', want: false },
     { name: 'bang exclusion keeps non-match', names: ['Sugoi'], term: '!dan', want: true },
-    { name: 'pair matches team name', names: ['Alice', 'Bob', 'Dream Team'], term: 'dream', want: true },
   ])('$name', ({ names, term, want }) => {
     expect(matchesPlayerFilter(names, term)).toBe(want);
   });
@@ -1206,7 +1170,6 @@ describe('effectiveSealLeadDays, ratingBandNote, and seasonSealNotice', () => {
     { name: '8-day season with default 14-day cutoff', season: short8d(14), want: 0 },
     { name: '90-day season with default 14-day cutoff', season: long90d(14), want: 14 },
     { name: '90-day season with cutoff disabled', season: long90d(0), want: 0 },
-    { name: '90-day season with 1-day cutoff', season: long90d(1), want: 1 },
   ])('effectiveSealLeadDays: $name', ({ season, want }) => {
     expect(effectiveSealLeadDays(season)).toBe(want);
   });

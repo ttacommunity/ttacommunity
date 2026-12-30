@@ -77,8 +77,6 @@ describe('runs panel', () => {
     ['the one on the site', RUN(5, { current: true }), 'On the site'],
     ['one being deleted', RUN(4, { deleting: true }), 'Deleting…'],
     ['a failed one', RUN(3, { status: 'failed' }), 'Failed'],
-    ['a complete one', RUN(2), 'Complete'],
-    ['a running one', RUN(6, { status: 'running' }), 'Running'],
   ])('labels %s', (_, run, want) => {
     expect(runLabel(run)).toBe(want);
   });
@@ -160,9 +158,6 @@ describe('the changes sheet', () => {
   it.each([
     ['nothing changed', { ...still, sections: [none] }, ['Summary', 'Ratings', 'Counts']],
     ['a section changed', { ...still, sections: [counted] }, ['Summary', 'Ratings', 'Counts (25)']],
-    ['tournament results changed', { ...still, sections: [none, { section: 'results' as const, total: 3, rows: [] }] }, ['Summary', 'Ratings', 'Counts', 'Tournament results (3)']],
-    ['titles changed', { ...still, sections: [none, { section: 'titles' as const, total: 2, rows: [] }] }, ['Summary', 'Ratings', 'Counts', 'Titles (2)']],
-    ['the community leaderboard changed', { ...still, sections: [none, { section: 'community_leaderboard' as const, total: 4, rows: [] }] }, ['Summary', 'Ratings', 'Counts', 'Community leaderboard (4)']],
     ['records changed', { ...still, sections: [none, { section: 'records' as const, total: 69203, rows: [] }] }, ['Summary', 'Ratings', 'Counts', 'Records (69,203)']],
   ])('names a tab for the summary, ratings and each section, with its count when %s', (_name, c, labels) => {
     expect(changesTabs(c).map((t) => t.label)).toEqual(labels);

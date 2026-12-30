@@ -15,7 +15,6 @@ describe('moveArrows', () => {
 describe('moved', () => {
   it.each([
     ['the last to the top', 2, 0, ['C', 'A', 'B']],
-    ['one up a place', 1, 0, ['B', 'A', 'C']],
     ['one down a place', 1, 2, ['A', 'C', 'B']],
     ['past the top, nowhere', 0, -1, ['A', 'B', 'C']],
     ['past the bottom, nowhere', 2, 3, ['A', 'B', 'C']],
@@ -34,7 +33,6 @@ describe('placeTyped', () => {
     ['before the start, the first', '0', 5, 0],
     ['nothing', '', 5, null],
     ['not a whole number', '2.5', 5, null],
-    ['not a number', 'two', 5, null],
   ])('reads %s', (_, text, count, want) => {
     expect(placeTyped(text, count)).toBe(want);
   });

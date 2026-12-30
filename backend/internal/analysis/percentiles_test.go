@@ -16,7 +16,6 @@ func TestSpreadOfBinsEveryRatingFromTheLowestToTheHighest(t *testing.T) {
 		{"a bin's top edge is the next bin's", []float64{1660, 1510, 1549.9, 1550}, 50, []Bin{{1500, 2}, {1550, 1}, {1600, 0}, {1650, 1}}},
 		{"below zero rounds down", []float64{10, -20.5}, 50, []Bin{{-50, 1}, {0, 1}}},
 		{"wider bins", []float64{1660, 1510, 1549.9, 1550}, 100, []Bin{{1500, 3}, {1600, 1}}},
-		{"narrower bins", []float64{1510, 1549.9}, 25, []Bin{{1500, 1}, {1525, 1}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

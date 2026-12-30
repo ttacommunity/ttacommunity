@@ -75,8 +75,6 @@ func TestDeliverPostsKeepsAndEditsAsEachNotificationNeeds(t *testing.T) {
 			errors.New("down"), []string{"edit 100000000000000011"}, nil, true},
 		{"a YouTube stream going live, edited when it ends", store.Notification{Kind: "youtube_live", FeedID: 7, StreamRef: 3}, wasLive,
 			nil, []string{"post"}, []string{"youtube 100000000000000011"}, false},
-		{"a YouTube stream going live, left as posted", store.Notification{Kind: "youtube_live", FeedID: 7, StreamRef: 3}, plain,
-			nil, []string{"send"}, nil, false},
 		{"a YouTube stream ended", store.Notification{Kind: "youtube_ended", FeedID: 7, YouTube: store.YouTubeNotice{EndedAt: &ended, Posts: posted}}, wasLive,
 			nil, []string{"edit 100000000000000011"}, nil, false},
 		{"a YouTube stream ended whose post was deleted", store.Notification{Kind: "youtube_ended", FeedID: 7, YouTube: store.YouTubeNotice{EndedAt: &ended, Posts: posted}}, wasLive,

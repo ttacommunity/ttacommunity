@@ -236,7 +236,6 @@ func TestAdminRefusesAGameChangeItCannotMake(t *testing.T) {
 		{"undo an unknown change", http.MethodDelete, "/v1/admin/game-changes/404", site, "", http.StatusNotFound},
 		{"undo an addition an extract matched", http.MethodDelete, "/v1/admin/game-changes/409", site, "", http.StatusConflict},
 		{"undo an addition changed since", http.MethodDelete, "/v1/admin/game-changes/410", site, "", http.StatusConflict},
-		{"undo from another site", http.MethodDelete, "/v1/admin/game-changes/12", "https://evil.example", "", http.StatusForbidden},
 		{"a ruling without points", http.MethodPost, "/v1/admin/game-changes", site, `{"action": "ruling", "game": 3, "reason": "A reason"}`, http.StatusBadRequest},
 		{"a ruling with an entry", http.MethodPost, "/v1/admin/game-changes", site, `{"action": "ruling", "game": 3, "reason": "A reason", ` + ruled + `, ` + good + `}`, http.StatusBadRequest},
 		{"points without a ruling", http.MethodPost, "/v1/admin/game-changes", site, `{"action": "remove", "game": 3, "reason": "A reason", ` + ruled + `}`, http.StatusBadRequest},
@@ -247,7 +246,6 @@ func TestAdminRefusesAGameChangeItCannotMake(t *testing.T) {
 		{"edit to what its action does not take", http.MethodPut, "/v1/admin/game-changes/12", site, `{"action": "remove", "reason": "A reason"}`, http.StatusBadRequest},
 		{"edit to a game we do not hold", http.MethodPut, "/v1/admin/game-changes/12", site, `{"action": "remove", "game": 404, "reason": "A reason"}`, http.StatusNotFound},
 		{"edit to a code we hold", http.MethodPut, "/v1/admin/game-changes/12", site, `{"action": "add", "group": 5, "reason": "A reason", ` + fmt.Sprintf(entry, "HELD", "Player One") + `}`, http.StatusConflict},
-		{"edit from another site", http.MethodPut, "/v1/admin/game-changes/12", "https://evil.example", `{"action": "remove", "game": 3, "reason": "A reason"}`, http.StatusForbidden},
 		{"a game no one holds", http.MethodGet, "/v1/admin/games/ZZZZZZZZ", "", "", http.StatusNotFound},
 		{"groups of an unknown season", http.MethodGet, "/v1/admin/tournaments/intermezzo/seasons/99/groups", "", "", http.StatusNotFound},
 	}

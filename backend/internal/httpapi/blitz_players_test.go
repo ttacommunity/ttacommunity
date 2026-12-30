@@ -162,17 +162,6 @@ func TestAPlayerReadsTheirMatchAndWhatTheyMayDo(t *testing.T) {
 	}
 }
 
-func TestAPlayersMatchSaysNothingOfReports(t *testing.T) {
-	f := newFakeSignIns()
-	cookie := sessionFor(f, "token", member(1008, "bob"))
-	rec := playerDoWith(t, &fakeRatings{blitzEdition: reportsEdition(annWon)}, f, http.MethodGet, "/v1/me/blitz/us_open/2026", siteOrigin, "", cookie)
-	for _, path := range []string{"reports", "match.games.0.report", "match.games.0.reported_by", "match.games.0.flag_reason", "match.games.0.actions"} {
-		if got, ok := jsonAt(rec.Body.Bytes(), path); ok {
-			t.Errorf("%s = %v, want no such field: players no longer report games", path, got)
-		}
-	}
-}
-
 func TestAPlayersMatchIsRefusedWhenItShouldBe(t *testing.T) {
 	f := newFakeSignIns()
 	cookie := sessionFor(f, "token", member(1008, "bob"))

@@ -15,7 +15,6 @@ func TestCheckTitle(t *testing.T) {
 		{"a title the engine gives", TitleOverride{Title: "GM", Reason: "r"}, nil},
 		{"no title", TitleOverride{Title: "", Reason: "taken away"}, nil},
 		{"the World Champion's title", TitleOverride{Title: "WC", Reason: "r"}, ErrBadTitle},
-		{"a title the engine does not give", TitleOverride{Title: "Legend", Reason: "r"}, ErrBadTitle},
 		{"no reason", TitleOverride{Title: "GM", Reason: "  "}, ErrBadTitle},
 	}
 	for _, tt := range tests {

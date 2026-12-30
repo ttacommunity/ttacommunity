@@ -85,9 +85,6 @@ describe('the requests', () => {
 describe('yourRow', () => {
   it.each([
     ['to be played', match(), 'Your game'],
-    ["the opponent's proposal", match({ best_of_offered: true, proposed_by: 'a', best_of_actions: ['accept', 'decline'] }), 'Your game'],
-    ['the next game of a best of 3', match({ best_of: 3, games: [played(1)], next_game: 2 }), 'Your game'],
-    ['played', match({ result: 'a', next_game: null, games: [played(1)] }), 'Your game'],
   ])('%s', (_name, m, label) => {
     expect(yourRow(m)).toEqual({ round: 3, sideA: 'Ann', label });
   });

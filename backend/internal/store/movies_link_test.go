@@ -150,9 +150,9 @@ func TestFramesAreReadOnlyForTheTaggersVideosWithoutACodeGameOrPlayers(t *testin
 		{name: "not tagged yet"},
 		{name: "hidden by an admin", tagging: &VideoTagging{By: "tagger"}, hidden: true},
 	}
-	for i, tt := range tests {
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			id := fmt.Sprintf("%s%d", ids.video[:10], i)
+			id := fmt.Sprintf("v%010d", cgeUser())
 			v := PushedVideo{VideoID: id, ChannelID: ids.channel, Title: tt.name, PublishedAt: now, ThumbnailURL: "x", TTA: true, Reason: "invented"}
 			if err := a.SaveMovieVideo(ctx, v, now); err != nil {
 				t.Fatalf("SaveMovieVideo: %v", err)

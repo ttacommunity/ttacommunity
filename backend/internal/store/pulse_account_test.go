@@ -54,25 +54,26 @@ func addPulseMatch(t *testing.T, pool *pgxpool.Pool, slot int64, state string, f
 		"m-"+snowflake(), slot, state, first, second)
 }
 
-// pulseMember adds a member named name with their player, as a CGE link makes them, signs them in, and returns the member's id and the session's token hash.
-// The member has no player: pulsePlayer gives them one.
+// pulseMember adds a member named name with their player and a CGE account that owns the expansion, signed in, and
+// returns the member's id and the session's token hash.
 func pulseMember(t *testing.T, a *AdminStore, p *PlayerStore, b built, name string) (int64, []byte) {
 	t.Helper()
-	member, err := a.AddMember(context.Background(), Member{Name: b.n(name), DiscordName: b.n(name + "_discord"), Zone: "Pacific/Auckland"})
-	if err != nil {
-		t.Fatalf("AddMember: %v", err)
+	pool := p.pool
+	addMembers(t, a.pool.(*pgxpool.Pool), member{Name: b.n(name), DiscordName: b.n(name + "_discord"), Zone: "Pacific/Auckland"})
+	l := addSignedIn(t, pool, discordID("", b.n(name+"_discord"), ""), b.n(name+"-token"))
+	approved(t, a, p, l, b.n(name))
+	var member int64
+	if err := pool.QueryRow(context.Background(), "SELECT member_id FROM accounts WHERE account_id = $1", l.ID).Scan(&member); err != nil {
+		t.Fatalf("reading the member: %v", err)
 	}
-	signedIn(t, p, discordID(snowflake(), b.n(name+"_discord"), ""), b.n(name+"-token"))
 	if _, err := a.pool.Exec(context.Background(), `
 		WITH p AS (INSERT INTO players (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING player_id)
 		UPDATE members SET player_id = (SELECT player_id FROM p) WHERE member_id = $2`, b.n(name), member); err != nil {
 		t.Fatalf("giving the member its player, as a CGE link does: %v", err)
 	}
-	owns, id := true, cgeID(b.n(name))
-	id.OwnsExpansion = &owns
-	if err := p.AddLogin(context.Background(), tokenHash(b.n(name+"-token")), id, signInAt); err != nil {
-		t.Fatalf("connecting a CGE account that owns the expansion: %v", err)
-	}
+	exec(t, pool, "connecting a CGE account that owns the expansion", `
+		INSERT INTO logins (account_id, provider, subject, username, created_at, signed_in_at, owns_expansion)
+		VALUES ($1, 'cge', md5($2), $2, $3, $3, true)`, l.ID, b.n(name), signInAt)
 	return member, tokenHash(b.n(name + "-token"))
 }
 

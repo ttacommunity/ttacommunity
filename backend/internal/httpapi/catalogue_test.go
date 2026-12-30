@@ -474,6 +474,9 @@ func TestCatalogueTournamentSendsRegulationsOnlyWhenWritten(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeCatalogue{tournament: store.CatalogueTournament{Slug: "wimbledon", Name: "Wimbledon", Regulations: tt.regulations}}
 			rec, _ := serve(t, f, "/v1/runs/7/catalogue/wimbledon")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET = %d %s, want 200", rec.Code, rec.Body)
+			}
 			if got := strings.Contains(rec.Body.String(), tt.want); got != tt.sent {
 				t.Errorf("body = %s, want %s sent: %v", rec.Body, tt.want, tt.sent)
 			}

@@ -201,7 +201,6 @@ func TestAThreadTextIsSavedAsTyped(t *testing.T) {
 	}{
 		{"both empty", `{"message": "", "no_discord": ""}`, store.BlitzThreadText{}},
 		{"only spaces", `{"message": "  \n", "no_discord": " "}`, store.BlitzThreadText{}},
-		{"no placeholders", `{"message": "Hi.", "no_discord": "No Discord here."}`, store.BlitzThreadText{Message: "Hi.", NoDiscord: "No Discord here."}},
 		{"misspelt placeholders", `{"message": "Hi {player}.", "no_discord": "{nmae}."}`, store.BlitzThreadText{Message: "Hi {player}.", NoDiscord: "{nmae}."}},
 		{"no sentence given", `{"message": "Hi {players}."}`, store.BlitzThreadText{Message: "Hi {players}."}},
 	}

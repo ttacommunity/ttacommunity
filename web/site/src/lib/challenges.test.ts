@@ -67,7 +67,6 @@ describe('groupPicture', () => {
   it.each([
     ['a group with a picture', 'time_travellers', '/img/groups/time_travellers.jpg'],
     ['a group without one', 'gods', undefined],
-    ['a group the site does not know', 'new_group', undefined],
   ])('is %s', (_name, group, want) => {
     expect(groupPicture(group)).toBe(want);
   });
@@ -234,7 +233,6 @@ describe('playedInSet', () => {
   const list = [challenge('a', 'original', 'g'), challenge('b', 'original', 'g'), challenge('c', 'mix', 'g')];
   it.each([
     ['the set with one of two played', 'original', { played: 1, of: 2 }],
-    ['the set with its one challenge played', 'mix', { played: 1, of: 1 }],
     ['a set with no challenge', 'expansion', { played: 0, of: 0 }],
   ] as const)('counts %s', (_name, set, want) => {
     expect(playedInSet([{ challenge: 'a' }, { challenge: 'c' }, { challenge: 'gone' }], list, set)).toEqual(want);

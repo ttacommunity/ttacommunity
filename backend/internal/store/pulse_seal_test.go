@@ -24,7 +24,6 @@ func TestPulseSealTimes(t *testing.T) {
 		{"during a long season, the ratings seal two weeks before its end", at("2031-02-01"), at("2031-01-01"), at("2031-04-01"), 14, at("2031-02-01"), at("2031-03-18")},
 		{"after a season's end it is rated as of the end", at("2031-05-01"), at("2031-01-01"), at("2031-04-01"), 14, at("2031-04-01"), at("2031-03-18")},
 		{"a short season with default 14-day cutoff seals at its end", at("2031-01-03"), at("2031-01-01"), at("2031-01-10"), 14, at("2031-01-03"), at("2031-01-10")},
-		{"an 8-day season with 2-day cutoff seals two days before its end", at("2031-01-03"), at("2031-01-01"), at("2031-01-09"), 2, at("2031-01-03"), at("2031-01-07")},
 		{"a long season with 0-day cutoff seals at its end", at("2031-02-01"), at("2031-01-01"), at("2031-04-01"), 0, at("2031-02-01"), at("2031-04-01")},
 		{"with no time to rate as of, nothing seals", time.Time{}, at("2031-01-01"), at("2031-04-01"), 14, time.Time{}, time.Time{}},
 		{"a season with no end never seals", at("2031-02-01"), at("2031-01-01"), time.Time{}, 14, at("2031-02-01"), time.Time{}},

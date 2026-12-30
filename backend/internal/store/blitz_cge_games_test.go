@@ -140,7 +140,7 @@ func TestReadyIsRefused(t *testing.T) {
 	}{
 		{name: "signed out", token: "nobody", want: ErrNoSession},
 		{name: "not linked", token: "cy", before: func(t *testing.T, _ *AdminStore, p *PlayerStore, _ []int64, b built) {
-			signedIn(t, p, discordID(b.id("100000000000000009"), b.n("cy"), b.n("Cy")), b.n("cy"))
+			addSignedIn(t, p.pool, discordID(b.id("100000000000000009"), b.n("cy"), b.n("Cy")), b.n("cy"))
 		}, want: ErrNotLinked},
 		{name: "banned", before: func(t *testing.T, a *AdminStore, _ *PlayerStore, _ []int64, b built) {
 			if _, err := a.pool.Exec(context.Background(), "UPDATE members SET banned = true, banned_at = now(), ban_reason = 'cheating' WHERE tta_name = $1", b.n("Ann")); err != nil {

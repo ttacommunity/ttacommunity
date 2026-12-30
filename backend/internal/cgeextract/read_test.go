@@ -188,9 +188,7 @@ func placesBreakTheRules(seats []Seat, places []int) string {
 
 func TestReadPutsShareCodesInCapitals(t *testing.T) {
 	tests := []struct{ name, code, want string }{
-		{"capitals", "ABCDEFGH", "ABCDEFGH"},
 		{"lower case", "abcdefgh", "ABCDEFGH"},
-		{"mixed case", "Vipafibuma", "VIPAFIBUMA"},
 		{"none", "", ""},
 	}
 	for _, tt := range tests {

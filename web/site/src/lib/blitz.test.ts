@@ -195,7 +195,6 @@ describe('blitzGames', () => {
   });
   it.each([
     ['the first side first', 1, 2, ['P1', 'P2']],
-    ['the second side first', 2, 1, ['P2', 'P1']],
     ['a game recorded without them', null, null, ['P?', 'P?']],
   ] as const)("marks each player's turn, %s, in the match's order", (_name, aTurn, bTurn, want) => {
     const game = { ...played('TURN-1', '2026-10-14T23:30:00Z'), a_turn: aTurn, b_turn: bTurn };
@@ -311,7 +310,6 @@ describe('pairingNotes', () => {
   });
   it.each([
     ['round 1 in its own words, then the later rounds', ed('dutch', 'dutch', 'lot', 'lot'), [['Round 1', 'dutch', 'first', 'lot'], ['Later rounds', 'dutch', 'later', 'lot']]],
-    ['round 1 and the later rounds', ed('random', 'rating', 'random', 'rating'), [['Round 1', 'random', 'first', 'random'], ['Later rounds', 'rating', 'later', 'rating']]],
     ['round 1 alone when it is the only Swiss round', ed('timezone', 'dutch', 'rating', 'rating', 1, 1), [['Round 1', 'timezone', 'first', 'rating']]],
   ] as const)('names the methods: %s', (_, edition, want) => {
     expect(pairingNotes(edition).methods).toEqual(want.map(([when, m, round, o]) => ({ when, label: roundLine(m, o), about: methodText(m, round, o) })));

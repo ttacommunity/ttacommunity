@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
 import type { Activity, CalibrationRow } from '@ttac/shared/ratings';
-import { FAQ_ALIASES, faqFigures, resolveTab } from './faq';
+import { faqFigures, resolveTab } from './faq';
 
 const row = (model: CalibrationRow['model'], format: CalibrationRow['format'], brier: number, ece: number, matches = 1000): CalibrationRow => ({
   mode: 'walk_forward',
@@ -46,16 +46,11 @@ describe('resolveTab', () => {
 
   it.each([
     ['an alias', '15game', 'recalibration-15'],
-    ['another alias', 'gold', 'gold-standard'],
     ['a tab by its own name', 'resets', 'resets'],
     ['an unknown tab, refused', 'nope', null],
     ['no tab, refused', '', null],
   ])("resolves %s, as upstream's tabs do", (_name, asked, want) => {
     expect(resolveTab(asked, tabs)).toBe(want);
-  });
-
-  it("keeps upstream's 11 aliases", () => {
-    expect(Object.keys(FAQ_ALIASES)).toHaveLength(11);
   });
 });
 

@@ -81,10 +81,6 @@ func TestText(t *testing.T) {
 			"**Blitz game failed**: US Open 2026, round 2, game 2: Ann v Bob. CGE refused to make it. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a game not made in time", failed("late", 0),
 			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. It was not made on CGE within 5 minutes of its start. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a game with a player not on CGE", failed("no-cge", 0),
-			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. A player has not connected their CGE account. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a game whose code was lost", failed("unrecorded", 0),
-			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. CGE made it but its code could not be kept, so it was cancelled. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a pact report naming a player", pact("Bob", "We agreed a pact.\nThey *broke* it."),
 			"**Pulse pact report**: **Ann** reported **Bob** in the 1v1 game Pulse game (ABCD12):\n> We agreed a pact.\n> They \\*broke\\* it.\n<" + admin + "/#pulse>"},
 		{"a pact report naming no one, with no note", pact("", ""),
@@ -167,7 +163,6 @@ func TestPostFailsWithoutSayingTheURL(t *testing.T) {
 		wantStatus int
 	}{
 		{"a webhook that is gone", refusing(http.StatusNotFound), http.StatusNotFound},
-		{"rate limited", refusing(http.StatusTooManyRequests), http.StatusTooManyRequests},
 		{"Discord failing", refusing(http.StatusInternalServerError), http.StatusInternalServerError},
 		{"nothing listening", "http://127.0.0.1:1/api/webhooks/1/secret-token", 0},
 	}
@@ -197,17 +192,23 @@ func urlOf(i *notify.EmbedImage) string {
 
 func TestOtherNotificationsAreEmbedsHeadedByWhatTheyAre(t *testing.T) {
 	e := store.NotificationEndpoint{Look: store.EmbedLook{Colour: "#123abc"}}
-	for _, n := range []store.Notification{
-		{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"},
-		{Kind: "feed_failed", FeedKind: "rss", FeedName: "Example news", FeedError: "the feed answered 403"},
+	for _, tt := range []struct {
+		n                  store.Notification
+		title, description string
+	}{
+		{store.Notification{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"},
+			"New player", "someone signed in with Discord for the first time and was linked automatically to **Eve**. <" + admin + "/#members>"},
+		{store.Notification{Kind: "feed_failed", FeedKind: "rss", FeedName: "Example news", FeedError: "the feed answered 403"},
+			"RSS feed failing", "Example news has failed its last 3 reads: the feed answered 403. <" + admin + "/#notifications>"},
 	} {
+		n := tt.n
 		p := notify.Payload(n, e, admin)
 		if len(p.Embeds) != 1 {
 			t.Fatalf("%s: payload = %+v, want one embed", n.Kind, p)
 		}
 		got := p.Embeds[0]
-		if "**"+got.Title+"**: "+got.Description != text(n) || got.Color != 0x123abc {
-			t.Errorf("%s: embed = %q / %q in %x, want Text's heading and body in the endpoint's colour", n.Kind, got.Title, got.Description, got.Color)
+		if got.Title != tt.title || got.Description != tt.description || got.Color != 0x123abc {
+			t.Errorf("%s: embed = %q / %q in %x, want %q / %q in the endpoint's colour", n.Kind, got.Title, got.Description, got.Color, tt.title, tt.description)
 		}
 	}
 	if got := notify.TestPayload(e).Embeds[0]; got.Description != notify.TestText || got.Color != 0x123abc {

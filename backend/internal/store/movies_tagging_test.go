@@ -94,9 +94,9 @@ func TestOnlyAShownVideoWithoutTagsIsUntagged(t *testing.T) {
 		{name: "hidden by an admin", tta: true, override: &hide, want: false},
 		{name: "shown, tagged with no tag at all", tta: true, tagged: true, want: false},
 	}
-	for i, tt := range tests {
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			id := fmt.Sprintf("%s%d", ids.video[:10], i)
+			id := fmt.Sprintf("v%010d", cgeUser())
 			v := PushedVideo{VideoID: id, ChannelID: ids.channel, Title: tt.name, PublishedAt: now, ThumbnailURL: "x", TTA: tt.tta, Reason: "invented"}
 			if err := a.SaveMovieVideo(ctx, v, now); err != nil {
 				t.Fatalf("SaveMovieVideo: %v", err)
@@ -129,9 +129,9 @@ func TestOnlyAShownVideoWithoutTagsIsUntagged(t *testing.T) {
 func TestTheDatabaseAcceptsEveryVideoTag(t *testing.T) {
 	_, a, _, now, ids := pushSetup(t)
 	ctx := context.Background()
-	for i, tag := range slices.Concat(VideoTagGroups...) {
+	for _, tag := range slices.Concat(VideoTagGroups...) {
 		t.Run(tag, func(t *testing.T) {
-			id := fmt.Sprintf("%s%02d", ids.video[:9], i)
+			id := fmt.Sprintf("v%010d", cgeUser())
 			v := PushedVideo{VideoID: id, ChannelID: ids.channel, Title: tag, PublishedAt: now, ThumbnailURL: "x", TTA: true, Reason: "invented"}
 			if err := a.SaveMovieVideo(ctx, v, now); err != nil {
 				t.Fatalf("SaveMovieVideo: %v", err)

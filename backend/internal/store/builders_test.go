@@ -367,6 +367,29 @@ func enterBlitz(t *testing.T, db conn, slug, edition string, names ...string) []
 	return ids
 }
 
+// addSignedIn adds id's account, its login and a session whose token is token, as a first sign-in at signInAt leaves
+// them, and returns the account with its ids only. The account is linked to no member, and id gets an invented
+// id when it has no subject. The player login's pool can.
+func addSignedIn(t *testing.T, pool *pgxpool.Pool, id Identity, token string) Account {
+	t.Helper()
+	if id.Subject == "" {
+		id.Subject = snowflake()
+	}
+	var l Account
+	if err := pool.QueryRow(context.Background(), `
+		WITH account AS (INSERT INTO accounts (created_at) VALUES ($6) RETURNING account_id),
+		login AS (
+			INSERT INTO logins (account_id, provider, subject, username, display_name, created_at, signed_in_at)
+			SELECT account_id, $1, $2, $3, $4, $6, $6 FROM account RETURNING account_id, login_id)
+		INSERT INTO player_sessions (token_hash, login_id, created_at, expires_at)
+		SELECT $5, login_id, $6::timestamptz, $6::timestamptz + $7::interval FROM login
+		RETURNING (SELECT account_id FROM login), login_id`,
+		id.Provider, id.Subject, id.Username, id.DisplayName, tokenHash(token), signInAt, SessionLife).Scan(&l.ID, &l.LoginID); err != nil {
+		t.Fatalf("adding %s signed in: %v", id.Username, err)
+	}
+	return l
+}
+
 // signsInWithCGE gives each named member a CGE sign-in, on their account, or on a new one linked to them when they
 // have none. Only pool's owner can.
 func signsInWithCGE(t *testing.T, pool *pgxpool.Pool, names ...string) {

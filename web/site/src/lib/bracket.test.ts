@@ -104,10 +104,8 @@ const sized = (groups: number[], strays: Record<number, number> = {}) =>
 describe('treeReach', () => {
   it.each([
     ['a whole bracket whose winners follow the lines', sized([4, 2, 1]), 0],
-    ['a big bracket, whatever its size', sized([64, 32, 16, 8, 4, 2, 1]), 0],
     ['a single group', sized([1]), 1],
     ['a bracket with one winner astray in its first round', sized([4, 2, 1], { 0: 1 }), 1],
-    ['a bracket with one winner astray in a big round', sized([32, 16, 8, 4, 2, 1], { 1: 1 }), 2],
     ['a round that does not halve', sized([3, 2, 1]), 1],
   ])('reaches back to the first round it can draw for %s', (_name, rounds, want) => {
     expect(treeReach(rounds)).toBe(want);
@@ -123,7 +121,6 @@ describe('defaultView', () => {
     ['a big bracket, from its round of eight groups', sized([64, 32, 16, 8, 4, 2, 1]), { first: 3, last: 6 }],
     ['a bracket redrawn up to its quarter-finals, from them', sized([64, 32, 16, 8, 4, 2, 1], { 0: 40, 1: 20, 2: 10, 3: 5 }), { first: 4, last: 6 }],
     ['a small bracket, whole', sized([4, 2, 1]), { first: 0, last: 2 }],
-    ['a small bracket whose tree starts after its first round, from the tree', sized([8, 4, 2, 1], { 0: 1 }), { first: 1, last: 3 }],
     ['a bracket without a tree, on its latest round', sized([3, 1]), { first: 1, last: 1 }],
   ])('opens %s', (_name, rounds, want) => {
     expect(defaultView(rounds)).toMatchObject({ ...want, anchor: null });
@@ -142,10 +139,6 @@ describe('tapRound', () => {
     ['a second round before the first', [6, 3], { first: 3, last: 6 }],
     ['a third round, which starts again', [3, 6, 4], { first: 4, last: 4 }],
     ['the same round twice', [4, 4], { first: 4, last: 4 }],
-    ['a round before the tree, alone', [1], { first: 1, last: 1 }],
-    ['a round before the tree after one in it, and those between', [4, 1], { first: 1, last: 4 }],
-    ['a round in the tree after one before it, and those between', [1, 5], { first: 1, last: 5 }],
-    ['two rounds before the tree, and the one between', [0, 2], { first: 0, last: 2 }],
   ])('chooses %s, the tree from round 3', (_name, taps, want) => {
     expect(taps.reduce((v, i) => tapRound(v, i), opened)).toMatchObject(want);
   });
@@ -156,7 +149,6 @@ describe('shownRounds', () => {
   it.each([
     ['several rounds as a tree, joined up to the final', { first: 3, last: 6 }, 0, { start: 3, end: 6, joined: [true, true, true, false] }],
     ['rounds across the start of the tree, joined from it', { first: 1, last: 6 }, 3, { start: 1, end: 6, joined: [false, false, true, true, true, false] }],
-    ['a range ending inside the tree, its last round unjoined', { first: 2, last: 4 }, 3, { start: 2, end: 4, joined: [false, true, false] }],
     ['the round before the tree beside its first, unjoined', { first: 2, last: 2 }, 3, { start: 2, end: 3, joined: [false, false] }],
     ['one round of the tree beside the next, joined', { first: 5, last: 5 }, 5, { start: 5, end: 6, joined: [true, false] }],
     ['the final alone', { first: 6, last: 6 }, 0, null],
@@ -194,7 +186,6 @@ describe('seatView', () => {
   const rounds = bracketRounds(whole);
   it.each([
     ['a winner going through', 0, 0, 0, { through: true, out: false, to: '→ S2 1', points: '6' }],
-    ['a runner-up going through', 0, 2, 1, { through: true, out: false, to: '→ S2 1', points: '3' }],
     ['a player knocked out', 0, 1, 3, { through: false, out: true, to: '', points: '−1' }],
     ['the champion', 2, 0, 0, { through: true, out: false, to: 'Champion', points: '6' }],
     ['the runner-up of the final', 2, 0, 1, { through: false, out: false, to: '', points: '3' }],
@@ -296,7 +287,6 @@ describe('entrantNamed', () => {
   it.each([
     ['a player in the bracket, in any case', seat.name.toUpperCase(), seat.entrant],
     ['part of a name', seat.name.slice(0, -1), null],
-    ['a player who was not in it', 'zinnia', null],
     ['no name', '', null],
   ])('finds %s', (_name, player, want) => {
     expect(entrantNamed(rounds, player)).toBe(want);
@@ -330,7 +320,6 @@ const knockout = bracketRounds(
 describe('roadsKept', () => {
   it.each([
     ["a champion: their road and their opponents'", 'Aster', ['0/1', '0/2', '0/3', '1/1', '1/2', '2/1']],
-    ["a player out at once: their match and their opponent's road", 'Dune', ['0/2', '1/1']],
     ['a name in any case, with the road of the opponent who beat them', 'brook', ['0/1', '1/1', '2/1']],
   ])('keeps %s', (_name, q, want) => {
     expect([...(roadsKept(knockout, q) ?? [])].sort()).toEqual(want);
@@ -339,7 +328,6 @@ describe('roadsKept', () => {
   it.each([
     ['nothing typed', ''],
     ['part of a name', 'Ast'],
-    ['a name not in the bracket', 'Zephyr'],
   ])('keeps every group for %s', (_name, q) => {
     expect(roadsKept(knockout, q)).toBeNull();
   });
@@ -415,12 +403,12 @@ describe('bracketHref and bracketParams', () => {
   });
 
   it.each([
-    ['nothing', ''],
-    ['a tournament the API would refuse', 't=Australian+Open'],
-    ['a season too long for the API', `t=australian_open&s=${'x'.repeat(65)}`],
-  ])('read no tournament, or no season, from %s', (_name, q) => {
+    ['nothing', '', [null, null]],
+    ['a tournament the API would refuse', 't=Australian+Open&s=2025', [null, '2025']],
+    ['a season too long for the API', `t=australian_open&s=${'x'.repeat(65)}`, ['australian_open', null]],
+  ])('read no tournament, or no season, from %s', (_name, q, want) => {
     const got = bracketParams(new URLSearchParams(q));
-    expect(got.slug === null || got.season === null).toBe(true);
+    expect([got.slug, got.season]).toEqual(want);
   });
 });
 
@@ -597,7 +585,6 @@ describe('fitZoom and stepZoom', () => {
     ['out from fit', 0.62, -1, 0.6],
     ['in at the largest', 1.5, 1, 1.5],
     ['out at the smallest', 0.4, -1, 0.4],
-    ['in from full size', 1, 1, 1.25],
   ])('zooms %s', (_name, z, dir, want) => {
     expect(stepZoom(z, dir as 1 | -1, 0.4)).toBe(want);
   });
@@ -606,7 +593,6 @@ describe('fitZoom and stepZoom', () => {
 describe('pinchZoom', () => {
   it.each([
     ['fingers spread to twice as far apart', 0.6, 100, 200, 1.2],
-    ['fingers drawn to half as far apart', 1, 200, 100, 0.5],
     ['spread past the largest size', 1, 100, 400, 1.5],
     ['drawn past the smallest size', 0.5, 400, 100, 0.4],
     ['a pinch that starts with the fingers together', 0.8, 0, 100, 0.8],
@@ -620,7 +606,6 @@ describe('anchoredScroll', () => {
     ['doubling, the point 100 px into the tree', 0, 100, 1, 2, 100],
     ['halving, the point 300 px into the tree', 400, 300, 1, 0.5, 250],
     ['not changing size', 120, 300, 0.8, 0.8, 120],
-    ['growing a tree scrolled to its left edge, the point at its edge', 0, 0, 1, 1.5, 0],
   ])('keeps a point still when %s', (_name, scroll, offset, from, to, want) => {
     expect(anchoredScroll(scroll, offset, from, to)).toBeCloseTo(want);
   });

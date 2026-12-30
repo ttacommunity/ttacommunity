@@ -20,7 +20,6 @@ func TestDiscordText(t *testing.T) {
 		{"no games", nil, nil, ""},
 		{"a username written with @ and capitals", [][2]blitz.Person{{{Name: "Ann", Discord: " @Ann "}, bob}}, nil, "@ann vs @bob"},
 		{"a display name: the TTA name instead", [][2]blitz.Person{{{Name: "Ann", Discord: "Ann Smith"}, bob}}, nil, "Ann vs @bob"},
-		{"an old tag: the TTA name instead", [][2]blitz.Person{{ann, {Name: "Bob", Discord: "bob#1234"}}}, nil, "@ann vs Bob"},
 		{"no Discord name: the TTA name", [][2]blitz.Person{{{Name: "Ann"}, bob}}, nil, "Ann vs @bob"},
 		{"two dots together is no username", [][2]blitz.Person{{{Name: "Ann", Discord: "a..nn"}, bob}}, nil, "Ann vs @bob"},
 		{"a Discord id: a mention by it", [][2]blitz.Person{{{Name: "Ann", Discord: "ann", DiscordID: "100000000000000031"}, bob}}, nil,

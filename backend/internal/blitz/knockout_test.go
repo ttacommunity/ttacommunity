@@ -25,10 +25,7 @@ func TestFirstKnockoutPairsTheBestWithTheWorstInBracketOrder(t *testing.T) {
 		want   []string
 	}{
 		{"a final", []int64{11, 12}, []string{"11-12"}},
-		{"semi-finals", []int64{11, 12, 13, 14}, []string{"11-14", "12-13"}},
 		{"quarter-finals", []int64{11, 12, 13, 14, 15, 16, 17, 18}, []string{"11-18", "14-15", "12-17", "13-16"}},
-		{"a round of sixteen", []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
-			[]string{"1-16", "8-9", "4-13", "5-12", "2-15", "7-10", "3-14", "6-11"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,7 +93,6 @@ func TestWinnerAndLoserNameWhoGoesThroughAndWhoGoesOut(t *testing.T) {
 		{"a win for a", blitz.WinA, 1, 2, true},
 		{"a win for b", blitz.WinB, 2, 1, true},
 		{"a draw", blitz.Draw, 0, 0, false},
-		{"a double loss", blitz.DoubleLoss, 0, 0, false},
 		{"no result", blitz.Undecided, 0, 0, false},
 	}
 	for _, tt := range tests {

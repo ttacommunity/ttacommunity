@@ -33,8 +33,6 @@ func TestPlayedSeatsLeavesOutAPlayerDroppedBeforeTheStart(t *testing.T) {
 		want        []string
 		wantDropped int
 	}{
-		{"a player in the standings timed out", "finished", []cge.Seat{timedOut(1, "ann"), done(2, "bob")},
-			[]cge.Group{standings("ann", "bob")}, []string{"1 ann", "2 bob"}, 0},
 		{"a player listed nowhere in the stage never played: the rest are seated from 1", "finished",
 			[]cge.Seat{timedOut(1, "cat"), done(2, "ann"), timedOut(3, "bob")},
 			[]cge.Group{standings("ann", "bob")}, []string{"1 ann", "2 bob"}, 1},

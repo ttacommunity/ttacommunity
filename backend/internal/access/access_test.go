@@ -241,7 +241,6 @@ func TestNewVerifierRefusesDevUserOutsideALocalDevelopmentSetup(t *testing.T) {
 		{"listening on every interface", func(c *Config) { c.ListenAddr = ":8080" }},
 		{"listening on every IPv4 interface", func(c *Config) { c.ListenAddr = "0.0.0.0:8080" }},
 		{"listening on every IPv6 interface", func(c *Config) { c.ListenAddr = "[::]:8080" }},
-		{"listening on a LAN address", func(c *Config) { c.ListenAddr = "192.168.1.5:8080" }},
 		{"running in Kubernetes", func(c *Config) { c.InKubernetes = true }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

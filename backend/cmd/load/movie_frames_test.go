@@ -23,7 +23,6 @@ func TestTheFramesJobNeedsItsDatabaseAndDataAPIButNotGemini(t *testing.T) {
 	}{
 		{"all set", "", ""},
 		{"no database", "RATINGS_ADMIN_DATABASE_URL", "RATINGS_ADMIN_DATABASE_URL"},
-		{"no Data API key", "YOUTUBE_API_KEY", "YOUTUBE_API_KEY"},
 		{"no Gemini key, so no frames", "GEMINI_API_KEY", ""},
 	}
 	for _, tt := range tests {

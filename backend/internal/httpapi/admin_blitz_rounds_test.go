@@ -383,30 +383,7 @@ func TestUpdatingAPublishedRoundNamesWhoIsLeftOut(t *testing.T) {
 	}
 }
 
-func TestTheByeGoesByTheStandingsNotTheRatings(t *testing.T) {
-	const site, org = "https://ttac-admin.example", "222222222222222222"
-	f := &fakeAdmins{}
-	roundOnePublished(f)
-	at := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
-	// Ann and Cy both forfeited; bob beat Dee in a game and then dropped. Dee's opponent scored, so Dee's Buchholz
-	// places Dee above Ann and Cy, though Dee is the one without a rating.
-	f.rounds[0].Matches[0].Result, f.rounds[0].Matches[0].DecidedAt, f.rounds[0].Matches[0].Ruling = "double_loss", &at, "no-show"
-	f.rounds[0].Matches[1].Result, f.rounds[0].Matches[1].DecidedAt, f.rounds[0].Matches[1].GameID = "a", &at, new(int64(500))
-	f.entrants[2].Status = "dropped"
-	ratings := &fakeRatings{run: store.PublishedRun{ID: 7}, rated: map[string]store.Rated{"Ann": {Rating: 1700}, "Cy": {Rating: 1650}}}
-	rec := adminDoWith(t, ratings, f, org, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{"timezone": true}`)
-	var round AdminBlitzRound
-	if err := json.Unmarshal(rec.Body.Bytes(), &round); err != nil || rec.Code != http.StatusCreated {
-		t.Fatalf("POST rounds = %d %s, want round 2", rec.Code, rec.Body)
-	}
-	for _, m := range round.Matches {
-		if m.B == nil && m.A != 7 && m.A != 8 {
-			t.Errorf("the bye went to entrant %d, want Ann (7) or Cy (8), the lowest in the standings", m.A)
-		}
-	}
-}
-
-func TestTheByeGoesByTheEditionsPoints(t *testing.T) {
+func TestTheByeGoesByTheStandingsOnTheEditionsPointsNotTheRatings(t *testing.T) {
 	const site, org = "https://ttac-admin.example", "222222222222222222"
 	forfeitHalf := blitz.FIDEScoring
 	forfeitHalf.ForfeitLoss = 0.5
@@ -415,7 +392,7 @@ func TestTheByeGoesByTheEditionsPoints(t *testing.T) {
 		points blitz.Scoring
 		want   int64
 	}{
-		// Cy lost by forfeit and Dee a game: tied on 0, Cy's Buchholz is the lower.
+		// Cy lost by forfeit and Dee a game: tied on 0, Cy's Buchholz is the lower. Cy has a rating; Dee and Eve have none.
 		{"FIDE's", blitz.FIDEScoring, 8},
 		{"a forfeit loss worth a half", forfeitHalf, 10},
 	}
@@ -432,15 +409,18 @@ func TestTheByeGoesByTheEditionsPoints(t *testing.T) {
 				{ID: 1011, A: 9, B: &dee, Result: "a", GameID: new(int64(500)), DecidedAt: &at},
 				{ID: 1012, A: ids[0]}}}}
 			f.points = tt.points
-			rec := adminDoWith(t, &fakeRatings{run: store.PublishedRun{ID: 7}}, f, org, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{"timezone": true}`)
+			ratings := &fakeRatings{run: store.PublishedRun{ID: 7}, rated: map[string]store.Rated{"Ann": {Rating: 1700}, "Cy": {Rating: 1650}}}
+			rec := adminDoWith(t, ratings, f, org, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{"timezone": true}`)
 			var round AdminBlitzRound
 			if err := json.Unmarshal(rec.Body.Bytes(), &round); err != nil || rec.Code != http.StatusCreated {
 				t.Fatalf("POST rounds = %d %s, want round 2", rec.Code, rec.Body)
 			}
-			for _, m := range round.Matches {
-				if m.B == nil && m.A != tt.want {
-					t.Errorf("the bye went to entrant %d, want %d, the lowest by the edition's points", m.A, tt.want)
-				}
+			i := slices.IndexFunc(round.Matches, func(m AdminBlitzMatch) bool { return m.B == nil })
+			if i < 0 {
+				t.Fatalf("round 2 has no bye: %s", rec.Body)
+			}
+			if got := round.Matches[i].A; got != tt.want {
+				t.Errorf("the bye went to entrant %d, want %d, the lowest by the edition's points", got, tt.want)
 			}
 		})
 	}
@@ -457,9 +437,11 @@ func TestAdminStandingsCountOnlyPublishedRounds(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &ed); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("GET edition = %d %s", rec.Code, rec.Body)
 	}
-	for _, s := range ed.Standings {
-		if s.Name == "bob" && (s.Points != 0 || s.Byes != 0) {
-			t.Errorf("bob = %g points and %d byes, want none from the draft round's bye", s.Points, s.Byes)
-		}
+	i := slices.IndexFunc(ed.Standings, func(s BlitzStanding) bool { return s.Name == "bob" })
+	if i < 0 {
+		t.Fatalf("the standings leave bob out: %s", rec.Body)
+	}
+	if s := ed.Standings[i]; s.Points != 0 || s.Byes != 0 {
+		t.Errorf("bob = %g points and %d byes, want none from the draft round's bye", s.Points, s.Byes)
 	}
 }

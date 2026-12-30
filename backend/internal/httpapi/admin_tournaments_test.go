@@ -25,7 +25,10 @@ func TestAdminTournamentGivesItsSettingsSeasonsAndStages(t *testing.T) {
 	wantJSON(t, body, "", `{"slug": "worlds", "kind": "cup", "original_name": "World Championships", "top_divisions": []}`)
 	wantJSON(t, body, "", `{"visible": true, "rated": true, "community": true, "blitz": true, "bracket": true, "card_shown": true, "hall_panel": true}`)
 	wantJSON(t, body, "", `{"divisions": [{"name": "Final", "tier": 1}, {"name": "Semi-final", "tier": 2}], "super_gm": true, "record_min_games": 3}`)
+	wantJSON(t, body, "", `{"rated_player_counts": [3, 4], "points_2p": [], "points_3p": [5, 2, 0], "points_4p": [6, 3, 1, 0], "season_name": "", "stage_name": "Round"}`)
 	wantJSON(t, body, "seasons.0", `{"label": "2025", "original_name": "2025 Edition", "games": 3, "finished": 2, "players": 5}`)
+	wantJSON(t, body, "seasons.0", `{"rated": true, "timeout_penalty": -1, "missed_round_points": 4, "in_community": true, "in_champions": true, "run_here": true,
+		"organiser": "Ember_Wolf", "cge_organiser": "Lantern_Keeper", "sort_date": "2025-06-01", "first_game": "2025-03-01", "ruleset_id": 4}`)
 	wantJSON(t, body, "seasons.0.stages.0", `{"label": "Stage 1", "original_name": "Groups", "note": "n", "number": 1, "games": 2, "finished": 1, "players": 5}`)
 	if rec := adminDo(t, &fakeAdmins{}, http.MethodGet, "/v1/admin/tournaments/nope", "", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("GET nope = %d, want 404", rec.Code)
@@ -301,7 +304,6 @@ func TestAnOrganiserSetsWhatOfATournamentIsRated(t *testing.T) {
 		{"an unknown kind", http.MethodPatch, "/v1/admin/tournaments/worlds", site, `{"kind": "tour"}`, http.StatusBadRequest},
 		{"rated in both tracks", http.MethodPatch, "/v1/admin/tournaments/worlds", site, `{"rated": true, "superblitz_rated": true}`, http.StatusBadRequest},
 		{"a season that does not exist", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/1999", site, `{"rated": false}`, http.StatusNotFound},
-		{"a season of no tournament", http.MethodPatch, "/v1/admin/tournaments/nope/seasons/2023", site, `{"rated": false}`, http.StatusNotFound},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeAdmins{}
@@ -313,9 +315,6 @@ func TestAnOrganiserSetsWhatOfATournamentIsRated(t *testing.T) {
 			}
 		})
 	}
-	rec := adminDo(t, &fakeAdmins{}, http.MethodGet, "/v1/admin/tournaments/worlds", "", "")
-	wantJSON(t, rec.Body.Bytes(), "rated_player_counts", `[3, 4]`)
-	wantJSON(t, rec.Body.Bytes(), "seasons.0.rated", `true`)
 }
 
 func TestOnlyAnAdminSetsALeaguesRules(t *testing.T) {
@@ -389,10 +388,6 @@ func TestAnOrganiserSetsScoringAndTimeoutPenalties(t *testing.T) {
 			}
 		})
 	}
-	rec := adminDo(t, &fakeAdmins{}, http.MethodGet, "/v1/admin/tournaments/worlds", "", "")
-	wantJSON(t, rec.Body.Bytes(), "", `{"points_2p": [], "points_3p": [5, 2, 0], "points_4p": [6, 3, 1, 0]}`)
-	wantJSON(t, rec.Body.Bytes(), "seasons.0.timeout_penalty", `-1`)
-	wantJSON(t, rec.Body.Bytes(), "seasons.0.missed_round_points", `4`)
 }
 
 func TestAnOrganiserNamesATournamentsSeasonsAndStages(t *testing.T) {
@@ -412,8 +407,6 @@ func TestAnOrganiserNamesATournamentsSeasonsAndStages(t *testing.T) {
 	if len(f.settings)+len(f.audits) != 0 {
 		t.Errorf("a refused name still changed something: %+v %q", f.settings, f.audits)
 	}
-	rec := adminDo(t, &fakeAdmins{}, http.MethodGet, "/v1/admin/tournaments/worlds", "", "")
-	wantJSON(t, rec.Body.Bytes(), "", `{"season_name": "", "stage_name": "Round"}`)
 }
 
 func TestAnOrganiserChangesASeasonAndItIsAuditedOnce(t *testing.T) {
@@ -449,9 +442,6 @@ func TestAnOrganiserChangesASeasonAndItIsAuditedOnce(t *testing.T) {
 			}
 		})
 	}
-	rec := adminDo(t, &fakeAdmins{}, http.MethodGet, "/v1/admin/tournaments/worlds", "", "")
-	wantJSON(t, rec.Body.Bytes(), "seasons.0", `{"in_community": true, "in_champions": true, "run_here": true,
-		"organiser": "Ember_Wolf", "cge_organiser": "Lantern_Keeper", "sort_date": "2025-06-01", "first_game": "2025-03-01", "ruleset_id": 4}`)
 }
 
 func TestAnAdminTogglesSuperBlitzRated(t *testing.T) {

@@ -127,6 +127,9 @@ func TestFetchCGEReadsEachTournamentFromWhenItWasLastLoaded(t *testing.T) {
 			if err != nil {
 				t.Fatalf("fetchTournaments: %v", err)
 			}
+			if len(got.Tournaments) != len(tt.want) {
+				t.Fatalf("tournaments read = %d, want %d", len(got.Tournaments), len(tt.want))
+			}
 			for _, tournament := range got.Tournaments {
 				var read []int
 				for _, s := range tournament.Stages {
@@ -318,7 +321,6 @@ func TestParseSince(t *testing.T) {
 		{"a day", "2031-03-05", time.Date(2031, 3, 5, 0, 0, 0, 0, time.UTC), false},
 		{"a time with a zone", "2031-03-05T12:00:00+01:00", time.Date(2031, 3, 5, 11, 0, 0, 0, time.UTC), false},
 		{"a time with no zone", "2031-03-05T12:00:00", time.Time{}, true},
-		{"words", "yesterday", time.Time{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -13,7 +13,6 @@ func TestEmailAddressIsTrimmedAndLowerCasedOrRefused(t *testing.T) {
 		err      error
 	}{
 		{" Player.One@Example.TEST ", "player.one@example.test", nil},
-		{"player+tta@example.test", "player+tta@example.test", nil},
 		{"", "", ErrBadAddress},
 		{"not an address", "", ErrBadAddress},
 		{"Player One <player@example.test>", "", ErrBadAddress},

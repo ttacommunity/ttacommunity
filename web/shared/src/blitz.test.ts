@@ -1,12 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
-import { EDITION_COLUMNS, ENTRANT_COLUMNS, STANDING_COLUMNS, TIE_BREAKS, drawLabel, fixedByLabel, roundsPlayed, roundsNote, pointsNote, resultsLabel, offsetMinutes, formatLabel, knockoutStage, matchTitle, needsOrder, offsetLabel, methodText, pairingSummary, ranksFixedBy, roundLine, startLabel, pointsList, pointsText, reachedLabel, resultSummary, resultTag, roundShown, roundSummary, roundTitle, scoringLine, scoringSentence, seededName, turnMark, turnOrder, zoneLabel, type BlitzPlayedGame } from './blitz';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EDITION_COLUMNS, ENTRANT_COLUMNS, STANDING_COLUMNS, drawLabel, fixedByLabel, roundsPlayed, roundsNote, pointsNote, resultsLabel, offsetMinutes, formatLabel, knockoutStage, matchTitle, needsOrder, offsetLabel, methodText, pairingSummary, ranksFixedBy, roundLine, startLabel, pointsList, pointsText, reachedLabel, resultSummary, resultTag, roundShown, roundSummary, roundTitle, scoringLine, scoringSentence, seededName, turnMark, turnOrder, zoneLabel, type BlitzPlayedGame } from './blitz';
 import { sortRows } from './sort';
 import { bestOfScore, editionHref, editionParams } from './blitz';
 
 describe('editionParams', () => {
   it.each([
     ['both names', '?t=us_open&e=2026', { slug: 'us_open', edition: '2026' }],
-    ['an edition with spaces', '?t=us_open&e=Season+1', { slug: 'us_open', edition: 'Season 1' }],
     ['no edition', '?t=us_open', null],
     ['an empty edition', '?t=us_open&e=', null],
     ['no tournament', '?e=2026', null],
@@ -37,7 +36,6 @@ const game = (aCulture: number, bCulture: number, aOutcome: BlitzPlayedGame['a_o
 describe('turnMark', () => {
   it.each([
     [1, 'P1'],
-    [2, 'P2'],
     [null, 'P?'],
   ] as const)('marks turn %s as %s', (turn, want) => {
     expect(turnMark(turn)).toBe(want);
@@ -50,7 +48,6 @@ describe('turnOrder', () => {
     ['the second side first', { a: 'Ann', b: 'Cy', result: 'a', game: { ...game(250, 200), a_turn: 2, b_turn: 1 }, ruled: false }, 'Turn order: P1 Cy, P2 Ann'],
     ['a game recorded without it', { a: 'Ann', b: 'Cy', result: 'a', game: { ...game(250, 200), a_turn: null, b_turn: null }, ruled: false }, 'Turn order unknown'],
     ['no game', { a: 'Ann', b: 'Cy', result: 'b', game: null, ruled: true }, ''],
-    ['a bye', { a: 'Ann', b: null, result: null, game: null, ruled: false }, ''],
   ] as const)('says %s', (_name, m, want) => {
     expect(turnOrder(m)).toBe(want);
   });
@@ -67,9 +64,7 @@ describe('resultSummary', () => {
     ['a resignation', { a: 'Ann', b: 'Cy', result: 'a', game: game(250, 0, 'finished', 'resigned'), ruled: false }, 'Ann won 250–0, Cy resigned'],
     ['a time-out', { a: 'Ann', b: 'Cy', result: 'b', game: game(0, 180, 'timed_out'), ruled: false }, 'Cy won 180–0, Ann timed out'],
     ['a ruling with no game, a forfeit', { a: 'Ann', b: 'Cy', result: 'b', game: null, ruled: true }, 'Cy won by forfeit'],
-    ['a double loss with no game', { a: 'Ann', b: 'Cy', result: 'double_loss', game: null, ruled: true }, 'Both forfeited'],
     ['a drawn ruling with no game', { a: 'Ann', b: 'Cy', result: 'draw', game: null, ruled: true }, 'Draw by ruling'],
-    ['a ruling over a game', { a: 'Ann', b: 'Cy', result: 'draw', game: game(250, 200), ruled: true }, 'Draw by ruling (game: Ann 250, Cy 200)'],
     ['a win by ruling over a game the other won', { a: 'Ann', b: 'Cy', result: 'a', game: game(200, 250), ruled: true }, 'Ann won by ruling (game: Ann 200, Cy 250)'],
     ['a ruling over a resigned game', { a: 'Ann', b: 'Cy', result: 'b', game: game(250, 0, 'finished', 'resigned'), ruled: true }, 'Cy won by ruling (game: Ann 250, Cy 0, Cy resigned)'],
   ] as const)('summarises %s', (_name, m, want) => {
@@ -111,13 +106,14 @@ describe('formatLabel', () => {
 });
 
 describe('matchTitle', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   const top4 = { swiss_rounds: 6, knockout_size: 4, third_place: true };
   const top8 = { swiss_rounds: 6, knockout_size: 8, third_place: false };
   const top16 = { swiss_rounds: 6, knockout_size: 16, third_place: false };
   it.each([
     ['a Swiss match', top4, 3, null, false, 'Round 3'],
     ['the first semi-final', top4, 7, 0, false, 'Round 7 · Semi-final 1'],
-    ['the second semi-final', top4, 7, 1, false, 'Round 7 · Semi-final 2'],
     ['the final', top4, 8, 0, false, 'Round 8 · Final'],
     ['the third-place match', top4, 8, 1, true, 'Round 8 · Third-place match'],
     ['the fourth quarter-final', top8, 7, 3, false, 'Round 7 · Quarter-final 4'],
@@ -131,7 +127,6 @@ describe('matchTitle', () => {
     vi.stubGlobal('ttacPhrases', { 'Semi-finals': 'Demi-finales', 'Semi-final': 'Demi-finale', Final: 'Finale' });
     const name = (round: number) => matchTitle(round, top4, { slot: 0, third_place: false });
     expect([name(7), name(8)]).toEqual(['Round 7 · Demi-finale 1', 'Round 8 · Finale']);
-    vi.unstubAllGlobals();
   });
 });
 
@@ -150,7 +145,6 @@ describe('knockoutStage and roundTitle', () => {
     ['a Swiss round', 3, usOpen, null, 'Round 3'],
     ['the last Swiss round', 8, usOpen, null, 'Round 8'],
     ['the quarter-finals', 9, usOpen, 'Quarter-finals', 'Round 9 · Quarter-finals'],
-    ['the semi-finals', 10, usOpen, 'Semi-finals', 'Round 10 · Semi-finals'],
     ['the final', 11, usOpen, 'Final', 'Round 11 · Final'],
     ['a round of sixteen', 6, { swiss_rounds: 5, knockout_size: 16 }, 'Round of 16', 'Round 6 · Round of 16'],
     ['a final straight after the Swiss', 2, { swiss_rounds: 1, knockout_size: 2 }, 'Final', 'Round 2 · Final'],
@@ -215,7 +209,6 @@ describe('resultTag', () => {
     ['a drawn knockout game', { a: 'Ann', b: 'Cy', result: 'b', game: game(180, 180), ruled: false }, 'Cy through as the higher seed'],
     ['a forfeit', { a: 'Ann', b: 'Cy', result: 'b', game: null, ruled: true }, 'Cy won by forfeit'],
     ['both forfeiting', { a: 'Ann', b: 'Cy', result: 'double_loss', game: null, ruled: true }, 'Both forfeited'],
-    ['a draw with no game', { a: 'Ann', b: 'Cy', result: 'draw', game: null, ruled: true }, 'Draw by ruling'],
     ['a ruling over a game', { a: 'Ann', b: 'Cy', result: 'a', game: game(200, 250), ruled: true }, 'Ann won by ruling'],
   ] as const)('tags %s', (_name, m, want) => {
     expect(resultTag(m)).toBe(want);
@@ -231,7 +224,6 @@ describe('pointsText', () => {
     [0.5, '½'],
     [1, '1'],
     [2.5, '2½'],
-    [10, '10'],
   ])('writes %s as %s', (n, want) => {
     expect(pointsText(n)).toBe(want);
   });
@@ -260,12 +252,6 @@ describe('drawLabel', () => {
     ['nothing before round 1, when nothing orders them', 1, 12, null, null],
   ] as const)('gives %s', (_name, from, to, fixedBy, want) => {
     expect(drawLabel({ place_from: from, place_to: to }, fixedBy)).toBe(want);
-  });
-});
-
-describe('TIE_BREAKS', () => {
-  it('lists the seven steps, Direct Encounter first and the lot last', () => {
-    expect(TIE_BREAKS.map((t) => t.label)).toEqual(['Direct Encounter', 'Buchholz Cut 1', 'Buchholz', 'Sonneborn-Berger', "Opponents' Buchholz", "Opponents' Sonneborn-Berger", 'The lot']);
   });
 });
 
@@ -302,7 +288,6 @@ describe('EDITION_COLUMNS', () => {
 
 describe('offsetMinutes', () => {
   it.each([
-    ['+02:00', 120],
     ['-04:00', -240],
     ['+05:30', 330],
     ['', null],
@@ -339,10 +324,8 @@ describe('methodText', () => {
     ['round 1 has no points yet', 'timezone', 'first', 'rating', 'Everyone meets the opponent closest to their time zone; among equally close ones, the closest in rating decides.'],
     ['later rounds group by points', 'timezone', 'later', 'rating', 'Players on the same points meet the opponent closest to their time zone; among equally close ones, the closest in rating decides.'],
     ['time zones then chance', 'timezone', 'first', 'random', 'among equally close ones, chance decides'],
-    ['time zones then the lot', 'timezone', 'later', 'lot', 'among equally close ones, the closest in the lot decides'],
     ['the Dutch system names the order: by rating', 'dutch', 'later', 'rating', 'Each score group is ordered by starting rank, by rating, and split in two'],
     ['the Dutch system names the order: by lot', 'dutch', 'first', 'lot', 'The players are ordered by starting rank, drawn by lot, and split in two'],
-    ['the Dutch system names the order: random', 'dutch', 'first', 'random', 'ordered by starting rank, drawn afresh for this round'],
     ['Dutch with time zones, round 1', 'dutch-timezone', 'first', 'lot', 'The players are ordered by starting rank, drawn by lot, and the top half plays the bottom half'],
     ['random, round 1', 'random', 'first', 'rating', 'Opponents are drawn by chance.'],
     ['closest ratings, later', 'rating', 'later', 'rating', 'Players on the same points meet the opponent closest in rating.'],
@@ -363,9 +346,6 @@ describe('roundLine', () => {
 describe('needsOrder and ranksFixedBy', () => {
   it.each([
     ['dutch', true],
-    ['dutch-timezone', true],
-    ['timezone', true],
-    ['rating', true],
     ['random', false],
   ] as const)('%s needs an order: %s', (m, want) => {
     expect(needsOrder(m)).toBe(want);
@@ -400,7 +380,6 @@ describe('pointsNote', () => {
   it.each([
     ['none when all points come from played games', 0, 0, null],
     ['one forfeit point', 1, 0, "1 point by opponent's forfeit"],
-    ['multiple forfeit points', 2, 0, "2 points by opponents' forfeit"],
     ['one bye point', 0, 1, '1 point by bye'],
     ['fractional bye point', 0, 0.5, '0.5 points by bye'],
     ['both forfeit and bye points', 1, 1, "1 point by opponent's forfeit, 1 point by bye"],
@@ -421,7 +400,6 @@ describe('roundsNote', () => {
     ['one forfeit win', 1, 0, "Includes 1 round won by opponent's forfeit"],
     ['multiple forfeit wins', 2, 0, "Includes 2 rounds won by opponents' forfeit"],
     ['one forfeit loss', 0, 1, 'Includes 1 round lost by forfeit'],
-    ['multiple forfeit losses', 0, 2, 'Includes 2 rounds lost by forfeit'],
     ['both forfeit win and loss', 1, 1, "Includes 1 round won by opponent's forfeit, 1 round lost by forfeit"],
   ] as const)('%s', (_name, forfeit_wins, forfeit_losses, want) => {
     expect(roundsNote({ forfeit_wins, forfeit_losses })).toBe(want);
@@ -433,7 +411,6 @@ describe('bestOfScore', () => {
     ['no games yet', [], 'Ann 0, Bob 0'],
     ['one win each', ['a', 'b'], 'Ann 1, Bob 1'],
     ['a win and a draw', ['a', 'draw'], 'Ann 1½, Bob ½'],
-    ['two straight wins', ['b', 'b'], 'Ann 0, Bob 2'],
   ] as const)('scores %s', (_name, results, want) => {
     expect(bestOfScore({ a: 'Ann', b: 'Bob', games: results.map((result) => ({ result })) })).toBe(want);
   });

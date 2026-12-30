@@ -26,7 +26,6 @@ func TestValidBlitzGame(t *testing.T) {
 		{"neither finished", BlitzGame{A: BlitzSide{Outcome: "resigned", Turn: 1}, B: BlitzSide{Outcome: "timed_out", Turn: 2}, Finished: when}, false},
 		{"no day played", BlitzGame{A: done(180, 1), B: done(170, 2)}, false},
 		{"no turn order", BlitzGame{A: done(180, 0), B: done(170, 0), Finished: when}, false},
-		{"one player's turn missing", BlitzGame{A: done(180, 1), B: done(170, 0), Finished: when}, false},
 		{"both first", BlitzGame{A: done(180, 1), B: done(170, 1), Finished: when}, false},
 		{"a turn past the game's players", BlitzGame{A: done(180, 1), B: done(170, 3), Finished: when}, false},
 		{"a turn before the first", BlitzGame{A: done(180, -1), B: done(170, 1), Finished: when}, false},

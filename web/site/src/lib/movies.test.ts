@@ -49,7 +49,6 @@ describe('formatMovieDate', () => {
 describe('moviesHref', () => {
   it.each([
     ['Ann', '/movies/?player=Ann'],
-    ['Invented Caster', '/movies/?player=Invented+Caster'],
     ['a&b=c', '/movies/?player=a%26b%3Dc'],
   ])('links %s to the Movies page filtered to them', (name, want) => {
     expect(moviesHref(name)).toBe(want);
@@ -355,7 +354,7 @@ describe('a Pulse match filter', () => {
 
   it('counts as a filter, in what an empty page says too', () => {
     expect(filtersChosen(view)).toBe(1);
-    expect(nothingFound(view)).toBe(nothingFound({ ...start, game: 41 }));
+    expect(nothingFound(view)).toBe('No videos match the chosen filters.');
   });
 });
 

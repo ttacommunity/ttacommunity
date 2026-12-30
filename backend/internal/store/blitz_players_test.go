@@ -24,7 +24,7 @@ func blitzPlayers(t *testing.T) (*AdminStore, *PlayerStore, *RatingsReader, []in
 	p := NewPlayerStore(asPlayerLogin(t, a.pool.(*pgxpool.Pool)))
 	for _, s := range []struct{ subject, name string }{{b.id("100000000000000001"), b.n("Ann")}, {b.id("100000000000000002"), b.n("Bob")}} {
 		token := strings.ToLower(s.name)
-		approved(t, a, p, signedIn(t, p, discordID(s.subject, token, s.name), token), s.name)
+		approved(t, a, p, addSignedIn(t, p.pool, discordID(s.subject, token, s.name), token), s.name)
 	}
 	return a, p, reader, ids, matches, b
 }
