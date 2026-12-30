@@ -15,14 +15,17 @@ resources:
 # Production's images: the sha-<commit> tag the images label built, and its digest.
 images:
   - name: ghcr.io/ttacommunity/ttacommunity/api
-    newTag: sha-5513bbbf
-    digest: sha256:94ddc7c5854eb3681e37cfd2a8cfafa918ad5ee37babf2ac9e2b93bef6e3bcc1
+    newTag: sha-f2430103
+    digest: sha256:64ed52b619a05326a9794fffd62576fe6ac2752511af381200cb01c7bc9763f1
   - name: ghcr.io/ttacommunity/ttacommunity/sync
-    newTag: sha-5513bbbf
-    digest: sha256:8f534dba285fe0ebca8d706646b84b313f8d24c2452d0220182f3dbf897d16a3
+    newTag: sha-f2430103
+    digest: sha256:3af40ecff735f59ecefadaf6105a7f9e50e817fbf17aa16f8184eae35e17e289
   - name: ghcr.io/ttacommunity/ttacommunity/load
-    newTag: sha-5513bbbf
-    digest: sha256:8e9e3225581d31eaeea7a1e145ea09a817e48c0de1bac58d8947a1cd783a2732
+    newTag: sha-f2430103
+    digest: sha256:8e8eb60c14dfeca0e874637aebf480c4c82242844a3bf39bc9ce4981347a0efc
   - name: ghcr.io/ttacommunity/ttacommunity/engine
-    newTag: sha-5513bbbf
+    newTag: sha-f2430103
     digest: sha256:7e2ca3b46f6b02ebf907b51400d885c02b4d550e39e4b8f6e345fdb8b495222a
+  - name: ghcr.io/ttacommunity/ttacommunity/frames
+    newTag: sha-f2430103
+    digest: sha256:b2edba2ea4007e22ce6903e760ab3382e943c2aa6087bddbda352a7e83d3ea28
