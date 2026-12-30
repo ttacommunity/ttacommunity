@@ -615,6 +615,7 @@
 "Movies","Newest",""
 "Movies","Oldest",""
 "Movies","Players: {players}",""
+"Movies","TTA Pulse · {season} · {players}",""
 "Movies","{count} videos",""
 "News","Read more",""
 "News","Dismiss this news",""

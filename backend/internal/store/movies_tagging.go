@@ -30,14 +30,16 @@ var ErrBadCode = errors.New("a share code is 8 to 10 letters")
 
 // VideoTagging is a video's tags and the game it shows (nil for none), set by "tagger" or "admin", with a note
 // on how the game was found. Players (in starting order) and Code are what the video shows of its game, kept so
-// that a game not yet in our data, or never to be, is still known.
+// that a game not yet in our data, or never to be, is still known. PulseMatchID is the Pulse match linkWaiting
+// found for it, read back only: a save ignores it.
 type VideoTagging struct {
-	Tags    []string
-	GameID  *int64
-	Players []string
-	Code    string
-	By      string
-	Note    string
+	Tags         []string
+	GameID       *int64
+	Players      []string
+	Code         string
+	PulseMatchID *int64
+	By           string
+	Note         string
 }
 
 // SetVideoTagging replaces a video's tags, game, players and code. With no game, the game linkWaiting finds is
@@ -273,7 +275,7 @@ func (a *AdminStore) addVideoTagging(ctx context.Context, videos []AdminVideo) e
 	}
 	rows, err := a.pool.Query(ctx, `
 		SELECT vt.video_id, ARRAY(SELECT t.tag FROM video_tags t WHERE t.video_id = vt.video_id), vt.game_id, vt.players,
-		       coalesce(vt.share_code, ''), vt.set_by, vt.note
+		       coalesce(vt.share_code, ''), vt.pulse_match_id, vt.set_by, vt.note
 		FROM video_tagging vt`)
 	if err != nil {
 		return fmt.Errorf("reading admin video tagging: %w", err)
@@ -282,7 +284,7 @@ func (a *AdminStore) addVideoTagging(ctx context.Context, videos []AdminVideo) e
 	for rows.Next() {
 		var id string
 		var vt VideoTagging
-		if err := rows.Scan(&id, &vt.Tags, &vt.GameID, &vt.Players, &vt.Code, &vt.By, &vt.Note); err != nil {
+		if err := rows.Scan(&id, &vt.Tags, &vt.GameID, &vt.Players, &vt.Code, &vt.PulseMatchID, &vt.By, &vt.Note); err != nil {
 			return fmt.Errorf("reading admin video tagging: %w", err)
 		}
 		sortVideoTags(vt.Tags)

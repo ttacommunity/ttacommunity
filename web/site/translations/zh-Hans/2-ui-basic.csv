@@ -612,6 +612,7 @@
 "Movies","Newest","","最新","","",""
 "Movies","Oldest","","最早","","",""
 "Movies","Players: {players}","","玩家：{players}","","",""
+"Movies","TTA Pulse · {season} · {players}","","TTA Pulse · {season} · {players}","","",""
 "Movies","{count} videos","","{count} 个视频","","",""
 "News","Read more","","阅读更多","","",""
 "News","Dismiss this news","","关闭此新闻","","",""

@@ -10459,6 +10459,21 @@ export interface components {
             /** @description In starting order, or seat order where it is not known */
             players: string[];
         };
+        /** @description The TTA Pulse match a video shows */
+        MoviePulseMatch: {
+            /** Format: int64 */
+            match_id: number;
+            /** @description The Pulse season's slug */
+            season: string;
+            season_name: string;
+            mode: components["schemas"]["PulseMatchMode"];
+            /** @description The game's name in TTA, as Pulse made it */
+            name: string;
+            /** Format: date-time */
+            finished_at: string;
+            /** @description In seat order; deleted or banned players masked */
+            players: string[];
+        };
         /** @description A tournament, season and stage that shown videos' games are from */
         MovieTournament: {
             /** @description The tournament's slug */
@@ -10476,6 +10491,8 @@ export interface components {
             /** @description In VideoTag's order */
             tags: components["schemas"]["VideoTag"][];
             game: components["schemas"]["MovieGame"] | null;
+            /** @description The TTA Pulse match the video shows, or null for none; a video shows a game or a Pulse match, never both */
+            pulse_match: components["schemas"]["MoviePulseMatch"] | null;
             video_id: string;
             channel_id: string;
             creator_name: string;
@@ -10502,6 +10519,11 @@ export interface components {
              * @description The game the video shows, or null for none or not yet in our data
              */
             match_id: number | null;
+            /**
+             * Format: int64
+             * @description The TTA Pulse match the video shows, found by its share code or players; never set by a request
+             */
+            readonly pulse_match_id?: number | null;
             /** @description The game's players as the video shows them, in starting order, kept while the game is not in our data */
             players?: string[];
             /** @description The game's share code, 8 to 10 letters in any case, kept for a game never in our data (casual or old) */

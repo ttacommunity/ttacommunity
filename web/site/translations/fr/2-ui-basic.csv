@@ -612,6 +612,7 @@
 "Movies","Newest","","Plus récentes","","yes",""
 "Movies","Oldest","","Plus anciennes","","yes",""
 "Movies","Players: {players}","","Joueurs : {players}","","yes",""
+"Movies","TTA Pulse · {season} · {players}","","TTA Pulse · {season} · {players}","","",""
 "Movies","{count} videos","","{count} vidéos","","yes",""
 "News","Read more","","Lire la suite","","yes",""
 "News","Dismiss this news","","Masquer cette actualité","","yes",""

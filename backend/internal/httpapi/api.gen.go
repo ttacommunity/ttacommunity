@@ -6125,6 +6125,23 @@ type MovieGame struct {
 	TournamentName string `json:"tournament_name"`
 }
 
+// MoviePulseMatch The TTA Pulse match a video shows
+type MoviePulseMatch struct {
+	FinishedAt time.Time      `json:"finished_at"`
+	MatchId    int64          `json:"match_id"`
+	Mode       PulseMatchMode `json:"mode"`
+
+	// Name The game's name in TTA, as Pulse made it
+	Name string `json:"name"`
+
+	// Players In seat order; deleted or banned players masked
+	Players []string `json:"players"`
+
+	// Season The Pulse season's slug
+	Season     string `json:"season"`
+	SeasonName string `json:"season_name"`
+}
+
 // MovieSort Newest or oldest first, by title, or by creator and then newest first
 type MovieSort string
 
@@ -6149,6 +6166,9 @@ type MovieVideo struct {
 	// Players The game's players as the video shows them, in starting order; deleted or banned players masked
 	Players     []string  `json:"players"`
 	PublishedAt time.Time `json:"published_at"`
+
+	// PulseMatch The TTA Pulse match the video shows, or null for none; a video shows a game or a Pulse match, never both
+	PulseMatch *MoviePulseMatch `json:"pulse_match"`
 
 	// ShareCode The game's share code where known
 	ShareCode *string `json:"share_code"`
@@ -9379,6 +9399,9 @@ type VideoTagging struct {
 
 	// Players The game's players as the video shows them, in starting order, kept while the game is not in our data
 	Players *[]string `json:"players,omitempty"`
+
+	// PulseMatchId The TTA Pulse match the video shows, found by its share code or players; never set by a request
+	PulseMatchId *int64 `json:"pulse_match_id"`
 
 	// ShareCode The game's share code, 8 to 10 letters in any case, kept for a game never in our data (casual or old)
 	ShareCode *string    `json:"share_code"`

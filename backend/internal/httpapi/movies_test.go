@@ -43,7 +43,9 @@ func (f *fakeRatings) Movies(_ context.Context, q store.MoviesQuery) (store.Movi
 					Players: []string{"cat", "ann", "bob"}},
 			},
 			{VideoID: "vid00000002", ChannelID: "UC0000000000000000000001", CreatorName: "Alice Casts", Title: "A guide",
-				PublishedAt: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC), ThumbnailURL: "x", Players: []string{"dan", "eve"}, Code: "ABCDEFGHIJ"},
+				PublishedAt: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC), ThumbnailURL: "x", Players: []string{"dan", "eve"}, Code: "ABCDEFGHIJ",
+				PulseMatch: &store.MoviePulseMatch{MatchID: 93, Season: "winter", SeasonName: "Winter Season", Mode: "1v1", Name: "Pulse 1v1",
+					FinishedAt: time.Date(2026, 11, 12, 20, 0, 0, 0, time.UTC), Players: []string{"eve", "dan"}}},
 		},
 		Tournaments: []store.MovieTournament{{Tournament: "worlds", Name: "World Championship", Season: "2024", Stage: "Stage 4", Videos: 1}},
 	}, nil
@@ -80,13 +82,15 @@ func (f *fakeAdmins) AdminMovies(_ context.Context) (store.AdminMoviesState, err
 				TTAReason:    "no mention of TTA",
 				TTAOverride:  &shownByAdmin,
 				Shown:        true,
-				Tagging:      &store.VideoTagging{Tags: []string{"commentary"}, Players: []string{"dan"}, Code: "ABCDEFGHIJ", By: "admin", Note: "read"},
+				Tagging:      &store.VideoTagging{Tags: []string{"commentary"}, Players: []string{"dan"}, Code: "ABCDEFGHIJ", PulseMatchID: &pulseMatch93, By: "admin", Note: "read"},
 			},
 		},
 	}, nil
 }
 
 var shownByAdmin = true
+
+var pulseMatch93 int64 = 93
 
 func (f *fakeAdmins) ResolveMovieChannel(_ context.Context, raw string) (string, error) {
 	switch raw {
@@ -299,6 +303,7 @@ func TestAdminSeesEachVideosVerdictAndOverride(t *testing.T) {
 	}
 	wantJSON(t, rec.Body.Bytes(), "videos.0", `{"is_tta": false, "tta_reason": "no mention of TTA", "tta_override": true, "shown": true}`)
 	wantJSON(t, rec.Body.Bytes(), "channels.0", `{"video_count": 1, "videos_found": 3}`)
+	wantJSON(t, rec.Body.Bytes(), "videos.0.tagging.pulse_match_id", `93`)
 }
 
 func TestMoviesFeedAndMarkSeen(t *testing.T) {
@@ -308,6 +313,9 @@ func TestMoviesFeedAndMarkSeen(t *testing.T) {
 	}
 	wantJSON(t, rec.Body.Bytes(), "videos.0", `{"video_id": "vid00000001", "creator_name": "Alice Casts"}`)
 	wantJSON(t, rec.Body.Bytes(), "videos.0.game.name", `"World Championship 2024 · Stage 4 · Lower 12 · game 3"`)
+	wantJSON(t, rec.Body.Bytes(), "videos.0.pulse_match", `null`)
+	wantJSON(t, rec.Body.Bytes(), "videos.1.pulse_match", `{"match_id": 93, "season": "winter", "season_name": "Winter Season", "mode": "1v1",
+		"name": "Pulse 1v1", "finished_at": "2026-11-12T20:00:00Z", "players": ["eve", "dan"]}`)
 	wantJSON(t, rec.Body.Bytes(), "creators.0", `{"channel_id": "UC0000000000000000000001", "player": "Alice", "videos": 30}`)
 	wantJSON(t, rec.Body.Bytes(), "", `{"page": 2, "pages": 2, "total": 30}`)
 

@@ -23,7 +23,7 @@ import {
   type MoviesFeed,
   type MoviesView,
   type MovieVideo,
-  waitingLine,
+  waitingLine, pulseMatchLine,
 } from '../lib/movies';
 import { tournamentGameHref } from '../lib/catalogue-view';
 import './MoviesPage.css';
@@ -229,6 +229,8 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
                   <p className="movie-game">
                     <a href={tournamentGameHref(v.game)}>{v.game.name}</a>
                   </p>
+                ) : v.pulse_match !== null ? (
+                  <p className="movie-game">{pulseMatchLine(v.pulse_match)}</p>
                 ) : v.players.length > 0 && <p className="movie-game">{waitingLine(v.players)}</p>}
                 {v.share_code !== null && <CopyCode code={v.share_code} what="share code" />}
                 {v.tags.length > 0 && (

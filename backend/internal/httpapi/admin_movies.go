@@ -309,7 +309,7 @@ func apiTagging(vt *store.VideoTagging) *VideoTagging {
 	if vt == nil {
 		return nil
 	}
-	out := VideoTagging{Tags: make([]VideoTag, len(vt.Tags)), MatchId: vt.GameID, By: VideoTaggingBy(vt.By), Note: &vt.Note, Players: &vt.Players}
+	out := VideoTagging{Tags: make([]VideoTag, len(vt.Tags)), MatchId: vt.GameID, PulseMatchId: vt.PulseMatchID, By: VideoTaggingBy(vt.By), Note: &vt.Note, Players: &vt.Players}
 	for i, t := range vt.Tags {
 		out.Tags[i] = VideoTag(t)
 	}
