@@ -96,8 +96,10 @@ type Tiebreakers struct {
 	ThreePlusPlayers []string `json:"three_plus_players"`
 }
 
-// Group is a group of a stage: a regular one has Standings; a bye or dropped one only Players.
+// Group is a group of a stage: a regular one has Standings; a bye or dropped one only Players. ID is CGE's for it,
+// which its games carry too and a new name does not change.
 type Group struct {
+	ID            int        `json:"id"`
 	Name          string     `json:"name"`
 	Type          string     `json:"type"`
 	State         string     `json:"state"`
@@ -116,8 +118,9 @@ type Standing struct {
 	GamesTimedOut int     `json:"games_timed_out"`
 }
 
-// GameGroup is a group's games.
+// GameGroup is a group's games, with the id the group has in its stage.
 type GameGroup struct {
+	ID    int    `json:"id"`
 	Name  string `json:"name"`
 	Games []Game `json:"games"`
 }
@@ -209,18 +212,21 @@ func (a *App) Stages(ctx context.Context, id int) ([]StageRef, error) {
 }
 
 // Stage reads the groups and standings of stage number of the tournament id. A group's name loses the white space
-// CGE sends around it.
+// CGE sends around it. A group without an id is an error.
 func (a *App) Stage(ctx context.Context, id, number int) (Stage, error) {
 	var s Stage
 	err := a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d", id, number), &s)
 	for i := range s.Groups {
 		s.Groups[i].Name = strings.TrimSpace(s.Groups[i].Name)
+		if s.Groups[i].ID < 1 {
+			return Stage{}, fmt.Errorf("cge: tournament %d's stage %d has a group without an id", id, number)
+		}
 	}
 	return s, err
 }
 
 // StageGames reads the games of stage number of the tournament id, by group. The names of a group and of a game
-// lose the white space CGE sends around them (a line break after some).
+// lose the white space CGE sends around them (a line break after some). A group without an id is an error.
 func (a *App) StageGames(ctx context.Context, id, number int) ([]GameGroup, error) {
 	var list struct {
 		Groups []GameGroup `json:"groups"`
@@ -228,6 +234,9 @@ func (a *App) StageGames(ctx context.Context, id, number int) ([]GameGroup, erro
 	err := a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d/games", id, number), &list)
 	for i, g := range list.Groups {
 		list.Groups[i].Name = strings.TrimSpace(g.Name)
+		if g.ID < 1 {
+			return nil, fmt.Errorf("cge: the games of tournament %d's stage %d have a group without an id", id, number)
+		}
 		for j := range g.Games {
 			g.Games[j].Name = strings.TrimSpace(g.Games[j].Name)
 		}

@@ -117,8 +117,8 @@ func notRated(rankings []string, owed bool, got store.CGEAPIApplied) string {
 	switch {
 	case len(rankings) == 0:
 		return "none was asked for"
-	case !owed && got.Added+got.Updated+got.SettingsWritten == 0:
-		return "the load changed no game and no stage's settings"
+	case !owed && got.Added+got.Updated+got.SettingsWritten+got.GroupsLinked == 0:
+		return "the load changed no game, no stage's settings and no group's CGE id"
 	}
 	return ""
 }

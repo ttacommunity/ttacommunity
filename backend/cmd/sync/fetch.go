@@ -273,8 +273,11 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 		}
 	}
 	fmt.Fprintf(w, "  linked       every matched game by its share code; %d of them sit in another group of ours than CGE's\n", elsewhere)
-	fmt.Fprintf(w, "  groups       %d of ours took CGE's name for them, told by the games linked; %d of CGE's have their linked games in several of ours or share one\n",
-		got.GroupsNamed, len(plan.GroupClashes))
+	untold := plan.GroupsUntold()
+	fmt.Fprintf(w, "  groups       %d of ours took CGE's id and %d its name; %d of CGE's may be one of ours without an id, which cannot be told\n",
+		got.GroupsLinked, got.GroupsNamed, len(untold))
+	fmt.Fprintf(w, "  gone         %d groups of ours CGE lists no more: %d without a game deleted, %d with games kept\n",
+		got.GroupsDropped+len(got.GroupsUnlisted), got.GroupsDropped, len(got.GroupsUnlisted))
 	skipped := 0
 	var states []string
 	for _, state := range slices.Sorted(maps.Keys(plan.Skipped)) {
@@ -313,9 +316,13 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 			fmt.Fprintf(w, "  tournament %d, stage %d, %s, %s (%s)\n", g.Tournament, g.Stage, g.Group, g.Game.Name, g.Game.ShareCode)
 		}
 	}
-	fmt.Fprint(w, "\nCGE's groups whose linked games sit in several of ours, or share one (tournament/stage/name):\n")
-	for _, key := range plan.GroupClashes {
-		fmt.Fprintf(w, "  %s\n", key)
+	fmt.Fprint(w, "\nCGE's groups that ours cannot be told for (tournament/stage/name):\n")
+	for _, group := range untold {
+		fmt.Fprintf(w, "  %s\n", group)
+	}
+	fmt.Fprint(w, "\ngroups of ours with games that CGE lists no more (tournament/stage/name):\n")
+	for _, group := range got.GroupsUnlisted {
+		fmt.Fprintf(w, "  %s\n", group)
 	}
 	fmt.Fprint(w, "\ngames of ours in another group than CGE's:\n")
 	for _, g := range plan.Games {
