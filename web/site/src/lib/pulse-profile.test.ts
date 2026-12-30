@@ -33,6 +33,7 @@ const sampleBoard: PulseLeaderboard = {
   calibration_max_per_opponent: 2,
   conservative_factor: 3,
   max_inactivity_tier: 4,
+  max_upset_shield: 10,
   entries: [
     {
       rank: 2,

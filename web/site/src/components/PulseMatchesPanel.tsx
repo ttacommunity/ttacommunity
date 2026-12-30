@@ -20,6 +20,8 @@ import {
   pulseMatchesQueryParams,
   seatOutcomeTone,
   seatPlace,
+  shieldDeltaBadge,
+  shieldDeltaTooltip,
   type MyPulseQueue,
   type PulseMatch,
   type PulseMatchMode,
@@ -156,6 +158,11 @@ export function PulseMatchListView({
                             </Tip>
                           ) : (
                             rawDeltaText !== null && <span className={`pulse-delta ${deltaClass(p.rating_delta)}`}>{rawDeltaText}</span>
+                          )}
+                          {!spoilerFree && m.state === 'finished' && shieldDeltaBadge(p.shield_delta) !== null && (
+                            <Tip note={shieldDeltaTooltip(p.shield_delta, p.shield_after)}>
+                              <span className="pulse-shield-tag">{shieldDeltaBadge(p.shield_delta)}</span>
+                            </Tip>
                           )}
                           {isProvDelta && (
                             <span className={`${statusClass('calibration')} pulse-prov-tag`}>{tr('provisional')}</span>

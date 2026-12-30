@@ -18641,6 +18641,14 @@ components:
           description: Change in conservative rating (r - 3*RD) from this match; null until the match finishes
         delta_provisional:
           type: boolean
+        shield_delta:
+          type: integer
+          nullable: true
+          description: Change in Upset Shield charges from this match (+1 earned, -1 to -5 spent); null when unchanged
+        shield_after:
+          type: integer
+          nullable: true
+          description: Upset Shield charges remaining after this match when shield_delta is non-null
     PulseMatchState:
       type: string
       enum: [prepared, running, finished, cancelled, failed]
@@ -19117,6 +19125,12 @@ components:
           maximum: 5
         inactivity_penalty:
           type: number
+        upset_shield:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 10
+          description: Current Upset Shield charges for this mode; null on overall
         mode_bonus:
           type: number
         mode_primary:
@@ -19190,7 +19204,7 @@ components:
     PulsePairStandingRow:
       type: object
       additionalProperties: false
-      required: [rank, player_a, player_b, rating, conservative_rating, inactivity_tier, inactivity_penalty, provisional, calibration_games, calibration_target, calibration_opponents, games, wins, draws, losses]
+      required: [rank, player_a, player_b, rating, conservative_rating, inactivity_tier, inactivity_penalty, upset_shield, provisional, calibration_games, calibration_target, calibration_opponents, games, wins, draws, losses]
       properties:
         rank:
           type: integer
@@ -19222,6 +19236,11 @@ components:
           maximum: 5
         inactivity_penalty:
           type: number
+        upset_shield:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: Current Upset Shield charges for this fixed pair
         provisional:
           type: boolean
         calibration_games:
@@ -19242,7 +19261,7 @@ components:
     PulseLeaderboard:
       type: object
       additionalProperties: false
-      required: [season_slug, season_name, mode, calibrated_count, calibration_target, calibration_max_per_opponent, conservative_factor, max_inactivity_tier, entries, pairs]
+      required: [season_slug, season_name, mode, calibrated_count, calibration_target, calibration_max_per_opponent, conservative_factor, max_inactivity_tier, max_upset_shield, entries, pairs]
       properties:
         season_slug:
           type: string
@@ -19260,6 +19279,8 @@ components:
         conservative_factor:
           type: number
         max_inactivity_tier:
+          type: integer
+        max_upset_shield:
           type: integer
         entries:
           type: array

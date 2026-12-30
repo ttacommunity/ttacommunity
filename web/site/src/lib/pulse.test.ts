@@ -42,6 +42,9 @@ import {
   formatStandingRecord,
   formatWinRate,
   decayTooltip,
+  shieldDeltaBadge,
+  shieldDeltaTooltip,
+  shieldTooltip,
   effectiveSealLeadDays,
   inactivityNote,
   matchesPlayerFilter,
@@ -1124,6 +1127,7 @@ describe('standingWinRateValue and standings sorting', () => {
       conservative_rating: 1200,
       inactivity_tier: 0,
       inactivity_penalty: 0,
+      upset_shield: 0,
       provisional: false,
       calibration_games: 5,
       calibration_target: 5,
@@ -1222,5 +1226,32 @@ describe('needsOneAccountConfirmation', () => {
     { name: 'already confirmed', mine: { one_account_confirmed: true }, want: false },
   ])('$name', ({ mine, want }) => {
     expect(needsOneAccountConfirmation(mine)).toBe(want);
+  });
+});
+
+describe('Upset Shield helpers', () => {
+  it.each([
+    { delta: null, want: null },
+    { delta: undefined, want: null },
+    { delta: 0, want: null },
+    { delta: 1, want: '+1🛡' },
+    { delta: -1, want: '−1🛡' },
+    { delta: -5, want: '−5🛡' },
+  ])('shieldDeltaBadge($delta) = $want', ({ delta, want }) => {
+    expect(shieldDeltaBadge(delta)).toBe(want);
+  });
+
+  it.each([
+    { delta: 0, after: 4, want: undefined },
+    { delta: 1, after: 4, want: 'Heavy-favorite win: +1 Upset Shield (4/10).' },
+    { delta: -1, after: 0, want: 'Upset Shield absorbed 10% of this upset loss; 1 charge spent (0/10 left).' },
+    { delta: -5, after: 3, want: 'Upset Shield absorbed 50% of this upset loss; 5 charges spent (3/10 left).' },
+  ])('shieldDeltaTooltip($delta, $after)', ({ delta, after, want }) => {
+    expect(shieldDeltaTooltip(delta, after, 10)).toBe(want);
+  });
+
+  it('shieldTooltip summarizes capacity and rules', () => {
+    expect(shieldTooltip(4, 10)).toContain('4/10');
+    expect(shieldTooltip(4, 10)).toContain('Adds 0 rating points.');
   });
 });

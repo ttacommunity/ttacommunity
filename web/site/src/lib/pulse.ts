@@ -1267,6 +1267,48 @@ export function decayTooltip(tier: number, penalty: number): string | undefined 
   });
 }
 
+/** shieldTooltip explains a player's or fixed pair's current Upset Shield meter. */
+export function shieldTooltip(charges: number, max = 10): string {
+  return tr(
+    'Upset Shield {charges}/{max}: earned from heavy-favorite wins (E ≥ 90%), spent up to 5 at a time to soften upset losses by 10% per charge (up to 50%). Adds 0 rating points.',
+    { charges, max },
+  );
+}
+
+/** shieldDeltaBadge formats a match's Upset Shield charge change, or null when unchanged. */
+export function shieldDeltaBadge(delta: number | null | undefined): string | null {
+  if (delta == null || !Number.isFinite(delta) || delta === 0) return null;
+  const n = Math.round(delta);
+  if (n > 0) return `+${n}🛡`;
+  return `−${Math.abs(n)}🛡`;
+}
+
+/** shieldDeltaTooltip explains why a match added or spent Upset Shield charges. */
+export function shieldDeltaTooltip(
+  delta: number | null | undefined,
+  after: number | null | undefined,
+  max = 10,
+): string | undefined {
+  if (delta == null || !Number.isFinite(delta) || delta === 0) return undefined;
+  const n = Math.round(delta);
+  const remaining = after ?? 0;
+  if (n > 0) {
+    return tr('Heavy-favorite win: +{delta} Upset Shield ({after}/{max}).', {
+      delta: n,
+      after: remaining,
+      max,
+    });
+  }
+  const spent = Math.abs(n);
+  return tr('Upset Shield absorbed {pct}% of this upset loss; {spent} {unit} spent ({after}/{max} left).', {
+    pct: spent * 10,
+    spent,
+    unit: spent === 1 ? tr('charge') : tr('charges'),
+    after: remaining,
+    max,
+  });
+}
+
 /** ratingBandTooltip summarizes current score, projected delta bounds, seal-now preview, and any uncalibrated opponents the band depends on. */
 export function ratingBandTooltip(
   score: number,
