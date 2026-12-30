@@ -4,12 +4,12 @@ import { useDialog } from '@ttac/shared/Dialog';
 import { count } from '@ttac/shared/numbers';
 import { formatTime, viewerZone } from '@ttac/shared/time';
 import * as req from '../lib/admin-requests';
-import { type AdminRun, type RankingTrack, type StartedRun } from '../lib/admin-api';
+import { type AdminRun, type StartedRun } from '../lib/admin-api';
 import { loadFailure, outcomeOf, refusalOf, refused, shownAt, succeeded, type Outcome } from '../lib/outcome';
 import Notice, { NoticeRow } from './Notice';
 import { awaitStartedRun, canDelete, keepPolling, parseProgress, publishVerb, runGoing, runLabel, runSize, runTone, shownRuns } from '../lib/runs-view';
 import { statusClass } from '@ttac/shared/status';
-import { TRACKS, trackName } from '@ttac/shared/tracks';
+import { trackName } from '@ttac/shared/tracks';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
 import RunChangesSheet from './RunChangesSheet';
@@ -47,7 +47,6 @@ export default function RunsPanel() {
   const [waitingUntil, setWaitingUntil] = useState(0);
   const [comparing, setComparing] = useState<{ run: number; opener: HTMLElement } | null>(null);
   const [all, setAll] = useState(false);
-  const [track, setTrack] = useState<RankingTrack>('community');
 
   const load = async () => {
     const r = await req.send<AdminRun[]>(req.runs);
@@ -59,6 +58,10 @@ export default function RunsPanel() {
   useEffect(() => {
     void load();
   }, []);
+  // The Job's next run appears a little after one ends: keep looking for it.
+  useEffect(() => {
+    if (going) return () => setWaitingUntil(awaitStartedRun(Date.now()));
+  }, [going]);
   useEffect(() => {
     if (!changing) return;
     const timer = window.setInterval(() => void load(), POLL_MS);
@@ -68,24 +71,24 @@ export default function RunsPanel() {
   const start = async (opener: HTMLElement) => {
     const sure = await dialog.confirm(
       {
-        heading: `Start a ${trackName(track)} rating run now?`,
-        text: 'It is not shown on the site until you publish it.',
-        action: 'Start run',
+        heading: 'Rate all three types now?',
+        text: 'Standard, SuperBlitz, then Standard + SuperBlitz, each in a run of its own. None is shown on the site until you publish it.',
+        action: 'Start runs',
       },
       opener,
     );
     if (!sure) return;
     setOutcome(null);
-    const r = await req.send<StartedRun>(req.startRun(track));
+    const r = await req.send<StartedRun>(req.startRun());
     if (!r.ok) {
       setOutcome(refused(r.message, 'runs'));
       return;
     }
-    setOutcome(succeeded(`Started ${r.data.job}. Its run appears here once the engine connects.`, 'runs'));
+    setOutcome(succeeded(`Started ${r.data.job}. Its three runs appear here one after another.`, 'runs'));
     setWaitingUntil(awaitStartedRun(Date.now()));
   };
   const stop = async (run: AdminRun, opener: HTMLElement) => {
-    const sure = await dialog.confirm({ heading: `Stop run ${run.id}?`, text: 'It is marked failed, and its work so far is not kept.', action: 'Stop run', final: true }, opener);
+    const sure = await dialog.confirm({ heading: `Stop run ${run.id}?`, text: 'It is marked failed, its work so far is not kept, and the types after it are not rated.', action: 'Stop run', final: true }, opener);
     if (!sure) return;
     setOutcome(null);
     const r = await req.send(req.stopRun(run.id));
@@ -135,16 +138,8 @@ export default function RunsPanel() {
         can be published again to roll back.
       </p>
       <div className="note-actions runs-actions">
-        <label htmlFor="run-track">Rating track</label>
-        <select className="input-antique" id="run-track" value={track} onChange={(e) => setTrack(e.target.value as RankingTrack)} disabled={going}>
-          {TRACKS.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.name}
-            </option>
-          ))}
-        </select>
         <button type="button" className="btn-antique" onClick={(e) => void start(e.currentTarget)} disabled={going}>
-          {going ? 'A run is going' : 'Start a run now'}
+          {going ? 'A run is going' : 'Rate all three types now'}
         </button>
       </div>
       <Notice outcome={shownAt(outcome, 'runs')} onClose={close} />
@@ -152,7 +147,7 @@ export default function RunsPanel() {
         ?.filter((r) => r.status === 'running')
         .map((r) => (
           <div key={r.id} className="run-block">
-            <h3>Run {r.id} is going</h3>
+            <h3>Run {r.id} ({trackName(r.ranking)}) is going</h3>
             <ProgressCell run={r} />
             <button type="button" className="btn-antique run-stop" onClick={(e) => void stop(r, e.currentTarget)}>
               Stop this run

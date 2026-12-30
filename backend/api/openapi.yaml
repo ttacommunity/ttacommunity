@@ -7402,15 +7402,10 @@ paths:
       tags: [admin]
       summary: Start a rating run now (admins only)
       description: >
-        Starts the engine as a Job for the requested ranking track (default
-        community). The run is not published: publish it once it is complete.
+        Starts the engine as one Job, which rates the community, superblitz
+        and community_superblitz rankings one after another, each in a run of
+        its own. None is published: publish each once it is complete.
         Audited. The Origin must be the admin site.
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/StartRunRequest"
       responses:
         "202":
           description: The engine Job was created
@@ -9024,11 +9019,6 @@ components:
     RankingTrack:
       type: string
       enum: [community, superblitz, community_superblitz, pulse]
-    StartRunRequest:
-      type: object
-      properties:
-        ranking:
-          $ref: "#/components/schemas/RankingTrack"
     StartedRun:
       type: object
       required: [job]

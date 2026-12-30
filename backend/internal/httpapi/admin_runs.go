@@ -48,7 +48,7 @@ func (s *server) GetAdminRuns(ctx context.Context, _ GetAdminRunsRequestObject) 
 	return GetAdminRuns200JSONResponse{Body: out, Headers: GetAdminRuns200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
 
-func (s *server) PostAdminRun(ctx context.Context, req PostAdminRunRequestObject) (PostAdminRunResponseObject, error) {
+func (s *server) PostAdminRun(ctx context.Context, _ PostAdminRunRequestObject) (PostAdminRunResponseObject, error) {
 	me, ok, err := adminOnly(ctx)
 	if err != nil {
 		return nil, err
@@ -56,21 +56,14 @@ func (s *server) PostAdminRun(ctx context.Context, req PostAdminRunRequestObject
 	if !ok {
 		return PostAdminRun403JSONResponse{forbidden(onlyAdminsRun)}, nil
 	}
-	ranking := RankingTrackCommunity
-	if req.Body != nil && req.Body.Ranking != nil {
-		ranking = *req.Body.Ranking
-		if !ranking.Valid() {
-			return PostAdminRun400JSONResponse{badRequest400("unknown ranking track")}, nil
-		}
-	}
 	// The Job starts before the commit, so it runs unaudited only if the audit row or the commit fails.
 	var job string
 	err = s.admins.Change(ctx, func(tx Admins) error {
 		var err error
-		if job, err = tx.StartRun(ctx, string(ranking)); err != nil {
+		if job, err = tx.StartRun(ctx); err != nil {
 			return err
 		}
-		return tx.Audit(ctx, me.DiscordID, "run.start", job, map[string]any{"ranking": string(ranking)})
+		return tx.Audit(ctx, me.DiscordID, "run.start", job, map[string]any{})
 	})
 	switch {
 	case errors.Is(err, enginejob.ErrRunning):

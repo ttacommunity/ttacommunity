@@ -8844,11 +8844,6 @@ type StartMoviesRun struct {
 	Channel *string `json:"channel,omitempty"`
 }
 
-// StartRunRequest defines model for StartRunRequest.
-type StartRunRequest struct {
-	Ranking *RankingTrack `json:"ranking,omitempty"`
-}
-
 // StartedMoviesRun defines model for StartedMoviesRun.
 type StartedMoviesRun struct {
 	// Job The Movies Job's name
@@ -10415,9 +10410,6 @@ type PostAdminRulesetJSONRequestBody = RulesetSetting
 
 // PutAdminRulesetJSONRequestBody defines body for PutAdminRuleset for application/json ContentType.
 type PutAdminRulesetJSONRequestBody = RulesetSetting
-
-// PostAdminRunJSONRequestBody defines body for PostAdminRun for application/json ContentType.
-type PostAdminRunJSONRequestBody = StartRunRequest
 
 // PatchAdminRunJSONRequestBody defines body for PatchAdminRun for application/json ContentType.
 type PatchAdminRunJSONRequestBody = RunProtection
@@ -34614,7 +34606,6 @@ func (response GetAdminRuns403JSONResponse) VisitGetAdminRunsResponse(w http.Res
 }
 
 type PostAdminRunRequestObject struct {
-	Body *PostAdminRunJSONRequestBody
 }
 
 type PostAdminRunResponseObject interface {
@@ -52655,16 +52646,6 @@ func (sh *strictHandler) GetAdminRuns(w http.ResponseWriter, r *http.Request) {
 // PostAdminRun operation middleware
 func (sh *strictHandler) PostAdminRun(w http.ResponseWriter, r *http.Request) {
 	var request PostAdminRunRequestObject
-
-	var body PostAdminRunJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		if !errors.Is(err, io.EOF) {
-			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-			return
-		}
-	} else {
-		request.Body = &body
-	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.PostAdminRun(ctx, request.(PostAdminRunRequestObject))

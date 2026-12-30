@@ -537,10 +537,12 @@ job. It fetches the tournaments shared with our application from CGE's API
 `tournaments:read` and `deleted-players:read`) and loads their games as one
 import batch, then anonymises the players who deleted their CGE account.
 When the load changed a game or a stage's settings, it then rates each
-ranking of `-rankings` (`community` unless told) with the engine and
-publishes the run, with no news of it posted; a sync after one that did
+ranking of `-rankings` (Standard, SuperBlitz, then Standard + SuperBlitz
+unless told) with the engine and publishes each run, with no news of it
+posted. One that fails does not keep the others from being rated, but the
+sync counts as not completed; a sync after one that did
 not complete rates whatever it loads. Last, it deletes the old runs: every
-run but each ranking's 5 newest (`-keep`; 0 deletes none), the protected,
+run but each ranking's 2 newest complete ones (`-keep`; 0 deletes none), the protected,
 the current and the running ones. In the cluster the engine runs as a
 Job of the CronJob `ENGINE_CRONJOB` names; on your machine, as a command in
 the folder `ENGINE_DIR` names. Admin's Data card starts the same sync with
@@ -586,7 +588,7 @@ asks one request a second, half of what CGE allows:
 
 ```bash
 cd backend && set -a && . ../.env && set +a
-go run ./cmd/sync [-all] [-since 2026-11-03] [-names] [-rankings community] [-keep 5] [-apply]
+go run ./cmd/sync [-all] [-since 2026-11-03] [-names] [-rankings community,superblitz] [-keep 2] [-apply]
 ENGINE_DIR=../engine go run ./cmd/sync -all -apply   # the whole sync here, engine included
 ```
 
@@ -1028,7 +1030,9 @@ Admin is the `ttac-admin` site and the API's `/v1/admin/` routes:
   `ADMIN_ORIGIN` and `RATINGS_ADMIN_DATABASE_URL`, or when the admin login
   could change games, players or a run's ratings
 
-**Rating runs.** Admins start a run, watch it, stop it, compare it with the
+**Rating runs.** One button rates Standard, SuperBlitz and Standard +
+SuperBlitz one after another in one Job, each in a run of its own. Admins
+start them, watch a run, stop it, compare it with the
 published run, and publish it (or publish an older one to roll back). A
 stopped engine marks its run failed as it ends; a run left running by an
 engine that was killed outright shows as failed once no engine Job is going. The engine writes

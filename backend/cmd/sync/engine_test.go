@@ -102,6 +102,41 @@ func TestLocalEngineRunsItsCommandForTheRanking(t *testing.T) {
 	}
 }
 
+func TestRateEachTriesEveryRankingAndReportsTheOnesThatFailed(t *testing.T) {
+	broken := errors.New("broken")
+	var tried []string
+
+	err := rateEach(context.Background(), []string{"snails", "slugs", "worms"}, func(ranking string) error {
+		tried = append(tried, ranking)
+		if ranking == "snails" {
+			return broken
+		}
+		return nil
+	})
+
+	if !slices.Equal(tried, []string{"snails", "slugs", "worms"}) {
+		t.Errorf("rated %v, want all three, in order, though the first failed", tried)
+	}
+	if !errors.Is(err, broken) || !strings.Contains(err.Error(), "snails") || strings.Contains(err.Error(), "slugs") {
+		t.Errorf("err = %v, want it to name snails alone and why it failed", err)
+	}
+}
+
+func TestRateEachStartsNoMoreOnceTheSyncIsStopped(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	var tried []string
+
+	err := rateEach(ctx, []string{"snails", "slugs"}, func(ranking string) error {
+		tried = append(tried, ranking)
+		stop()
+		return ctx.Err()
+	})
+
+	if !slices.Equal(tried, []string{"snails"}) || !errors.Is(err, context.Canceled) {
+		t.Errorf("rated %v with %v, want only snails, and the stop reported", tried, err)
+	}
+}
+
 func TestNotRated(t *testing.T) {
 	community := []string{"community"}
 	tests := []struct {

@@ -7,6 +7,7 @@ only with --make-current.
 
 import argparse
 import functools
+import logging
 import multiprocessing
 import os
 import signal
@@ -351,7 +352,7 @@ def run(
             _publish(conn, run_id, clock())
     close_progress(None)
     log(f"run {run_id}: complete" + (", and now current" if make_current else ""))
-    _prewarm_current(conn, ranking_id, log)
+    _prewarm_current(conn, ranking, log)
     return run_id
 
 
@@ -660,11 +661,12 @@ def _vacuum_run(conn: DictConnection, run_id: int) -> None:
         conn.execute(sql.SQL("VACUUM (ANALYZE) {}").format(sql.Identifier(r["t"])))
 
 
-def _prewarm_current(conn: DictConnection, ranking_id: int, log: Log) -> None:
+def _prewarm_current(conn: DictConnection, ranking: str, log: Log) -> None:
     """Loads the ranking's current run's player pages into the database's memory, which a run's writes evict."""
     row = conn.execute(
-        "SELECT run_id, prewarm_player_pages(run_id) AS blocks FROM current_run WHERE ranking_id = %s",
-        (ranking_id,),
+        "SELECT run_id, prewarm_player_pages(run_id) AS blocks "
+        "FROM current_run JOIN rankings USING (ranking_id) WHERE slug = %s",
+        (ranking,),
     ).fetchone()
     if row:
         log(f"run {row['run_id']}'s player pages prewarmed: {row['blocks']} blocks")
@@ -756,8 +758,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="processes for the steps after the pairs (default: 1, one after another)",
     )  # fmt: skip
     parser.add_argument(
-        "--ranking", default="community",
-        help="the ranking to rate: its tournaments' games (default: community)",
+        "--ranking", nargs="+", default=["community"],
+        help="the rankings to rate, each its tournaments' games in a run of its own, in order (default: community)",
     )  # fmt: skip
     parser.add_argument(
         "--tournaments-only", action="store_true",
@@ -765,18 +767,33 @@ def main(argv: Sequence[str] | None = None) -> None:
     )  # fmt: skip
     args = parser.parse_args(argv)
     stop_on_sigterm()
-    with connect() as conn:
-        run(
-            conn,
-            engine_version(),
-            formats=args.formats,
-            log=functools.partial(print, flush=True),
-            make_current=args.make_current,
-            tournaments_only=args.tournaments_only,
-            workers=args.workers,
-            url=os.environ.get("RATINGS_DATABASE_URL"),
-            ranking=args.ranking,
-        )
+    log = functools.partial(print, flush=True)
+    failed: list[str] = []
+    for ranking in args.ranking:
+        try:
+            with connect() as conn:
+                run(
+                    conn,
+                    engine_version(),
+                    formats=args.formats,
+                    log=log,
+                    make_current=args.make_current,
+                    tournaments_only=args.tournaments_only,
+                    workers=args.workers,
+                    url=os.environ.get("RATINGS_DATABASE_URL"),
+                    ranking=ranking,
+                )
+        except Stopped:
+            raise
+        except Exception:
+            logging.getLogger(__name__).exception("rating %s failed", ranking)
+            failed.append(ranking)
+    if len(args.ranking) > 1:
+        # The later runs evicted the first ranking's pages, the most read.
+        with connect() as conn:
+            _prewarm_current(conn, args.ranking[0], log)
+    if failed:
+        raise SystemExit(f"not rated: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

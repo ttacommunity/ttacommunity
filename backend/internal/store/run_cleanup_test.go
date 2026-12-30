@@ -40,6 +40,19 @@ func TestDeleteOldRunsKeepsEachRankingsNewestAndProtectedCurrentAndRunningRuns(t
 	}
 }
 
+func TestDeleteOldRunsCountsOnlyCompleteRunsAsKept(t *testing.T) {
+	pool := alone(t) // deletes runs of every ranking
+	ctx := context.Background()
+	old := addRun(t, pool, "complete", time.Time{})
+	kept := []int64{addRun(t, pool, "complete", time.Time{}), addRun(t, pool, "failed", time.Time{}), addRun(t, pool, "complete", time.Time{}), addRun(t, pool, "failed", time.Time{})}
+
+	deleted, _, err := DeleteOldRuns(ctx, pool, 2)
+
+	if err != nil || !slices.Equal(deleted, []int64{old}) {
+		t.Errorf("DeleteOldRuns keeping 2 deleted %v (%v), want only run %d: of runs %v, 2 are complete and the failed ones are as new", deleted, err, old, kept)
+	}
+}
+
 func TestDeleteOldRunsLeavesARunAKeptRunWasCopiedFrom(t *testing.T) {
 	pool := alone(t) // deletes runs of every ranking
 	ctx := context.Background()

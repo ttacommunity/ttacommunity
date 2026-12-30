@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"ttacommunity/backend/internal/cge"
+	"ttacommunity/backend/internal/enginejob"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -53,8 +54,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&o.all, "all", false, "list every tournament again, not only those changed: the daily sync, for what CGE does not report as a change")
 	fs.BoolVar(&o.names, "names", false, "list the tournaments and players' logins the database lacks and the games held back, not only count them")
 	fs.BoolVar(&o.apply, "apply", false, "write the sync (without it, every change is rolled back)")
-	fs.IntVar(&o.keep, "keep", 5, "after the sync, delete every run but each ranking's newest so many, the protected, the current and the running ones; 0 deletes none")
-	rankings := fs.String("rankings", "community", "the rankings to rate after a load that changed something, separated by commas; \"\" rates none")
+	fs.IntVar(&o.keep, "keep", 2, "after the sync, delete every run but each ranking's newest so many complete ones, the protected, the current and the running ones; 0 deletes none")
+	rankings := fs.String("rankings", strings.Join(enginejob.Rankings, ","), "the rankings to rate after a load that changed something, separated by commas; \"\" rates none")
 	err := fs.Parse(args)
 	if err == nil && fs.NArg() > 0 {
 		err = fmt.Errorf("unexpected argument %q", fs.Arg(0))

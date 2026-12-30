@@ -1,6 +1,6 @@
 /** Every request admin sends: each a path and the method and body adminRequest takes, names in paths escaped. */
 import type { components } from '@ttac/shared/api';
-import { adminRequest, type AdminResult, type RankingTrack } from './admin-api';
+import { adminRequest, type AdminResult } from './admin-api';
 import { auditQuery, type AuditView } from './audit-log';
 import type { View as ChallengeView } from './challenge-entries';
 
@@ -370,8 +370,8 @@ export const clearTitle = (player: string) => to(`/api/titles/${encodeURICompone
 export const runs = get('/api/runs');
 /** runChanges is how a run's results differ from the published run's. */
 export const runChanges = (run: number) => get(`/api/runs/${run}/changes`);
-/** startRun starts a rating run. */
-export const startRun = (ranking: RankingTrack = 'community') => to('/api/runs', 'POST', { ranking });
+/** startRun starts a rating run of every track, one after another. */
+export const startRun = () => to('/api/runs', 'POST');
 /** stopRun stops run, which must be the one going. */
 export const stopRun = (run: number) => to(`/api/runs/${run}/stop`, 'POST');
 /** publishRun makes a run the one the site shows. */
