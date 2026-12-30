@@ -43,7 +43,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.Usage = func() {
 		fmt.Fprint(stderr, "usage: sync [-all] [-since <day or time>] [-names] [-apply]\n"+
 			"Fetch the tournaments shared with our application from CGE's API, those changed since the last sync, and load them;\n"+
-			"then anonymise the players who deleted their CGE account. When the load changed a game or a stage's settings,\n"+
+			"then anonymise the players who deleted their CGE account. When the load changed a game or a stage's settings, or gave a group CGE's id,\n"+
 			"rate each ranking with the engine and publish the run. Last, delete the old runs. It writes only with -apply.\n"+
 			"Needs RATINGS_DATABASE_URL, CGE_CLIENT_ID and CGE_CLIENT_SECRET; and to rate, ENGINE_CRONJOB (in the cluster)\n"+
 			"or ENGINE_DIR (the engine's folder, to run it here with uv).\n")

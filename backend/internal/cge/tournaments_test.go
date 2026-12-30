@@ -159,10 +159,10 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 				"timeout_penalty": -2, "ignore_ai_in_scoring": true,
 				"tiebreakers": {"two_players": ["duelPositionsComparison"], "three_plus_players": ["positions", "winnerScore"]}, "winner_score_minimum": null},
 			"groups": [
-				{"name": "Group A", "type": "regular", "state": "running", "games_finished": 5, "games_total": 6,
+				{"id": 1873, "name": "Group A", "type": "regular", "state": "running", "games_finished": 5, "games_total": 6,
 				 "standings": [{"position": 1, "player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "points": 12, "games_played": 2, "games_timed_out": 0}]},
-				{"name": "Bye Players Group", "type": "bye", "players": [{"id": "e27b5c90a14f6d38b2c0e9a7f15d4c63", "login": "Other"}]}]}`,
-		"/api/v1/tournaments/42/stages/2/games": `{"groups": [{"name": "Group A", "games": [
+				{"id": 1881, "name": "Bye Players Group", "type": "bye", "players": [{"id": "e27b5c90a14f6d38b2c0e9a7f15d4c63", "login": "Other"}]}]}`,
+		"/api/v1/tournaments/42/stages/2/games": `{"groups": [{"id": 1873, "name": "Group A", "games": [
 			{"name": "Group A - Game 1", "state": "finished", "finished_at": "2026-10-29T20:11:00Z", "share_code": "KALOBE", "players": [
 				{"seat": 1, "player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "result": "finished", "standing": 1, "score": 187},
 				{"seat": 2, "player": {"id": "5d0c8e2a9f71b46c03e8d5a1b7f4c962", "login": null}, "result": "timed_out", "standing": null, "score": null},
@@ -223,6 +223,9 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 	if len(groups) != 1 || len(groups[0].Games) != 2 {
 		t.Fatalf("StageGames = %+v, want Group A's two games", groups)
 	}
+	if stage.Groups[0].ID != 1873 || groups[0].ID != 1873 {
+		t.Errorf("Group A's id is %d in the stage and %d with its games, want CGE's 1873 in both", stage.Groups[0].ID, groups[0].ID)
+	}
 	played, prepared := groups[0].Games[0], groups[0].Games[1]
 	if played.Name != "Group A - Game 1" || played.ShareCode != "KALOBE" || played.FinishedAt == nil ||
 		played.Players[0].Player == nil || *played.Players[0].Player != player ||
@@ -243,8 +246,8 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 
 func TestTheNamesOfGroupsAndGamesLoseTheWhiteSpaceAroundThem(t *testing.T) {
 	answers := map[string]string{
-		"/api/v1/tournaments/42/stages/1": `{"number": 1, "state": "finished", "groups": [{"name": "Group 184\n", "type": "regular", "standings": []}, {"name": " ", "type": "regular", "standings": []}]}`,
-		"/api/v1/tournaments/42/stages/1/games": `{"groups": [{"name": "Group 184\n", "games": [
+		"/api/v1/tournaments/42/stages/1": `{"number": 1, "state": "finished", "groups": [{"id": 1, "name": "Group 184\n", "type": "regular", "standings": []}, {"id": 2, "name": " ", "type": "regular", "standings": []}]}`,
+		"/api/v1/tournaments/42/stages/1/games": `{"groups": [{"id": 1, "name": "Group 184\n", "games": [
 			{"name": "Winter  Cup Group 184\n game 4 ", "state": "cancelled", "finished_at": null, "share_code": null, "players": []}]}]}`,
 	}
 	s := shared(t, func(_ int, w http.ResponseWriter, r *http.Request) {
@@ -265,6 +268,20 @@ func TestTheNamesOfGroupsAndGamesLoseTheWhiteSpaceAroundThem(t *testing.T) {
 	}
 	if len(games) != 1 || games[0].Name != "Group 184" || games[0].Games[0].Name != "Winter  Cup Group 184\n game 4" {
 		t.Errorf("the games' group = %+v, want it named \"Group 184\" and its game's name trimmed at both ends only", games)
+	}
+}
+
+func TestAGroupWithNoIDIsRefused(t *testing.T) {
+	s := shared(t, func(_ int, w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"groups": [{"name": "Group A", "type": "regular", "games": []}]}`))
+	})
+	a := app(t, s, nil)
+
+	if got, err := a.Stage(context.Background(), 42, 1); err == nil {
+		t.Errorf("Stage of a group with no id = %+v and no error, want an error", got)
+	}
+	if got, err := a.StageGames(context.Background(), 42, 1); err == nil {
+		t.Errorf("StageGames of a group with no id = %+v and no error, want an error", got)
 	}
 }
 

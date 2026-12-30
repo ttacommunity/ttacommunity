@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"hash/crc32"
 	"slices"
 	"strings"
 	"testing"
@@ -33,11 +34,17 @@ func apiGame(name, code string, seats ...cge.Seat) cge.Game {
 	return cge.Game{Name: name, State: "finished", FinishedAt: &at, ShareCode: code, Players: seats}
 }
 
+// apiGroupID is CGE's id for the first group named name of a tournament, among the 10,000 numbers built.num keeps
+// for the test.
+func apiGroupID(tournament int, name string) int {
+	return tournament + 100 + int(crc32.ChecksumIEEE([]byte(name))%9000)
+}
+
 // apiAnswer is CGE tournament id, "Snail Cup", with games in one group of one stage.
 func apiAnswer(id, stage int, group string, games ...cge.Game) []CGEAPITournament {
 	return []CGEAPITournament{{
 		Tournament: cge.Tournament{TournamentRef: cge.TournamentRef{ID: id, Name: "Snail Cup"}},
-		Stages:     []CGEAPIStage{{StageRef: cge.StageRef{Number: stage}, Groups: []cge.GameGroup{{Name: group, Games: games}}}},
+		Stages:     []CGEAPIStage{{StageRef: cge.StageRef{Number: stage}, Groups: []cge.GameGroup{{ID: apiGroupID(id, group), Name: group, Games: games}}}},
 	}}
 }
 
@@ -318,9 +325,9 @@ func TestPlanCGEAPILinksAGameToOursOfItsShareCodeWhereverOursSits(t *testing.T) 
 		{"in a group CGE names otherwise", func(t *testing.T, pool *pgxpool.Pool, cgeT int) {
 			exec(t, pool, "naming our group otherwise, by our name and by CGE's", "UPDATE groups SET name = 'Bronze One', cge_name = 'Bronze One' WHERE cge_tournament = $1", cgeT)
 		}, 200, false, "Bronze One, to CGE Bronze 1"},
-		{"in a group whose name two of our groups have", func(t *testing.T, pool *pgxpool.Pool, cgeT int) {
-			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number, cge_group)
-				SELECT stage_id, name, cge_name, cge_tournament, cge_stage_number, $2 FROM groups WHERE cge_tournament = $1`, cgeT, cgeUser())
+		{"in a group whose name two of our groups without an id have", func(t *testing.T, pool *pgxpool.Pool, cgeT int) {
+			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number)
+				SELECT stage_id, 'Bronze B', cge_name, cge_tournament, cge_stage_number FROM groups WHERE cge_tournament = $1`, cgeT)
 		}, 200, false, "Bronze 1, to CGE Bronze 1"},
 		{"played with another result than CGE's", nil, 201, true, "Bronze 1, to CGE Bronze 1"},
 	}
@@ -373,9 +380,9 @@ func TestPlanCGEAPIHoldsBackAGameItCannotPlaceSafely(t *testing.T) {
 		}, func(b built) cge.Game {
 			return apiGame("Bronze 1 - Game 7", b.code("NEWGAMAF"), apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
 		}, HeldPlayer},
-		{"a group name two of our groups have", func(t *testing.T, pool *pgxpool.Pool, _ built, cgeT int) {
-			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number, cge_group)
-				SELECT stage_id, name, cge_name, cge_tournament, cge_stage_number, $2 FROM groups WHERE cge_tournament = $1`, cgeT, cgeUser())
+		{"a group name two of our groups without an id have", func(t *testing.T, pool *pgxpool.Pool, _ built, cgeT int) {
+			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number)
+				SELECT stage_id, 'Bronze B', cge_name, cge_tournament, cge_stage_number FROM groups WHERE cge_tournament = $1`, cgeT)
 		}, func(b built) cge.Game {
 			return apiGame("Bronze 1 - Game 7", b.code("NEWGAMAG"), apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
 		}, HeldGroup},
@@ -488,7 +495,7 @@ func apiStates(answer []CGEAPITournament, state string, current, total int) []CG
 	t := &answer[0]
 	t.State, t.CurrentStage, t.StagesTotal = state, &current, &total
 	t.Stages[0].State = state
-	t.Stages[0].Standings = []cge.Group{{Name: t.Stages[0].Groups[0].Name, Type: "regular", State: state}}
+	t.Stages[0].Standings = []cge.Group{{ID: t.Stages[0].Groups[0].ID, Name: t.Stages[0].Groups[0].Name, Type: "regular", State: state}}
 	return answer
 }
 
@@ -535,8 +542,8 @@ func TestApplyCGEAPIMakesAGroupCGEListsBeforeAnyOfItsGamesIsLoaded(t *testing.T)
 	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
 	answer := apiStates(apiAnswer(cgeT, 19, "Bronze 1"), "running", 19, 26)
 	answer[0].Stages[0].Standings = append(answer[0].Stages[0].Standings,
-		cge.Group{Name: "Bronze 2", Type: "regular", State: "prepared"}, cge.Group{Name: "Dropped", Type: "dropped", State: "finished"})
-	answer[0].Stages[0].Groups = append(answer[0].Stages[0].Groups, cge.GameGroup{Name: "Bronze 2", Games: []cge.Game{{Name: "Bronze 2 - Game 1", State: "prepared"}}})
+		cge.Group{ID: apiGroupID(cgeT, "Bronze 2"), Name: "Bronze 2", Type: "regular", State: "prepared"}, cge.Group{ID: apiGroupID(cgeT, "Dropped"), Name: "Dropped", Type: "dropped", State: "finished"})
+	answer[0].Stages[0].Groups = append(answer[0].Stages[0].Groups, cge.GameGroup{ID: apiGroupID(cgeT, "Bronze 2"), Name: "Bronze 2", Games: []cge.Game{{Name: "Bronze 2 - Game 1", State: "prepared"}}})
 
 	_, first := loadAPI(t, pool, answer)
 	_, second := loadAPI(t, pool, answer)
@@ -586,9 +593,9 @@ func TestApplyCGEAPIGivesAGroupThePlayersCGEListsInIt(t *testing.T) {
 	ensurePlayers(t, pool, b.n("cat"))
 	answer := apiStates(apiAnswer(cgeT, 19, "Bronze 2"), "prepared", 19, 26)
 	answer[0].Stages[0].Standings = []cge.Group{
-		{Name: "Bronze 2", Type: "regular", State: "prepared", Standings: []cge.Standing{{Position: 1, Player: *apiPlayer(b.n("cat"))}, {Position: 2, Player: *apiPlayer(b.n("eve"))}},
+		{ID: apiGroupID(cgeT, "Bronze 2"), Name: "Bronze 2", Type: "regular", State: "prepared", Standings: []cge.Standing{{Position: 1, Player: *apiPlayer(b.n("cat"))}, {Position: 2, Player: *apiPlayer(b.n("eve"))}},
 			Players: []cge.Player{{ID: b.n("gone-id")}}},
-		{Name: "Dropped", Type: "dropped", Players: []cge.Player{*apiPlayer(b.n("fay"))}},
+		{ID: apiGroupID(cgeT, "Dropped"), Name: "Dropped", Type: "dropped", Players: []cge.Player{*apiPlayer(b.n("fay"))}},
 	}
 
 	loadAPI(t, pool, answer)
@@ -600,5 +607,110 @@ func TestApplyCGEAPIGivesAGroupThePlayersCGEListsInIt(t *testing.T) {
 	}
 	if want := []string{"cat", "eve"}; !slices.Equal(got, want) {
 		t.Errorf("the members of a group whose games have not started = %q, want %q: the player we hold and the one new to us, not a deleted account or a dropped player", got, want)
+	}
+}
+
+// apiGroups lists our groups of CGE tournament cgeT: our name, CGE's name, CGE's id less the first id of the
+// tournament's group "Bronze 1", and the games in each by share code.
+func apiGroups(t *testing.T, pool *pgxpool.Pool, b built, cgeT int) []string {
+	t.Helper()
+	rows := rowsOf(t, pool, fmt.Sprintf(`
+		SELECT concat_ws(' | ', gr.name, gr.cge_name, coalesce((gr.cge_group - %d)::text, 'no id'),
+		       (SELECT string_agg(g.share_code, ', ' ORDER BY g.game_id) FROM games g WHERE g.group_id = gr.group_id))
+		FROM groups gr WHERE gr.cge_tournament = %d ORDER BY gr.cge_group, gr.group_id`, apiGroupID(cgeT, "Bronze 1"), cgeT))
+	for i := range rows {
+		rows[i] = b.plain(rows[i])
+	}
+	return rows
+}
+
+func TestApplyCGEAPITellsAGroupByCGEsID(t *testing.T) {
+	first := func(b built) cge.Game {
+		return apiGame("Bronze 1 - Game 1", b.code("FIRST"), apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150))
+	}
+	second := func(b built) cge.Game {
+		return apiGame("Bronze 1 - Game 2", b.code("SECOND"), apiDone(1, apiPlayer(b.n("cat")), 1, 180), apiDone(2, apiPlayer(b.n("dan")), 2, 120))
+	}
+	bronze := func(cgeT, plus int, name string, games ...cge.Game) cge.GameGroup {
+		return cge.GameGroup{ID: apiGroupID(cgeT, "Bronze 1") + plus, Name: name, Games: games}
+	}
+	tests := []struct {
+		name       string
+		ourID      bool
+		groups     func(b built, cgeT int) []cge.GameGroup
+		want       []string
+		wantLinked int
+	}{
+		{"a group without an id takes it from its linked game", false, func(b built, cgeT int) []cge.GameGroup {
+			return []cge.GameGroup{bronze(cgeT, 0, "Bronze 1", first(b))}
+		}, []string{"Bronze 1 | Bronze 1 | 0 | FIRST"}, 1},
+		{"a group without an id takes it by its name", false, func(b built, cgeT int) []cge.GameGroup {
+			return []cge.GameGroup{bronze(cgeT, 0, "Bronze 1", second(b))}
+		}, []string{"Bronze 1 | Bronze 1 | 0 | FIRST, SECOND"}, 1},
+		{"a group CGE renamed keeps our name and takes a new game", true, func(b built, cgeT int) []cge.GameGroup {
+			return []cge.GameGroup{bronze(cgeT, 0, "Copper 1", second(b))}
+		}, []string{"Bronze 1 | Copper 1 | 0 | FIRST, SECOND"}, 0},
+		{"two groups of one name are two groups", true, func(b built, cgeT int) []cge.GameGroup {
+			return []cge.GameGroup{bronze(cgeT, 0, "Bronze 1", first(b)), bronze(cgeT, 1, "Bronze 1", second(b))}
+		}, []string{"Bronze 1 | Bronze 1 | 0 | FIRST", "Bronze 1 | Bronze 1 | 1 | SECOND"}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, b := catalogue(t)
+			cgeT, ours := b.num(19), b.n("Intermezzo S24 - Bronze 1")+" game 1"
+			heldGame(t, pool, b, cgeT, ours, "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+			exec(t, pool, "giving our game its share code", "UPDATE games SET share_code = $2 WHERE name = $1", ours, b.code("FIRST"))
+			if tt.ourID {
+				exec(t, pool, "giving our group CGE's id", "UPDATE groups SET cge_group = $2 WHERE cge_tournament = $1", cgeT, apiGroupID(cgeT, "Bronze 1"))
+			}
+			ensurePlayers(t, pool, b.n("cat"), b.n("dan"))
+			answer := apiAnswer(cgeT, 19, "Bronze 1")
+			answer[0].Stages[0].Groups = tt.groups(b, cgeT)
+
+			_, got := loadAPI(t, pool, answer)
+
+			if groups := apiGroups(t, pool, b, cgeT); !slices.Equal(groups, tt.want) || got.GroupsLinked != tt.wantLinked {
+				t.Errorf("our groups (our name | CGE's | its id, from 0 | games) = %q with %d ids learned, want %q with %d", groups, got.GroupsLinked, tt.want, tt.wantLinked)
+			}
+		})
+	}
+}
+
+func TestApplyCGEAPICountsTheGamesOfEachOfTwoGroupsOfOneName(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	id := apiGroupID(cgeT, "Bronze 1")
+	open := func(state string) cge.Game { return cge.Game{Name: "Bronze 1 - Game 1", State: state} }
+	answer := apiAnswer(cgeT, 19, "Bronze 1")
+	answer[0].Stages[0].Groups = []cge.GameGroup{{ID: id, Name: "Bronze 1", Games: []cge.Game{open("running")}}, {ID: id + 1, Name: "Bronze 1", Games: []cge.Game{open("prepared")}}}
+	answer[0].Stages[0].Standings = []cge.Group{{ID: id, Name: "Bronze 1", Type: "regular", State: "running"}, {ID: id + 1, Name: "Bronze 1", Type: "regular", State: "prepared"}}
+
+	loadAPI(t, pool, answer)
+
+	got := rowsOf(t, pool, fmt.Sprintf(`SELECT concat_ws(' | ', cge_group - %d, cge_state, games_running, games_prepared) FROM groups
+		WHERE cge_tournament = %d ORDER BY 1`, id, cgeT))
+	if want := []string{"0 | running | 1 | 0", "1 | prepared | 0 | 1"}; !slices.Equal(got, want) {
+		t.Errorf("the two groups' ids from 0, states, and games running and prepared = %q, want %q", got, want)
+	}
+}
+
+func TestApplyCGEAPIDeletesAGroupCGERemovedOnlyWhenItHasNoGame(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "removed", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	exec(t, pool, "giving our group CGE's id, and adding one with no game, one without an id and one of another stage", `
+		WITH held AS (UPDATE groups SET cge_group = $2 WHERE cge_tournament = $1 RETURNING stage_id)
+		INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number, cge_group)
+		SELECT stage_id, x.name, x.name, $1, x.stage, x.id FROM held,
+		       (VALUES ('Bronze 2', 19, $2::int + 1), ('By hand', 19, NULL), ('Next stage', 20, $2::int + 2)) AS x(name, stage, id)`,
+		cgeT, apiGroupID(cgeT, "Bronze 1"))
+	answer := apiStates(apiAnswer(cgeT, 19, "Bronze 3"), "preparing", 19, 26)
+
+	_, got := loadAPI(t, pool, answer)
+
+	left := rowsOf(t, pool, fmt.Sprintf("SELECT name FROM groups WHERE cge_tournament = %d ORDER BY 1", cgeT))
+	unlisted := []string{fmt.Sprintf("%d/19/Bronze 1", cgeT)}
+	if want := []string{"Bronze 1", "Bronze 3", "By hand", "Next stage"}; !slices.Equal(left, want) || got.GroupsDropped != 1 || !slices.Equal(got.GroupsUnlisted, unlisted) {
+		t.Errorf("groups left = %q (%d deleted, %q kept with games), want %q (1, %q)", left, got.GroupsDropped, got.GroupsUnlisted, want, unlisted)
 	}
 }

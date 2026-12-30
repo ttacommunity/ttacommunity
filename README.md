@@ -536,8 +536,8 @@ job. It fetches the tournaments shared with our application from CGE's API
 (`CGE_CLIENT_ID` and `CGE_CLIENT_SECRET` of an application allowed
 `tournaments:read` and `deleted-players:read`) and loads their games as one
 import batch, then anonymises the players who deleted their CGE account.
-When the load changed a game or a stage's settings, it then rates each
-ranking of `-rankings` (Standard, SuperBlitz, then Standard + SuperBlitz
+When the load changed a game or a stage's settings, or gave a group CGE's
+id, it then rates each ranking of `-rankings` (Standard, SuperBlitz, then Standard + SuperBlitz
 unless told) with the engine and publishes each run, with no news of it
 posted. One that fails does not keep the others from being rated, but the
 sync counts as not completed; a sync after one that did
@@ -565,12 +565,15 @@ one. Names lose the white space CGE sends around them. A seat CGE lists as
 timed out is left out of its game when the stage lists the player nowhere
 (in no group's standings, and not among the players of a bye or dropped
 group): they were taken out before the game started. A player who abandons
-a tournament is moved to its dropped group, and their time-outs stay. A group of ours keeps our name and holds CGE's name
-for it beside it (`cge_name`), which is how a CGE group is found, with its
-CGE tournament and stage number, until CGE's API gives groups an id. The
-sync takes CGE's name for a group of ours from the games it links: when
-every linked game of a CGE group sits in one group of ours, and that group
-holds no other CGE group's, that is its group. A game we lack is added, in
+a tournament is moved to its dropped group, and their time-outs stay. A group of CGE's is
+our group with the same id (`cge_group`), whatever its name: ours keeps our
+name and holds CGE's name beside it (`cge_name`). A group of ours without an
+id takes it from the games linked, when every linked game of a CGE group sits
+in it and no other CGE group's does; else by CGE's name, when no other group of
+the stage has it. When neither tells, the group's new games are held back.
+While CGE prepares a stage it may remove groups: ours for one it no longer
+lists is deleted when it holds no game, and kept and counted when it does. A
+game we lack is added, in
 its group, which is made with its stage as the extract load makes them. While
 a game of ours is prepared or running it takes CGE's state and result; a
 played game keeps its result, and each stage takes CGE's settings and
