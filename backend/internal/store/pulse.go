@@ -42,6 +42,10 @@ func (e PulseCGEBlockedError) Error() string {
 	switch e.Reason {
 	case "expansion_missing":
 		return "this TTA Pulse season requires the New Leaders & Wonders expansion, which CGE says your account does not own: once you own it, sign in with CGE again"
+	case "cge_not_connected":
+		return "connect your CGE account first: Pulse plays as your CGE account"
+	case "expansion_unchecked":
+		return "this TTA Pulse season requires the New Leaders & Wonders expansion, and CGE has not told us whether you own it: check with CGE on the Pulse page first"
 	case "player_not_linked":
 		return "CGE could not seat your account — reconnect your CGE account in Account Settings"
 	default:

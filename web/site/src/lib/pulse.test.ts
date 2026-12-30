@@ -269,6 +269,7 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(pulseLaunchModal(blockedMine, storage)).toBeNull();
 
     expect(pulseLaunchModal({ cge_block_reason: 'expansion_missing', latest_match: { ...base2v2, state: 'finished' } }, null)).toBeNull();
+    expect(pulseLaunchModal({ cge_block_reason: 'expansion_unchecked' }, null)).toBeNull();
 
     const failedMine = {
       cge_block_reason: null,
@@ -305,6 +306,8 @@ describe('pulse match results and spoiler-free mode', () => {
     { reason: null, want: null },
     { reason: undefined, want: null },
     { reason: 'expansion_missing', contains: 'New Leaders & Wonders' },
+    { reason: 'cge_not_connected', contains: 'Connect your CGE account' },
+    { reason: 'expansion_unchecked', contains: 'New Leaders & Wonders' },
     { reason: 'player_not_linked', contains: 'Account Settings' },
     { reason: 'other_code', contains: 'other_code' },
   ])('pulseCGEBlockMessage for $reason', ({ reason, want, contains }) => {

@@ -10957,7 +10957,7 @@ export interface components {
              * @description When the member was last left unmatched in a launched slot, if sitout_priority > 0.
              */
             last_sitout_at?: string | null;
-            /** @description CGE refusal code barring the member from the active Pulse season, or null when allowed. */
+            /** @description Why the member may not play the active Pulse season, or null when they may: cge_not_connected, expansion_unchecked (CGE has not said they own the expansion it needs), or CGE's own refusal code, such as expansion_missing. */
             cge_block_reason?: string | null;
             /** @description Whether the member has confirmed the one-account-per-player rule for the active season */
             one_account_confirmed?: boolean;

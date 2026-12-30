@@ -755,6 +755,10 @@ export function pulseCGEBlockMessage(reason: string | null | undefined): string 
   if (reason === 'expansion_missing') {
     return tr("This season uses the New Leaders & Wonders expansion, and CGE says your account doesn't own it. Once you have it, check again: CGE sends you straight back here.");
   }
+  if (reason === 'cge_not_connected') return tr('Connect your CGE account to play: Pulse plays as your CGE account.');
+  if (reason === 'expansion_unchecked') {
+    return tr("This season uses the New Leaders & Wonders expansion, and CGE hasn't told us whether you own it. Check with CGE to play: it sends you straight back here.");
+  }
   if (reason === 'player_not_linked') {
     return tr('Your queue is paused because CGE did not allow seating your account. Reconnect your CGE account in Account Settings, then reach out to an admin to re-enable Pulse.');
   }
@@ -969,7 +973,7 @@ export function pulseLaunchModal(
   mine: Pick<MyPulseQueue, 'cge_block_reason' | 'latest_match'> | null,
   storage: NoticeStorage | null,
 ): PulseLaunchModal | null {
-  if (mine === null) return null;
+  if (mine === null || mine.cge_block_reason === 'expansion_unchecked' || mine.cge_block_reason === 'cge_not_connected') return null;
   // The note above the queue is enough for a missing expansion that has stopped no game.
   if (mine.cge_block_reason === 'expansion_missing' && mine.latest_match?.failure_code !== 'expansion_missing') return null;
   if (mine.cge_block_reason) {
