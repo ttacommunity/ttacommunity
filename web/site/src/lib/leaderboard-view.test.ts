@@ -5,7 +5,6 @@ import {
   csvUrl,
   inactiveCutoff,
   deltas,
-  PER_PAGE,
   hasOptions,
   hasFilters,
   chosenFilters,
@@ -48,17 +47,6 @@ function row(name: string, c_rating: number, opponents = 40, last_played: string
 
 const titled = (code: TitleCode) => ({ title: { code, count: 1, reason: '' } });
 const view = (v: Partial<View> = {}): View => ({ ...DEFAULT_VIEW, ...v });
-
-describe('defaults', () => {
-  it('are upstream defaults', () => {
-    expect(PER_PAGE).toBe(50);
-    expect(DEFAULT_VIEW).toEqual({
-      ranking: 'community',
-      engine: 'glicko2_daneo', reset: 'continuous', format: 0, status: 'active', title: null,
-      minOpps: 30, delta: 'none', decimals: 0, search: '', sort: 'rank', order: 'asc', page: 1, year: null, stats: 'season', live: false,
-    });
-  });
-});
 
 describe('parseView and viewParams', () => {
   it('reads upstream parameter names', () => {

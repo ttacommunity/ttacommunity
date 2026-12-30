@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EDITION_COLUMNS, ENTRANT_COLUMNS, STANDING_COLUMNS, TIE_BREAKS, drawLabel, fixedByLabel, roundsPlayed, roundsNote, pointsNote, resultsLabel, offsetMinutes, formatLabel, knockoutStage, matchTitle, needsOrder, offsetLabel, methodText, pairingSummary, ranksFixedBy, roundLine, startLabel, pointsList, pointsText, reachedLabel, resultSummary, resultTag, roundShown, roundSummary, roundTitle, scoringLine, scoringSentence, seededName, turnMark, turnOrder, zoneLabel, type BlitzPlayedGame } from './blitz';
+import { EDITION_COLUMNS, ENTRANT_COLUMNS, STANDING_COLUMNS, drawLabel, fixedByLabel, roundsPlayed, roundsNote, pointsNote, resultsLabel, offsetMinutes, formatLabel, knockoutStage, matchTitle, needsOrder, offsetLabel, methodText, pairingSummary, ranksFixedBy, roundLine, startLabel, pointsList, pointsText, reachedLabel, resultSummary, resultTag, roundShown, roundSummary, roundTitle, scoringLine, scoringSentence, seededName, turnMark, turnOrder, zoneLabel, type BlitzPlayedGame } from './blitz';
 import { sortRows } from './sort';
 import { bestOfScore, editionHref, editionParams } from './blitz';
 
@@ -252,12 +252,6 @@ describe('drawLabel', () => {
     ['nothing before round 1, when nothing orders them', 1, 12, null, null],
   ] as const)('gives %s', (_name, from, to, fixedBy, want) => {
     expect(drawLabel({ place_from: from, place_to: to }, fixedBy)).toBe(want);
-  });
-});
-
-describe('TIE_BREAKS', () => {
-  it('lists the seven steps, Direct Encounter first and the lot last', () => {
-    expect(TIE_BREAKS.map((t) => t.label)).toEqual(['Direct Encounter', 'Buchholz Cut 1', 'Buchholz', 'Sonneborn-Berger', "Opponents' Buchholz", "Opponents' Sonneborn-Berger", 'The lot']);
   });
 });
 

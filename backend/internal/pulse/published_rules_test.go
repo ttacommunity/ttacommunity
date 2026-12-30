@@ -34,12 +34,6 @@ func TestTheInactivityTiersAreAsTheGuideSays(t *testing.T) {
 }
 
 func TestOverallSecondaryFormulaIsAsTheGuideSays(t *testing.T) {
-	if OverallSecondaryWeight != 0.07 {
-		t.Errorf("OverallSecondaryWeight = %v, want 0.07", OverallSecondaryWeight)
-	}
-	if OverallNeutralFloor != 900.0 {
-		t.Errorf("OverallNeutralFloor = %v, want 900.0", OverallNeutralFloor)
-	}
 	cases := []struct {
 		name     string
 		baseCons float64

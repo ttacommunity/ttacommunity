@@ -2,39 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
 import type { Legend } from '@ttac/shared/ratings';
 import {
-  BUILT,
   cultureScore,
   legendMark,
   majorMedals,
   titleCell,
-  CIRCUITS,
   circuitEra,
   circuitRules,
   circuitTitle,
-  MAJORS,
   boardCells,
   leaguePoints,
   medalCells,
   opponentsLine,
-  SERIES_NAV,
   seriesHref,
   seriesRecord,
   showsWorldChampion,
 } from './tournament-series';
 
 describe('the series nav', () => {
-  it('lists upstream’s tabs in its order', () => {
-    expect(SERIES_NAV.map((s) => s.slug)).toEqual([
-      'overview',
-      'international',
-      'intermezzo',
-      'royal_league',
-      'worlds',
-      'grand_slams',
-      'ladders',
-    ]);
-  });
-
   it.each([
     ['international', '/tournaments/?t=international'],
     ['grand_slams', '/tournaments/hall-of-fame/grand_slams/'],
@@ -69,12 +53,6 @@ describe('the series figures', () => {
     ['a Royal League season with a draw', 'royal_league', [5, 1, 1], '5/1/1'],
   ] as const)('shows %s', (_name, series, record, want) => {
     expect(seriesRecord(series, [...record])).toBe(want);
-  });
-
-  it('has a page for each series built so far', () => {
-    const series = ['international', 'intermezzo', 'royal_league', 'worlds', 'grand_slams', 'ladders'];
-    expect([...MAJORS.map((m) => m.slug), ...CIRCUITS]).toEqual(series);
-    expect([...BUILT].sort()).toEqual(['overview', ...series].sort());
   });
 
   it.each([

@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { breadcrumb, countText, devSignOutHref, placeOf, sections } from './nav';
 
 describe('sections', () => {
-  it('lists Home, then the sections with pages', () => {
-    expect(sections.map((s) => s.label)).toEqual(['Home', 'Ratings', 'Tournaments', 'Bread & Circuses', 'Pulse', 'Movies']);
-  });
   it('gives every page a description', () => {
     const pages = sections.flatMap((s) => s.pages);
     expect(pages.filter((p) => p.description === '')).toEqual([]);

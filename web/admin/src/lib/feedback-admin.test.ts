@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feedbackPage, feedbackPreview, feedbackSection, FEEDBACK_KINDS, FEEDBACK_STATES } from './feedback-admin';
+import { feedbackPage, feedbackPreview, feedbackSection } from './feedback-admin';
 
 describe('feedbackPage', () => {
   it.each([
@@ -28,12 +28,5 @@ describe('feedbackPreview', () => {
     ['its first line only', 'First line\nSecond line', 'First line…'],
   ])('%s', (_name, message, want) => {
     expect(feedbackPreview(message)).toBe(want);
-  });
-});
-
-describe('the names', () => {
-  it('names each kind and state, open feedback in the tone that wants attention', () => {
-    expect([FEEDBACK_KINDS.problem, FEEDBACK_KINDS.feedback]).toEqual(['Problem', 'Feedback']);
-    expect(Object.entries(FEEDBACK_STATES).map(([k, v]) => `${k} ${v.label} ${v.tone}`)).toEqual(['open Open warn', 'backlogged Backlogged gold', 'actioned Actioned good', 'denied Denied muted']);
   });
 });

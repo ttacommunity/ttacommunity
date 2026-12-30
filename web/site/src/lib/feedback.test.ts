@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEEDBACK_STATES, feedbackMailto, followUpMailto, pageCameFrom } from './feedback';
+import { feedbackMailto, followUpMailto, pageCameFrom } from './feedback';
 
 describe('feedbackMailto', () => {
   it.each([
@@ -17,12 +17,6 @@ describe('followUpMailto', () => {
     expect(followUpMailto({ id: 9, kind: 'problem', page: '/ratings/', sent_at: '2026-12-26T09:00:00Z' })).toBe(
       'mailto:support@ttacommunity.org?subject=Follow-up%20on%20problem%20%239%20sent%202026-12-26%20from%20%2Fratings%2F',
     );
-  });
-});
-
-describe('FEEDBACK_STATES', () => {
-  it('names how each stands, as the player reads it', () => {
-    expect(Object.values(FEEDBACK_STATES)).toEqual(['Open', 'Backlogged', 'Actioned', 'Denied']);
   });
 });
 

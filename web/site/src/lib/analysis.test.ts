@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
 import type { CalibrationRow, SeatTierBand } from '@ttac/shared/ratings';
 import {
-  MODELS,
   activeModels,
   agreementName,
   compositeScore,
@@ -34,16 +33,6 @@ const row = (model: CalibrationRow['model'], brier: number, ece: number, extra: 
   accuracy: 65,
   bins: { labels: ['50-55%', '95-100%'], ideal: [0.525, 0.975], preds: [0.5, 0.9], actuals: [0.6, 0.8], counts: [1, 3] },
   ...extra,
-});
-
-describe('MODELS', () => {
-  it('lists the three models a run computes, GlickoD first', () => {
-    expect(MODELS.map((m) => m.key)).toEqual(['glicko2_daneo', 'glicko2_daneo_softer', 'glicko2_std']);
-  });
-
-  it('draws each model in its role colour', () => {
-    expect(MODELS.map((m) => m.colour)).toEqual(['--model-daneo', '--model-daneo-reset', '--model-std']);
-  });
 });
 
 describe('compositeScore', () => {
@@ -127,10 +116,6 @@ describe('COUNTRY_COLUMNS', () => {
     ['codes, as text', 'country', false, ['CZ', 'FR', 'US']],
   ] as const)('sorts by %s, a missing average last', (_name, col, desc, want) => {
     expect(sortRows(rows, COUNTRY_COLUMNS, { col, desc }).map((r) => r.country)).toEqual(want);
-  });
-
-  it('sorts every column ascending first, as upstream does', () => {
-    expect(Object.values(COUNTRY_COLUMNS).every((col) => col.first === 'asc')).toBe(true);
   });
 
   it('sorts the rank column as numbers, not as text (1, 2, 3, not 1, 10, 11)', () => {

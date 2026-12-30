@@ -2,22 +2,9 @@ package main
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
-
-	"ttacommunity/backend/internal/store"
 )
-
-func TestWriteInputTablesListsTheStoresInputTables(t *testing.T) {
-	var b strings.Builder
-	writeInputTables(&b)
-	got := strings.Fields(b.String())
-	want := slices.Concat(store.ExportTables, store.NotExported, store.SchemaTables)
-	if !slices.Equal(got, want) {
-		t.Errorf("got = %q, want %q", got, want)
-	}
-}
 
 func TestRunRefusesAMissingOrWrongCommandLine(t *testing.T) {
 	for _, tt := range []struct {

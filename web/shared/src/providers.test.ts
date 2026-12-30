@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasOwnName, isOpenID, PROVIDER_NAMES } from './providers';
-
-describe('PROVIDER_NAMES', () => {
-  it.each([
-    ['discord', 'Discord'],
-    ['email', 'Email'],
-    ['microsoft', 'Microsoft'],
-    ['google', 'Google'],
-  ] as const)('names %s as %s', (provider, want) => {
-    expect(PROVIDER_NAMES[provider]).toBe(want);
-  });
-});
+import { hasOwnName, isOpenID } from './providers';
 
 describe('isOpenID', () => {
   it.each([

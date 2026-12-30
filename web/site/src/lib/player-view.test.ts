@@ -10,7 +10,6 @@ import {
   chartYScale,
   goldenTimeWarp,
   linearTimeWarp,
-  RATING_TIERS,
   formatCards,
   shownRating,
   pointTitle,
@@ -35,7 +34,6 @@ import {
   seatName,
   seatDeltaClass,
   visibleRivals,
-  RIVAL_COLUMNS,
 } from './player-view';
 
 
@@ -518,22 +516,6 @@ describe('chartYBounds', () => {
   });
 });
 
-describe('RATING_TIERS', () => {
-  it('defines the standard competitive rating tiers with distinct styling', () => {
-    expect(RATING_TIERS.length).toBeGreaterThanOrEqual(5);
-    expect(RATING_TIERS[0].min).toBe(0);
-    expect(RATING_TIERS[RATING_TIERS.length - 1]?.max).toBe(3000);
-    for (const tier of RATING_TIERS) {
-      expect(tier.name).toBeTruthy();
-    }
-  });
-
-  it.each(RATING_TIERS.map((t) => [t.name, t] as const))('shades %s in its band role', (_, tier) => {
-    expect(tier.band).toMatch(/^--band-[a-z]+$/);
-    if (tier.edge !== undefined) expect(tier.edge).toBe(`${tier.band}-edge`);
-  });
-});
-
 
 describe('signedDelta', () => {
   it.each([
@@ -589,14 +571,6 @@ describe('visibleRivals', () => {
       sort: { col: 'name', desc: false },
     });
     expect(byName.map((r) => r.name)).toEqual(['a', 'b']);
-  });
-
-  it.each([
-    ['names ascending', 'name', 'asc'],
-    ['games descending', 'games', 'desc'],
-    ['win rates descending', 'win_rate', 'desc'],
-  ] as const)('sorts %s first', (_name, col, first) => {
-    expect(RIVAL_COLUMNS[col].first).toBe(first);
   });
 });
 

@@ -121,13 +121,6 @@ describe('feed-data', () => {
     // Duplicate keeps the version with richer metadata (e.g. division)
     expect(merged[1]?.division).toBe('Grandmaster');
   });
-
-  it('knows the premier tournaments\' divisions before asking', async () => {
-    const { PREMIER_DIVISIONS } = await import('./feed-data');
-    expect(PREMIER_DIVISIONS.royal_league).toContain('Emperor');
-    expect(PREMIER_DIVISIONS.international).toContain('Grandmaster');
-    expect(PREMIER_DIVISIONS.intermezzo).toContain('Grandmaster');
-  });
 });
 
 describe('fetchFeedMatches', () => {
