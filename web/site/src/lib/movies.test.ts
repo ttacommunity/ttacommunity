@@ -354,7 +354,7 @@ describe('a Pulse match filter', () => {
 
   it('counts as a filter, in what an empty page says too', () => {
     expect(filtersChosen(view)).toBe(1);
-    expect(nothingFound(view)).toBe(nothingFound({ ...start, game: 41 }));
+    expect(nothingFound(view)).toBe('No videos match the chosen filters.');
   });
 });
 

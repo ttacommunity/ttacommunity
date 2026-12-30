@@ -139,8 +139,8 @@ func TestEachLoginReadsAndWritesOnlyWhatItMay(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(ctx) }()
-			if _, err := tx.Exec(ctx, "SELECT delete_run($1)", run); err == nil {
-				t.Errorf("delete_run of a run %s succeeded, want refused", why)
+			if _, err := tx.Exec(ctx, "SELECT delete_run($1)", run); err == nil || !strings.Contains(err.Error(), "is not marked for deletion, or is protected or current") {
+				t.Errorf("delete_run of a run %s = %v, want refused as not marked for deletion, or protected or current", why, err)
 			}
 		}
 		try("not marked for deletion")
@@ -173,8 +173,8 @@ func TestEachLoginReadsAndWritesOnlyWhatItMay(t *testing.T) {
 			t.Fatalf("adding a loaded game: %v", err)
 		}
 		for name, id := range map[string]int64{"a game a match holds": held, "a game the load job loaded": loaded, "no game": 999999} {
-			if _, err := a.pool.Exec(ctx, "SELECT delete_blitz_game($1)", id); err == nil {
-				t.Errorf("delete_blitz_game(%s) as the admin login succeeded, want it refused", name)
+			if _, err := a.pool.Exec(ctx, "SELECT delete_blitz_game($1)", id); err == nil || !strings.Contains(err.Error(), "is not a blitz game admin or a player recorded, or a match still holds it") {
+				t.Errorf("delete_blitz_game(%s) as the admin login = %v, want it refused as not a recorded blitz game, or one a match still holds", name, err)
 			}
 		}
 		var kept int

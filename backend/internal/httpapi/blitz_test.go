@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -240,10 +241,12 @@ func TestTheSiteStandingsTellAForfeitFromAGame(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
 				t.Fatalf("GET /v1/blitz/us_open/2026 = %d %s", rec.Code, rec.Body)
 			}
-			for _, s := range got.Standings {
-				if s.Name == "Ann" && s.Buchholz != tt.want {
-					t.Errorf("Ann's Buchholz = %g, want %g", s.Buchholz, tt.want)
-				}
+			i := slices.IndexFunc(got.Standings, func(s BlitzStanding) bool { return s.Name == "Ann" })
+			if i < 0 {
+				t.Fatalf("the standings leave Ann out: %s", rec.Body)
+			}
+			if s := got.Standings[i]; s.Buchholz != tt.want {
+				t.Errorf("Ann's Buchholz = %g, want %g", s.Buchholz, tt.want)
 			}
 		})
 	}
@@ -265,10 +268,12 @@ func TestTheSiteListsWhoSkippedEachRound(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range got.Standings {
-		if s.Name == "Cy" && s.Points != 1 {
-			t.Errorf("Cy, who skipped both rounds = %g points, want the edition's 0.5 for each", s.Points)
-		}
+	i := slices.IndexFunc(got.Standings, func(s BlitzStanding) bool { return s.Name == "Cy" })
+	if i < 0 {
+		t.Fatalf("the standings leave Cy out: %s", rec.Body)
+	}
+	if s := got.Standings[i]; s.Points != 1 {
+		t.Errorf("Cy, who skipped both rounds = %g points, want the edition's 0.5 for each", s.Points)
 	}
 }
 
@@ -300,10 +305,12 @@ func TestTheSiteScoresByTheEditionsPoints(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 				t.Fatal(err)
 			}
-			for _, s := range got.Standings {
-				if s.Name == "bob" && s.Points != tt.wantBob {
-					t.Errorf("bob, who won round 1's game = %g points, want %g", s.Points, tt.wantBob)
-				}
+			i := slices.IndexFunc(got.Standings, func(s BlitzStanding) bool { return s.Name == "bob" })
+			if i < 0 {
+				t.Fatalf("the standings leave bob out: %s", rec.Body)
+			}
+			if s := got.Standings[i]; s.Points != tt.wantBob {
+				t.Errorf("bob, who won round 1's game = %g points, want %g", s.Points, tt.wantBob)
 			}
 		})
 	}
@@ -330,6 +337,9 @@ func TestTheSiteStandingsSharePlacesOnlyTheDrawSeparates(t *testing.T) {
 			var got BlitzEdition
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
 				t.Fatalf("GET /v1/blitz/us_open/2026 = %d %s", rec.Code, rec.Body)
+			}
+			if len(got.Standings) != len(tt.want) {
+				t.Fatalf("standings = %d players, want %d: %s", len(got.Standings), len(tt.want), rec.Body)
 			}
 			for _, s := range got.Standings {
 				if want := tt.want[s.Name]; s.PlaceFrom != want[0] || s.PlaceTo != want[1] {
@@ -362,9 +372,6 @@ func TestTheSiteShowsAMatchsGameOnCGEWhileItStartsAndIsPlayed(t *testing.T) {
 				t.Fatalf("GET /v1/blitz/us_open/2026 = %d %s", rec.Code, rec.Body)
 			}
 			wantJSON(t, rec.Body.Bytes(), "rounds.1.matches.0.live", tt.want)
-			if code, ok := jsonAt(rec.Body.Bytes(), "rounds.1.matches.0.live.code"); ok {
-				t.Errorf("the game's code = %v, want none until it is finished", code)
-			}
 		})
 	}
 }

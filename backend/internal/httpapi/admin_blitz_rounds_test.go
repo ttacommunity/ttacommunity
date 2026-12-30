@@ -399,10 +399,12 @@ func TestTheByeGoesByTheStandingsNotTheRatings(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &round); err != nil || rec.Code != http.StatusCreated {
 		t.Fatalf("POST rounds = %d %s, want round 2", rec.Code, rec.Body)
 	}
-	for _, m := range round.Matches {
-		if m.B == nil && m.A != 7 && m.A != 8 {
-			t.Errorf("the bye went to entrant %d, want Ann (7) or Cy (8), the lowest in the standings", m.A)
-		}
+	i := slices.IndexFunc(round.Matches, func(m AdminBlitzMatch) bool { return m.B == nil })
+	if i < 0 {
+		t.Fatalf("round 2 has no bye: %s", rec.Body)
+	}
+	if got := round.Matches[i].A; got != 8 {
+		t.Errorf("the bye went to entrant %d, want Cy (8), the lowest in the standings", got)
 	}
 }
 
@@ -437,10 +439,12 @@ func TestTheByeGoesByTheEditionsPoints(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &round); err != nil || rec.Code != http.StatusCreated {
 				t.Fatalf("POST rounds = %d %s, want round 2", rec.Code, rec.Body)
 			}
-			for _, m := range round.Matches {
-				if m.B == nil && m.A != tt.want {
-					t.Errorf("the bye went to entrant %d, want %d, the lowest by the edition's points", m.A, tt.want)
-				}
+			i := slices.IndexFunc(round.Matches, func(m AdminBlitzMatch) bool { return m.B == nil })
+			if i < 0 {
+				t.Fatalf("round 2 has no bye: %s", rec.Body)
+			}
+			if got := round.Matches[i].A; got != tt.want {
+				t.Errorf("the bye went to entrant %d, want %d, the lowest by the edition's points", got, tt.want)
 			}
 		})
 	}
@@ -457,9 +461,11 @@ func TestAdminStandingsCountOnlyPublishedRounds(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &ed); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("GET edition = %d %s", rec.Code, rec.Body)
 	}
-	for _, s := range ed.Standings {
-		if s.Name == "bob" && (s.Points != 0 || s.Byes != 0) {
-			t.Errorf("bob = %g points and %d byes, want none from the draft round's bye", s.Points, s.Byes)
-		}
+	i := slices.IndexFunc(ed.Standings, func(s BlitzStanding) bool { return s.Name == "bob" })
+	if i < 0 {
+		t.Fatalf("the standings leave bob out: %s", rec.Body)
+	}
+	if s := ed.Standings[i]; s.Points != 0 || s.Byes != 0 {
+		t.Errorf("bob = %g points and %d byes, want none from the draft round's bye", s.Points, s.Byes)
 	}
 }

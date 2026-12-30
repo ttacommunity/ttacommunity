@@ -163,23 +163,24 @@ describe('signedInAs', () => {
 
 describe('waysIn', () => {
   it.each([
-    ['Discord alone: email may be added, nothing removed', base, ['Discord: player_one'], [false], { discord: false, email: true, microsoft: true, google: true }],
+    ['Discord alone: email may be added, nothing removed', base, ['Discord: player_one'], [false], [false], { discord: false, email: true, microsoft: true, google: true }],
     [
       'both, each removable',
       { ...base, logins: [{ ...discord, display_name: 'Player One' }, email] },
       ['Discord: player_one (Player One)', 'Email: player@example.test'],
       [true, true],
+      [false, true],
       { discord: false, email: false, microsoft: true, google: true },
     ],
-    ['Discord and a CGE account, each removable', { ...base, logins: [discord, cge] }, ['Discord: player_one', 'CGE: Player_One'], [true, true], { discord: false, email: true, microsoft: true, google: true }],
-    ['Microsoft, with the email it gave', byMicrosoft, ['Microsoft: Player One (player@example.test)'], [false], { discord: true, email: true, microsoft: false, google: true }],
-    ['Microsoft, with no name or email', { ...byMicrosoft, logins: [unnamed] }, ['Microsoft: Microsoft account'], [false], { discord: true, email: true, microsoft: false, google: true }],
-    ['Google, with the email it gave', byGoogle, ['Google: Player One (player@example.test)'], [false], { discord: true, email: true, microsoft: true, google: false }],
-  ])('%s', (_name, me, labels, removable, canAdd) => {
+    ['Discord and a CGE account, each removable', { ...base, logins: [discord, cge] }, ['Discord: player_one', 'CGE: Player_One'], [true, true], [false, false], { discord: false, email: true, microsoft: true, google: true }],
+    ['Microsoft, with the email it gave', byMicrosoft, ['Microsoft: Player One (player@example.test)'], [false], [false], { discord: true, email: true, microsoft: false, google: true }],
+    ['Microsoft, with no name or email', { ...byMicrosoft, logins: [unnamed] }, ['Microsoft: Microsoft account'], [false], [false], { discord: true, email: true, microsoft: false, google: true }],
+    ['Google, with the email it gave', byGoogle, ['Google: Player One (player@example.test)'], [false], [false], { discord: true, email: true, microsoft: true, google: false }],
+  ])('%s', (_name, me, labels, removable, changeable, canAdd) => {
     const got = waysIn(me);
     expect(got.ways.map((w) => w.label)).toEqual(labels);
     expect(got.ways.map((w) => w.removable)).toEqual(removable);
-    expect(got.ways.map((w) => w.changeable)).toEqual(got.ways.map((w) => w.provider === 'email'));
+    expect(got.ways.map((w) => w.changeable)).toEqual(changeable);
     expect(got.canAdd).toEqual(canAdd);
   });
 });
@@ -426,12 +427,12 @@ describe('banNotice', () => {
 
 describe('deleteQuestion', () => {
   it.each([
-    ['a linked member, naming whose details are cleared', accountState({ ...base, member: ann }), 'ann'],
-    ['a sign-in not linked', accountState(base), null],
-  ])('asks before an action that cannot be undone: %s', (_name, state, names) => {
+    ['a linked member, naming whose details are cleared', accountState({ ...base, member: ann }), "ann's games and ratings stay"],
+    ['a sign-in not linked', accountState(base), 'the details you gave'],
+  ])('asks before an action that cannot be undone: %s', (_name, state, says) => {
     const q = deleteQuestion(state);
     expect(q.final).toBe(true);
-    expect(names === null || (q.text ?? '').includes(names)).toBe(true);
+    expect(q.text).toContain(says);
   });
 });
 

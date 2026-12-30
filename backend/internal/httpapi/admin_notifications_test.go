@@ -120,6 +120,9 @@ func TestAWebhooksSecretIsNeverAnsweredOrAudited(t *testing.T) {
 			if rec.Code >= 300 || strings.Contains(rec.Body.String(), secret) {
 				t.Errorf("%s %s = %d %s, want success without the webhook's secret", tt.method, tt.path, rec.Code, rec.Body)
 			}
+			if tt.wantAudit != "" && len(f.details) == 0 {
+				t.Errorf("%s %s audited nothing, want url %q", tt.method, tt.path, tt.wantAudit)
+			}
 			for _, d := range f.details {
 				var detail struct{ URL string }
 				if err := json.Unmarshal([]byte(d), &detail); err != nil || detail.URL != tt.wantAudit {

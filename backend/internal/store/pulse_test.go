@@ -500,8 +500,11 @@ func TestPulseOneAccountConfirmation(t *testing.T) {
 	exec(t, pool, "season 2", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, 'Season 2', $2, $3)",
 		b.n("one-acct-s2"), s2Start, s2Start.Add(48*time.Hour))
 
-	playerID, tok := pulseMember(t, a, p, b, "veteran")
-	var slotID, matchID int64
+	member, tok := pulseMember(t, a, p, b, "veteran")
+	var playerID, slotID, matchID int64
+	if err := pool.QueryRow(ctx, `SELECT player_id FROM members WHERE member_id = $1`, member).Scan(&playerID); err != nil {
+		t.Fatalf("the member's player: %v", err)
+	}
 	if err := pool.QueryRow(ctx, `INSERT INTO pulse_slots (season_id, starts_at, state) VALUES ($1, $2, 'launched') RETURNING slot_id`,
 		s1ID, hour.Add(-30*time.Minute)).Scan(&slotID); err != nil {
 		t.Fatalf("insert slot: %v", err)

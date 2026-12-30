@@ -127,6 +127,9 @@ func TestFetchCGEReadsEachTournamentFromWhenItWasLastLoaded(t *testing.T) {
 			if err != nil {
 				t.Fatalf("fetchTournaments: %v", err)
 			}
+			if len(got.Tournaments) != len(tt.want) {
+				t.Fatalf("tournaments read = %d, want %d", len(got.Tournaments), len(tt.want))
+			}
 			for _, tournament := range got.Tournaments {
 				var read []int
 				for _, s := range tournament.Stages {

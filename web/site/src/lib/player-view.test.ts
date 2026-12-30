@@ -487,6 +487,7 @@ describe('chartYBounds', () => {
 
   it('excludes conservative low values when curve is expected', () => {
     const bounds = chartYBounds(multiYearHistory, 'linear', 'continuous', 'expected');
+    expect(bounds).not.toBeNull();
     if (!bounds) return;
     expect(bounds.min).toBeGreaterThan(1050); // should not be anchored to c_rating 1050
   });

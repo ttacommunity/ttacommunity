@@ -56,9 +56,14 @@ func TestASeasonKeepsThePointsForEachRoundMissedBeforeJoining(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Tournament: %v", err)
 	}
+	found := false
 	for _, se := range got.Seasons {
+		found = found || se.Label == "2"
 		if se.Label == "2" && se.MissedRoundPoints != 4 {
 			t.Errorf("season 2's points for a missed round = %g, want 4, the refused -1 changing nothing", se.MissedRoundPoints)
 		}
+	}
+	if !found {
+		t.Errorf("Tournament's seasons = %+v, want season 2 among them", got.Seasons)
 	}
 }

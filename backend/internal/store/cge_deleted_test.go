@@ -69,11 +69,10 @@ func TestAnonymiseCGEPlayersLeavesNoNameOfTheirsAndHidesThePlayer(t *testing.T) 
 	}
 	now := rowsOf(t, pool, fmt.Sprintf(`
 		SELECT concat_ws(' | ', p.name = 'deleted_player_' || p.player_id, pa.name = p.name, pa.deleted, c.deleted_at IS NOT NULL,
-		       m.tta_name = 'deleted_member_' || m.member_id, m.discord_name = '', m.email = '', m.country_code IS NULL, m.zone,
-		       (SELECT count(*) FROM seats s WHERE s.player_id = p.player_id) >= 0)
+		       m.tta_name = 'deleted_member_' || m.member_id, m.discord_name = '', m.email = '', m.country_code IS NULL, m.zone)
 		FROM cge_ids c JOIN players p USING (player_id) JOIN player_accounts pa USING (player_id) JOIN members m ON m.player_id = p.player_id
 		WHERE c.cge_id = '%s'`, id))
-	if want := "t | t | t | t | t | t | t | t | Unknown | t"; len(now) != 1 || now[0] != want {
+	if want := "t | t | t | t | t | t | t | t | Unknown"; len(now) != 1 || now[0] != want {
 		t.Errorf("the player, their CGE account and member = %v, want %q: renamed, marked deleted, the member's details cleared, CGE's id kept", now, want)
 	}
 	name := rowsOf(t, pool, fmt.Sprintf("SELECT p.name FROM cge_ids c JOIN players p USING (player_id) WHERE c.cge_id = '%s'", id))

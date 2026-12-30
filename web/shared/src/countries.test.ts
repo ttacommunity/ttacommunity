@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { countryName, countryNames } from './countries';
 
 describe('countryNames', () => {
@@ -20,6 +20,8 @@ describe('countryNames', () => {
 });
 
 describe('countryName', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it.each([
     ['a country in English', 'NZ', 'New Zealand'],
     ['the code where there is no name', 'ZZZ', 'ZZZ'],
@@ -30,6 +32,5 @@ describe('countryName', () => {
   it("names it in the page's language", () => {
     vi.stubGlobal('document', { documentElement: { lang: 'fr' } });
     expect(countryName('DE')).toBe('Allemagne');
-    vi.unstubAllGlobals();
   });
 });

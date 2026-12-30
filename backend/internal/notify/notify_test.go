@@ -192,17 +192,23 @@ func urlOf(i *notify.EmbedImage) string {
 
 func TestOtherNotificationsAreEmbedsHeadedByWhatTheyAre(t *testing.T) {
 	e := store.NotificationEndpoint{Look: store.EmbedLook{Colour: "#123abc"}}
-	for _, n := range []store.Notification{
-		{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"},
-		{Kind: "feed_failed", FeedKind: "rss", FeedName: "Example news", FeedError: "the feed answered 403"},
+	for _, tt := range []struct {
+		n                  store.Notification
+		title, description string
+	}{
+		{store.Notification{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"},
+			"New player", "someone signed in with Discord for the first time and was linked automatically to **Eve**. <" + admin + "/#members>"},
+		{store.Notification{Kind: "feed_failed", FeedKind: "rss", FeedName: "Example news", FeedError: "the feed answered 403"},
+			"RSS feed failing", "Example news has failed its last 3 reads: the feed answered 403. <" + admin + "/#notifications>"},
 	} {
+		n := tt.n
 		p := notify.Payload(n, e, admin)
 		if len(p.Embeds) != 1 {
 			t.Fatalf("%s: payload = %+v, want one embed", n.Kind, p)
 		}
 		got := p.Embeds[0]
-		if "**"+got.Title+"**: "+got.Description != text(n) || got.Color != 0x123abc {
-			t.Errorf("%s: embed = %q / %q in %x, want Text's heading and body in the endpoint's colour", n.Kind, got.Title, got.Description, got.Color)
+		if got.Title != tt.title || got.Description != tt.description || got.Color != 0x123abc {
+			t.Errorf("%s: embed = %q / %q in %x, want %q / %q in the endpoint's colour", n.Kind, got.Title, got.Description, got.Color, tt.title, tt.description)
 		}
 	}
 	if got := notify.TestPayload(e).Embeds[0]; got.Description != notify.TestText || got.Color != 0x123abc {

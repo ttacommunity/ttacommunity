@@ -44,7 +44,7 @@ for c in "${cases[@]}"; do
   if [ "$want" = warn ]; then
     grep -qF "$file:1:" <<<"$out" || fail "$name: no warning for $file ($line); got: $out"
   else
-    grep -q 'restyles' <<<"$out" && fail "$name: warned for $file ($line): $out"
+    grep -qF "$file:1:" <<<"$out" && fail "$name: warned for $file ($line): $out"
   fi
 done
 

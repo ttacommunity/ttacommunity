@@ -113,9 +113,6 @@ func TestAPlayerSeesTheirMatchsGameOnCGEFromTheirSide(t *testing.T) {
 			for path, want := range tt.want {
 				wantJSON(t, rec.Body.Bytes(), path, want)
 			}
-			if code, ok := jsonAt(rec.Body.Bytes(), "match.cge.game.code"); ok {
-				t.Errorf("the game's code = %v, want none until it is finished", code)
-			}
 		})
 	}
 }

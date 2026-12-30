@@ -216,7 +216,7 @@ func TestGameThread(t *testing.T) {
 		want   string
 		wantOK bool
 	}{
-		{"a game to play", dated(round(1, "swiss", false, withID(7, match(1, 2, "")), withID(8, match(3, 4, "")))), 8, "Round 1 Game 2 Cid v Dee", true},
+		{"a game to play", dated(round(1, "swiss", false, withID(7, match(3, 4, "")), withID(8, match(1, 2, "")))), 8, "Round 1 Game 2 Ann v Bob", true},
 		{"a round with no deadline", round(1, "swiss", false, withID(7, match(1, 2, ""))), 7, "", false},
 		{"a draft", dated(round(1, "swiss", true, withID(7, match(1, 2, "")))), 7, "", false},
 		{"a game played", dated(round(1, "swiss", false, withID(7, match(1, 2, "a")))), 7, "", false},
@@ -230,8 +230,8 @@ func TestGameThread(t *testing.T) {
 			got := ""
 			if ok {
 				got = threads.Round + " Game " + string(rune('0'+g.Number)) + " " + g.A.Name + " v " + g.B.Name
-				if !threads.Deadline.Equal(deadline) || threads.Text != blitz.DefaultThreadText || g.A.DiscordID != "100000000000000051" && g.A.Name == "Ann" {
-					t.Errorf("threads = %+v, want the round's deadline, the default text and Discord ids", threads)
+				if !threads.Deadline.Equal(deadline) || threads.Text != blitz.DefaultThreadText || g.A.DiscordID != "100000000000000051" {
+					t.Errorf("threads = %+v, game = %+v, want the round's deadline, the default text and Ann's Discord id", threads, g)
 				}
 			}
 			if got != tt.want || ok != tt.wantOK {

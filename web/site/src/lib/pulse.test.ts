@@ -737,12 +737,6 @@ describe('pulseMatchesQueryParams', () => {
   ])('%s', (_name, query, want) => {
     expect(pulseMatchesQueryParams(query)).toBe(want);
   });
-
-  it('produces identical keys across separate object instances', () => {
-    const a = pulseMatchesQueryParams({ season: 's1', mode: '1v1', players: ['Alice'], matchAll: false, page: 1, limit: 20 });
-    const b = pulseMatchesQueryParams({ season: 's1', mode: '1v1', players: ['Alice'], matchAll: false, page: 1, limit: 20 });
-    expect(a).toBe(b);
-  });
 });
 
 describe('nextLoadOnError', () => {

@@ -139,8 +139,13 @@ func TestListGivesEveryCommandInItsOrder(t *testing.T) {
 	if err := json.Unmarshal(discordcommands.Commands, &file); err != nil {
 		t.Fatalf("reading commands.json: %v", err)
 	}
-	if len(list) != len(file) || list[0].Name != file[0].Name || list[0].Description == "" {
-		t.Errorf("List = %+v, want commands.json's %d commands, each with its description", list, len(file))
+	if len(list) != len(file) {
+		t.Fatalf("List = %+v, want commands.json's %d commands, each with its description", list, len(file))
+	}
+	for i, c := range list {
+		if c.Name != file[i].Name || c.Description == "" {
+			t.Errorf("List[%d] = %+v, want %q with its description", i, c, file[i].Name)
+		}
 	}
 }
 

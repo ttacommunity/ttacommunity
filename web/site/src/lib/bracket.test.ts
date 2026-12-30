@@ -403,12 +403,12 @@ describe('bracketHref and bracketParams', () => {
   });
 
   it.each([
-    ['nothing', ''],
-    ['a tournament the API would refuse', 't=Australian+Open'],
-    ['a season too long for the API', `t=australian_open&s=${'x'.repeat(65)}`],
-  ])('read no tournament, or no season, from %s', (_name, q) => {
+    ['nothing', '', [null, null]],
+    ['a tournament the API would refuse', 't=Australian+Open&s=2025', [null, '2025']],
+    ['a season too long for the API', `t=australian_open&s=${'x'.repeat(65)}`, ['australian_open', null]],
+  ])('read no tournament, or no season, from %s', (_name, q, want) => {
     const got = bracketParams(new URLSearchParams(q));
-    expect(got.slug === null || got.season === null).toBe(true);
+    expect([got.slug, got.season]).toEqual(want);
   });
 });
 

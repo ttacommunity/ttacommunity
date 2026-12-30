@@ -45,7 +45,8 @@ describe.each(['America/New_York', 'UTC', 'Australia/Sydney'])('formatDay with t
     process.env.TZ = zone;
   });
   afterEach(() => {
-    process.env.TZ = saved;
+    if (saved === undefined) delete process.env.TZ;
+    else process.env.TZ = saved;
   });
 
   it.each([

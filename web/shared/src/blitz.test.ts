@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EDITION_COLUMNS, ENTRANT_COLUMNS, STANDING_COLUMNS, TIE_BREAKS, drawLabel, fixedByLabel, roundsPlayed, roundsNote, pointsNote, resultsLabel, offsetMinutes, formatLabel, knockoutStage, matchTitle, needsOrder, offsetLabel, methodText, pairingSummary, ranksFixedBy, roundLine, startLabel, pointsList, pointsText, reachedLabel, resultSummary, resultTag, roundShown, roundSummary, roundTitle, scoringLine, scoringSentence, seededName, turnMark, turnOrder, zoneLabel, type BlitzPlayedGame } from './blitz';
 import { sortRows } from './sort';
 import { bestOfScore, editionHref, editionParams } from './blitz';
@@ -106,6 +106,8 @@ describe('formatLabel', () => {
 });
 
 describe('matchTitle', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   const top4 = { swiss_rounds: 6, knockout_size: 4, third_place: true };
   const top8 = { swiss_rounds: 6, knockout_size: 8, third_place: false };
   const top16 = { swiss_rounds: 6, knockout_size: 16, third_place: false };
@@ -125,7 +127,6 @@ describe('matchTitle', () => {
     vi.stubGlobal('ttacPhrases', { 'Semi-finals': 'Demi-finales', 'Semi-final': 'Demi-finale', Final: 'Finale' });
     const name = (round: number) => matchTitle(round, top4, { slot: 0, third_place: false });
     expect([name(7), name(8)]).toEqual(['Round 7 · Demi-finale 1', 'Round 8 · Finale']);
-    vi.unstubAllGlobals();
   });
 });
 

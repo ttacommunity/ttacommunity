@@ -231,9 +231,13 @@ func TestMatchOrderedMutualPartnersAndNoForceRandom(t *testing.T) {
 			t.Errorf("expected P1 paired with #1 partner P2, got teams %v", teamOf)
 		}
 
-		// Now remove P2: P1 should fall through to mutual #2 partner P3.
+		// P1 alone plays nobody.
 		res2 := Match(entries[0:1], DefaultConfig(), nil)
-		_ = res2
+		if len(res2.Matches) != 0 || len(res2.Unmatched) != 1 || res2.Unmatched[0].MemberID != 1 {
+			t.Errorf("P1 alone: matches = %+v, unmatched = %+v; want no match and P1 unmatched", res2.Matches, res2.Unmatched)
+		}
+
+		// Now remove P2: P1 should fall through to mutual #2 partner P3.
 		withoutP2 := []Entry{entries[0], entries[2], entries[3], entries[4]}
 		res3 := Match(withoutP2, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
 		if len(res3.Matches) != 1 || res3.Matches[0].Mode != Match2v2 {
