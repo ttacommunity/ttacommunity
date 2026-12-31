@@ -8,6 +8,7 @@ import * as req from '../lib/admin-requests';
 import {
   defaultSeasonDraft,
   formatSealLeadDays,
+  latestFutureSeasonEnd,
   MAX_SEAL_LEAD_DAYS,
   parseSealLeadDays,
   parseSeasonEndDate,
@@ -43,6 +44,15 @@ export default function PulseSeasonsCard() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const nowMs = Date.now();
+  const loadedSeasons = seasons.kind === 'ready' ? seasons.data : [];
+  const nextAfter = latestFutureSeasonEnd(loadedSeasons, new Date(nowMs));
+  const setDraftStart = (start: Date) => {
+    const end = new Date(start.getTime());
+    end.setMonth(end.getMonth() + 3);
+    setDraft((d) => ({ ...d, startsLocal: toDateTimeLocal(start), endsLocal: toDateTimeLocal(end) }));
+  };
 
   const handleCreateSeason = async () => {
     const startsAt = new Date(draft.startsLocal);
@@ -84,7 +94,7 @@ export default function PulseSeasonsCard() {
       return;
     }
     setCreating(false);
-    setDraft(defaultSeasonDraft());
+    setDraft(defaultSeasonDraft(new Date(), loadedSeasons));
     setSlugEdited(false);
     setNotice(`Season "${res.data.name}" started! /pulse/ is now active.`);
     await reload();
@@ -184,8 +194,6 @@ export default function PulseSeasonsCard() {
     await reload();
   };
 
-  const nowMs = Date.now();
-
   return (
     <>
       {dialog.element}
@@ -202,7 +210,7 @@ export default function PulseSeasonsCard() {
               className="btn-antique"
               onClick={() => {
                 if (!creating) {
-                  setDraft(defaultSeasonDraft());
+                  setDraft(defaultSeasonDraft(new Date(), loadedSeasons));
                   setSlugEdited(false);
                 }
                 setCreating((c) => !c);
@@ -342,6 +350,26 @@ export default function PulseSeasonsCard() {
               <button type="button" className="btn-antique" disabled={busy} onClick={() => void handleCreateSeason()}>
                 Start season
               </button>
+              {nextAfter && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-quiet btn-compact"
+                    disabled={busy}
+                    onClick={() => setDraftStart(nextAfter.endsAt)}
+                  >
+                    Start right after {nextAfter.name}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-quiet btn-compact"
+                    disabled={busy}
+                    onClick={() => setDraftStart(new Date())}
+                  >
+                    Start now
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
