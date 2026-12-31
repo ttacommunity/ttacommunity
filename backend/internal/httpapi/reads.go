@@ -27,6 +27,7 @@ type Ratings interface {
 	NostradamusReads
 	DiscordReads
 	PulseReads
+	FeatureReads
 }
 
 // PulseReads are pulse.go's public reads: active season, aggregate slot counts, recent matches, seasons, leaderboards and stats.

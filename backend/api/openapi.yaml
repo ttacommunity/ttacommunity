@@ -2305,6 +2305,26 @@ paths:
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+  /v1/features:
+    get:
+      operationId: getFeatures
+      tags: [site]
+      summary: The features open to everyone, of those admin can hide
+      description: |
+        Cached for a minute, so a feature admin turns on or off changes
+        within one. A route of a feature hidden from the caller answers 404.
+        One shown to admins and organisers alone answers them when the site
+        sends their session cookie; `/v1/me` lists those for them.
+      responses:
+        "200":
+          description: The open features
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Features"
   /v1/tournament-faq:
     get:
       operationId: getTournamentFaq
@@ -6417,6 +6437,57 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/admin/features:
+    get:
+      operationId: getAdminFeatures
+      tags: [admin]
+      summary: The features admin can hide, each with who it is shown to (admins only)
+      responses:
+        "200":
+          description: The features, in admin's order
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminFeature"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/features/{feature}:
+    put:
+      operationId: putAdminFeature
+      tags: [admin]
+      summary: Set who a feature is shown to (admins only)
+      description: Audited. The Origin must be the admin site.
+      parameters:
+        - name: feature
+          in: path
+          required: true
+          description: The feature's key
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeatureChange"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/notification-endpoints:
     get:
       operationId: getAdminNotificationEndpoints
@@ -16584,7 +16655,7 @@ components:
         The signed-in player: where this session signed in and their names there, every way into their account, the
         member they are linked to (null until linked), and their role in admin (null if none)
       type: object
-      required: [provider, username, display_name, logins, member, admin_role, country, zone, cge_ready, rating_decimals, rating_delta]
+      required: [provider, username, display_name, logins, member, admin_role, features, country, zone, cge_ready, rating_decimals, rating_delta]
       properties:
         provider:
           $ref: "#/components/schemas/LoginProvider"
@@ -16632,6 +16703,50 @@ components:
         admin_role:
           allOf:
             - $ref: "#/components/schemas/Role"
+          nullable: true
+        features:
+          description: The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else
+          type: array
+          items:
+            type: string
+    Features:
+      type: object
+      required: [features]
+      properties:
+        features:
+          description: The key of each feature open to everyone
+          type: array
+          items:
+            type: string
+    FeatureSetting:
+      description: Who a feature is shown to - nobody (off), signed-in admins and organisers (admins) or everyone (on)
+      type: string
+      enum: ["off", admins, "on"]
+    FeatureChange:
+      type: object
+      additionalProperties: false
+      required: [setting]
+      properties:
+        setting:
+          $ref: "#/components/schemas/FeatureSetting"
+    AdminFeature:
+      type: object
+      required: [feature, name, about, setting, changed_at]
+      properties:
+        feature:
+          description: Its key
+          type: string
+        name:
+          type: string
+        about:
+          description: What it is
+          type: string
+        setting:
+          $ref: "#/components/schemas/FeatureSetting"
+        changed_at:
+          description: When its setting was last changed; null when it never was, and it is off
+          type: string
+          format: date-time
           nullable: true
     LoginProvider:
       description: Where a player signs in

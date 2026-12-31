@@ -34,6 +34,7 @@ import PulsePanel from './PulsePanel';
 import ChallengesPanel from './ChallengesPanel';
 import NostradamusPanel from './NostradamusPanel';
 import MembersPanel from './MembersPanel';
+import FeaturesPanel from './FeaturesPanel';
 import FeedbackPanel from './FeedbackPanel';
 import AuditPanel from './AuditPanel';
 import MoviesPanel from './MoviesPanel';
@@ -151,6 +152,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <NotificationsPanel />;
     case 'bot':
       return <DiscordBotPanel />;
+    case 'features':
+      return <FeaturesPanel />;
     case 'audit':
       return <AuditPanel />;
 

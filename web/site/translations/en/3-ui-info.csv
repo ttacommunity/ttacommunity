@@ -1261,3 +1261,7 @@
 "TTA Pulse","Upset Shield absorbed {pct}% of this upset loss; {spent} {unit} spent ({after}/{max} left).",""
 "TTA Pulse","charge",""
 "TTA Pulse","charges",""
+"Several pages","There is no page here.",""
+"Several pages","Only admins and organisers see this page.",""
+"Several pages","Loading this page…",""
+"Several pages","Could not load this page: {reason}",""

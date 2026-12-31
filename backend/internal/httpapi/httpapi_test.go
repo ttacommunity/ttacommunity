@@ -25,6 +25,9 @@ import (
 )
 
 type fakeRatings struct {
+	// featureSettings and featureErr are what FeatureSettings answers (features_test.go).
+	featureSettings map[string]store.FeatureSetting
+	featureErr      error
 	// blitzEdition, when set, is what BlitzEdition answers for us_open 2026 (blitz_test.go).
 	blitzEdition *store.BlitzEdition
 	// cgeGame is what BlitzCGEGame answers for any match (blitz_cge_games_test.go).
@@ -309,6 +312,7 @@ type readsOnly struct {
 	NostradamusReads
 	DiscordReads
 	PulseReads
+	FeatureReads
 }
 
 type observed struct {
@@ -375,7 +379,7 @@ func TestRoutesMatchTheSpec(t *testing.T) {
 		}
 	}
 	router := &recordingRouter{ServeMux: http.NewServeMux()}
-	registerRoutes(router, &fakeRatings{}, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), stepClock(time.Millisecond))
+	registerRoutes(router, nil, &fakeRatings{}, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), stepClock(time.Millisecond))
 
 	slices.Sort(want)
 	slices.Sort(router.patterns)

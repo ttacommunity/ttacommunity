@@ -879,6 +879,27 @@ func (e EntrantStatus) Valid() bool {
 	}
 }
 
+// Defines values for FeatureSetting.
+const (
+	FeatureSettingAdmins FeatureSetting = "admins"
+	FeatureSettingOff    FeatureSetting = "off"
+	FeatureSettingOn     FeatureSetting = "on"
+)
+
+// Valid indicates whether the value is a known member of the FeatureSetting enum.
+func (e FeatureSetting) Valid() bool {
+	switch e {
+	case FeatureSettingAdmins:
+		return true
+	case FeatureSettingOff:
+		return true
+	case FeatureSettingOn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FeedItemText.
 const (
 	FeedItemTextFull  FeedItemText = "full"
@@ -3154,6 +3175,22 @@ type AdminChallengeViewCount struct {
 	// View Which entries: all; verified ones not yet or already checked; unverified; flagged (something looks wrong);
 	// bugged; hidden. Every view but all and hidden leaves hidden entries out.
 	View AdminChallengeView `json:"view"`
+}
+
+// AdminFeature defines model for AdminFeature.
+type AdminFeature struct {
+	// About What it is
+	About string `json:"about"`
+
+	// ChangedAt When its setting was last changed; null when it never was, and it is off
+	ChangedAt *time.Time `json:"changed_at"`
+
+	// Feature Its key
+	Feature string `json:"feature"`
+	Name    string `json:"name"`
+
+	// Setting Who a feature is shown to - nobody (off), signed-in admins and organisers (admins) or everyone (on)
+	Setting FeatureSetting `json:"setting"`
 }
 
 // AdminFeedback defines model for AdminFeedback.
@@ -5693,6 +5730,21 @@ type FaqTournament struct {
 	Slug        string `json:"slug"`
 }
 
+// FeatureChange defines model for FeatureChange.
+type FeatureChange struct {
+	// Setting Who a feature is shown to - nobody (off), signed-in admins and organisers (admins) or everyone (on)
+	Setting FeatureSetting `json:"setting"`
+}
+
+// FeatureSetting Who a feature is shown to - nobody (off), signed-in admins and organisers (admins) or everyone (on)
+type FeatureSetting string
+
+// Features defines model for Features.
+type Features struct {
+	// Features The key of each feature open to everyone
+	Features []string `json:"features"`
+}
+
 // FeedItemText How much of a feed item's text an endpoint shows
 type FeedItemText string
 
@@ -6253,6 +6305,9 @@ type Me struct {
 
 	// DisplayName Empty when they have none
 	DisplayName string `json:"display_name"`
+
+	// Features The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else
+	Features []string `json:"features"`
 
 	// Logins Every way into the account, by provider
 	Logins []MyLogin `json:"logins"`
@@ -10565,6 +10620,9 @@ type PatchAdminCommunityEditionJSONRequestBody = CommunityEditionPatch
 // PutAdminDiscordCommandJSONRequestBody defines body for PutAdminDiscordCommand for application/json ContentType.
 type PutAdminDiscordCommandJSONRequestBody = DiscordCommandSetting
 
+// PutAdminFeatureJSONRequestBody defines body for PutAdminFeature for application/json ContentType.
+type PutAdminFeatureJSONRequestBody = FeatureChange
+
 // PostAdminFeedbackResolveJSONRequestBody defines body for PostAdminFeedbackResolve for application/json ContentType.
 type PostAdminFeedbackResolveJSONRequestBody = AdminFeedbackResolve
 
@@ -10966,6 +11024,12 @@ type ServerInterface interface {
 	// GetAdminExport Download every input table as a zip (admins and organisers)
 	// (GET /v1/admin/export)
 	GetAdminExport(w http.ResponseWriter, r *http.Request)
+	// GetAdminFeatures The features admin can hide, each with who it is shown to (admins only)
+	// (GET /v1/admin/features)
+	GetAdminFeatures(w http.ResponseWriter, r *http.Request)
+	// PutAdminFeature Set who a feature is shown to (admins only)
+	// (PUT /v1/admin/features/{feature})
+	PutAdminFeature(w http.ResponseWriter, r *http.Request, feature string)
 	// GetAdminFeedback List players' feedback, open first
 	// (GET /v1/admin/feedback)
 	GetAdminFeedback(w http.ResponseWriter, r *http.Request)
@@ -11395,6 +11459,9 @@ type ServerInterface interface {
 	// AnswerDiscordInteraction Discord's Interactions Endpoint, for our slash commands
 	// (POST /v1/discord/interactions)
 	AnswerDiscordInteraction(w http.ResponseWriter, r *http.Request)
+	// GetFeatures The features open to everyone, of those admin can hide
+	// (GET /v1/features)
+	GetFeatures(w http.ResponseWriter, r *http.Request)
 	// DeleteMe Delete the signed-in player's account
 	// (DELETE /v1/me)
 	DeleteMe(w http.ResponseWriter, r *http.Request)
@@ -13646,6 +13713,46 @@ func (siw *ServerInterfaceWrapper) GetAdminExport(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminExport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminFeatures operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminFeatures(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminFeatures(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminFeature operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminFeature(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "feature" -------------
+	var feature string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "feature", r.PathValue("feature"), &feature, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "feature", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminFeature(w, r, feature)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17345,6 +17452,20 @@ func (siw *ServerInterfaceWrapper) AnswerDiscordInteraction(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AnswerDiscordInteraction(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFeatures operation middleware
+func (siw *ServerInterfaceWrapper) GetFeatures(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFeatures(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21156,6 +21277,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/discord/interactions", wrapper.AnswerDiscordInteraction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/news", wrapper.GetNews)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/news/banner", wrapper.GetNewsBanner)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/features", wrapper.GetFeatures)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tournament-faq", wrapper.GetTournamentFaq)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/movies", wrapper.GetMovies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/movies/hub", wrapper.ConfirmMovieHub)
@@ -21308,6 +21430,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournament-faq/{section}", wrapper.DeleteAdminTournamentFaqSection)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/tournament-faq/{section}", wrapper.PutAdminTournamentFaqSection)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/tournament-faq-order", wrapper.PutAdminTournamentFaqOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/features", wrapper.GetAdminFeatures)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/features/{feature}", wrapper.PutAdminFeature)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/notification-endpoints", wrapper.GetAdminNotificationEndpoints)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/notification-endpoints", wrapper.PostAdminNotificationEndpoint)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/notification-endpoints/{endpoint}", wrapper.DeleteAdminNotificationEndpoint)
@@ -27699,6 +27823,184 @@ func (response GetAdminExport403JSONResponse) VisitGetAdminExportResponse(w http
 		w.Header().Set("Cache-Control", v)
 	}
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminFeaturesRequestObject struct {
+}
+
+type GetAdminFeaturesResponseObject interface {
+	VisitGetAdminFeaturesResponse(w http.ResponseWriter) error
+}
+
+type GetAdminFeatures200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminFeatures200JSONResponse struct {
+	Body    []AdminFeature
+	Headers GetAdminFeatures200ResponseHeaders
+}
+
+func (response GetAdminFeatures200JSONResponse) VisitGetAdminFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminFeatures401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminFeatures401JSONResponse) VisitGetAdminFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminFeatures403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminFeatures403JSONResponse) VisitGetAdminFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminFeatureRequestObject struct {
+	Feature string `json:"feature"`
+	Body    *PutAdminFeatureJSONRequestBody
+}
+
+type PutAdminFeatureResponseObject interface {
+	VisitPutAdminFeatureResponse(w http.ResponseWriter) error
+}
+
+type PutAdminFeature204Response struct {
+}
+
+func (response PutAdminFeature204Response) VisitPutAdminFeatureResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminFeature400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminFeature400JSONResponse) VisitPutAdminFeatureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminFeature401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminFeature401JSONResponse) VisitPutAdminFeatureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminFeature403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminFeature403JSONResponse) VisitPutAdminFeatureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminFeature404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutAdminFeature404JSONResponse) VisitPutAdminFeatureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -41003,6 +41305,41 @@ func (response AnswerDiscordInteraction404JSONResponse) VisitAnswerDiscordIntera
 	return err
 }
 
+type GetFeaturesRequestObject struct {
+}
+
+type GetFeaturesResponseObject interface {
+	VisitGetFeaturesResponse(w http.ResponseWriter) error
+}
+
+type GetFeatures200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetFeatures200JSONResponse struct {
+	Body    Features
+	Headers GetFeatures200ResponseHeaders
+}
+
+func (response GetFeatures200JSONResponse) VisitGetFeaturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMeRequestObject struct {
 }
 
@@ -48768,6 +49105,12 @@ type StrictServerInterface interface {
 	// GetAdminExport Download every input table as a zip (admins and organisers)
 	// (GET /v1/admin/export)
 	GetAdminExport(ctx context.Context, request GetAdminExportRequestObject) (GetAdminExportResponseObject, error)
+	// GetAdminFeatures The features admin can hide, each with who it is shown to (admins only)
+	// (GET /v1/admin/features)
+	GetAdminFeatures(ctx context.Context, request GetAdminFeaturesRequestObject) (GetAdminFeaturesResponseObject, error)
+	// PutAdminFeature Set who a feature is shown to (admins only)
+	// (PUT /v1/admin/features/{feature})
+	PutAdminFeature(ctx context.Context, request PutAdminFeatureRequestObject) (PutAdminFeatureResponseObject, error)
 	// GetAdminFeedback List players' feedback, open first
 	// (GET /v1/admin/feedback)
 	GetAdminFeedback(ctx context.Context, request GetAdminFeedbackRequestObject) (GetAdminFeedbackResponseObject, error)
@@ -49197,6 +49540,9 @@ type StrictServerInterface interface {
 	// AnswerDiscordInteraction Discord's Interactions Endpoint, for our slash commands
 	// (POST /v1/discord/interactions)
 	AnswerDiscordInteraction(ctx context.Context, request AnswerDiscordInteractionRequestObject) (AnswerDiscordInteractionResponseObject, error)
+	// GetFeatures The features open to everyone, of those admin can hide
+	// (GET /v1/features)
+	GetFeatures(ctx context.Context, request GetFeaturesRequestObject) (GetFeaturesResponseObject, error)
 	// DeleteMe Delete the signed-in player's account
 	// (DELETE /v1/me)
 	DeleteMe(ctx context.Context, request DeleteMeRequestObject) (DeleteMeResponseObject, error)
@@ -51327,6 +51673,63 @@ func (sh *strictHandler) GetAdminExport(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminExportResponseObject); ok {
 		if err := validResponse.VisitGetAdminExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminFeatures operation middleware
+func (sh *strictHandler) GetAdminFeatures(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminFeaturesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAdminFeatures(ctx, request.(GetAdminFeaturesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminFeatures")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminFeaturesResponseObject); ok {
+		if err := validResponse.VisitGetAdminFeaturesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminFeature operation middleware
+func (sh *strictHandler) PutAdminFeature(w http.ResponseWriter, r *http.Request, feature string) {
+	var request PutAdminFeatureRequestObject
+
+	request.Feature = feature
+
+	var body PutAdminFeatureJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutAdminFeature(ctx, request.(PutAdminFeatureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminFeature")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminFeatureResponseObject); ok {
+		if err := validResponse.VisitPutAdminFeatureResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -55355,6 +55758,30 @@ func (sh *strictHandler) AnswerDiscordInteraction(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AnswerDiscordInteractionResponseObject); ok {
 		if err := validResponse.VisitAnswerDiscordInteractionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFeatures operation middleware
+func (sh *strictHandler) GetFeatures(w http.ResponseWriter, r *http.Request) {
+	var request GetFeaturesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetFeatures(ctx, request.(GetFeaturesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFeatures")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFeaturesResponseObject); ok {
+		if err := validResponse.VisitGetFeaturesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -1632,6 +1632,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The features open to everyone, of those admin can hide
+         * @description Cached for a minute, so a feature admin turns on or off changes
+         *     within one. A route of a feature hidden from the caller answers 404.
+         *     One shown to admins and organisers alone answers them when the site
+         *     sends their session cookie; `/v1/me` lists those for them.
+         */
+        get: operations["getFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tournament-faq": {
         parameters: {
             query?: never;
@@ -4248,6 +4271,43 @@ export interface paths {
          * @description Audited. The Origin must be the admin site.
          */
         put: operations["putAdminTournamentFaqOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The features admin can hide, each with who it is shown to (admins only) */
+        get: operations["getAdminFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/features/{feature}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set who a feature is shown to (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        put: operations["putAdminFeature"];
         post?: never;
         delete?: never;
         options?: never;
@@ -10074,6 +10134,33 @@ export interface components {
             rating_delta: components["schemas"]["RatingDeltaPreference"];
             member: components["schemas"]["MyMember"] | null;
             admin_role: components["schemas"]["Role"] | null;
+            /** @description The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else */
+            features: string[];
+        };
+        Features: {
+            /** @description The key of each feature open to everyone */
+            features: string[];
+        };
+        /**
+         * @description Who a feature is shown to - nobody (off), signed-in admins and organisers (admins) or everyone (on)
+         * @enum {string}
+         */
+        FeatureSetting: "off" | "admins" | "on";
+        FeatureChange: {
+            setting: components["schemas"]["FeatureSetting"];
+        };
+        AdminFeature: {
+            /** @description Its key */
+            feature: string;
+            name: string;
+            /** @description What it is */
+            about: string;
+            setting: components["schemas"]["FeatureSetting"];
+            /**
+             * Format: date-time
+             * @description When its setting was last changed; null when it never was, and it is off
+             */
+            changed_at: string | null;
         };
         /**
          * @description Where a player signs in
@@ -13754,6 +13841,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open features */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Features"];
+                };
             };
         };
     };
@@ -17756,6 +17864,58 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    getAdminFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The features, in admin's order */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeature"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putAdminFeature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The feature's key */
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureChange"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAdminNotificationEndpoints: {
         parameters: {
             query?: never;
@@ -20169,6 +20329,7 @@ export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components
 export const tableRowStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["standing"]> = ["through", "contending", "out", "final", "rounds"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];
+export const featureSettingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeatureSetting"]> = ["off", "admins", "on"];
 export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];
