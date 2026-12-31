@@ -1,10 +1,13 @@
 // A published run's news as it is sent: the link to the site's leaderboard, and for the top 10 the boards of the
-// run and the one before, read as the site reads them and compared once for every endpoint.
+// run and the one before, or for a month's list its board, champions and games, read as the site reads them and
+// worked out once for every endpoint.
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"ttacommunity/backend/internal/leaderboardview"
@@ -22,6 +25,9 @@ type runBoards interface {
 	Leaderboard(ctx context.Context, run int64, model string, format int) ([]store.LeaderboardRow, error)
 	RunLastGame(ctx context.Context, run int64) (*time.Time, error)
 	RunListDay(ctx context.Context, run int64) (*time.Time, error)
+	History(ctx context.Context, run int64, model string, format int, window string) (time.Time, []store.HistoryRow, error)
+	HallOfFame(ctx context.Context, run int64) (store.HallOfFame, error)
+	MonthPlayed(ctx context.Context, run int64, first, last time.Time) (games, players int, err error)
 }
 
 // runNews fills in run and blitz news for one pass of the outbox, each notification once however many endpoints
@@ -92,23 +98,68 @@ func withRunNews(ctx context.Context, boards runBoards, site string, n store.Not
 	return n, changed, nil
 }
 
-// withListNews returns n with its leaderboard link at site, the month its run's list is named for and the list's
-// top 10, and whether to post it: a run that kept no list has none.
+// withListNews returns n with its leaderboard link at site and its run's list: how its board moved from the month
+// before, and the month's champions and games. It reports whether to post it: a run that kept no list has none.
 func withListNews(ctx context.Context, boards runBoards, site string, n store.Notification) (store.Notification, bool, error) {
+	fail := func(what string, err error) (store.Notification, bool, error) {
+		return n, false, fmt.Errorf("reading run %d's %s: %w", n.Run.ID, what, err)
+	}
 	listDay, err := boards.RunListDay(ctx, n.Run.ID)
 	if err != nil {
-		return n, false, fmt.Errorf("reading run %d's list: %w", n.Run.ID, err)
+		return fail("list", err)
 	}
 	if listDay == nil {
 		return n, false, nil
 	}
-	top, err := topTenOf(ctx, boards, n.Run.ID)
+	rows, err := boards.Leaderboard(ctx, n.Run.ID, newsModel, newsFormat)
 	if err != nil {
-		return n, false, err
+		return fail("board", err)
+	}
+	beforeDay, before, err := boards.History(ctx, n.Run.ID, newsModel, newsFormat, "month")
+	if err != nil && !errors.Is(err, store.ErrNoPastBoard) {
+		return fail("board a month before", err)
+	}
+	hall, err := boards.HallOfFame(ctx, n.Run.ID)
+	if err != nil {
+		return fail("champions", err)
+	}
+	first := time.Date(listDay.Year(), listDay.Month(), 1, 0, 0, 0, 0, time.UTC)
+	games, players, err := boards.MonthPlayed(ctx, n.Run.ID, first, *listDay)
+	if err != nil {
+		return fail("games of the month", err)
 	}
 	n.Run.Link = site + "/ratings/"
-	n.List = store.ListNews{Month: leaderboardview.ListMonth(*listDay), Top: top}
+	n.List = store.ListNews{
+		Month: leaderboardview.ListMonth(*listDay), Closed: *listDay,
+		ListMoves: leaderboardview.MovesOf(rows, *listDay, before, beforeDay),
+		Champions: championsOf(hall.Tournaments, first, *listDay), Games: games, Players: players,
+	}
 	return n, true, nil
+}
+
+// championsOf returns who won a season of tournaments from first to last, in the tournaments' order, less a season
+// admin leaves out of the champions and any player with a deleted or banned CGE account.
+func championsOf(tournaments []store.HallTournament, first, last time.Time) []store.MonthChampion {
+	var got []store.MonthChampion
+	add := func(name string, won time.Time, players []string, team string) {
+		players = slices.DeleteFunc(slices.Clone(players), func(p string) bool { return p == store.DeletedPlayer })
+		if len(players) > 0 && !won.Before(first) && won.Before(last.AddDate(0, 0, 1)) {
+			got = append(got, store.MonthChampion{Tournament: name, Players: players, Team: team})
+		}
+	}
+	for _, t := range tournaments {
+		for _, p := range t.Podiums {
+			for _, place := range p.Places {
+				if place.Place == 1 && p.InChampions {
+					add(t.Name, p.Finished, place.Players, place.Team)
+				}
+			}
+		}
+		for _, c := range t.Champions {
+			add(t.Name, c.Decided, c.Players, "")
+		}
+	}
+	return got
 }
 
 // topTenOf is run's top 10 as the site's leaderboard first shows it.
