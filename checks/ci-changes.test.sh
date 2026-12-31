@@ -14,6 +14,7 @@ cases=(
   "other-go-code|backend/internal/httpapi/x.go|go"
   "go-dependencies|backend/go.sum|go store"
   "a-migration|backend/migrations/ratings/00099_x.sql|go engine store"
+  "the-dev-copys-sql|scripts/dev-copy.sql|go store"
   "ratingdelta-cases|backend/internal/ratingdelta/testdata/x.json|go engine"
   "the-spec|backend/api/openapi.yaml|go web"
   "engine-code|engine/src/x.py|engine"
