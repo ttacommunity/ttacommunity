@@ -83,6 +83,8 @@ type Stage struct {
 // players in a game; the points for a game timed out; whether players replaced by AI are skipped in placing; the
 // rules for equal points; and the lowest relative score counted for winnerScore (nil for none).
 type StageSettings struct {
+	PlayersInGroup     int               `json:"players_in_group"`
+	Groups             *int              `json:"groups"`
 	GamesPerPlayer     map[int]int       `json:"games_per_player"`
 	Scoring            map[int][]float64 `json:"scoring"`
 	TimeoutPenalty     float64           `json:"timeout_penalty"`
@@ -366,4 +368,13 @@ func retryAfter(header string) time.Duration {
 		return time.Minute
 	}
 	return min(time.Duration(seconds)*time.Second, 5*time.Minute)
+}
+
+// Places is how many players the stage takes, or nil when its groups follow the number of players.
+func (s *StageSettings) Places() *int {
+	if s == nil || s.Groups == nil || *s.Groups < 1 || s.PlayersInGroup < 1 {
+		return nil
+	}
+	n := *s.Groups * s.PlayersInGroup
+	return &n
 }

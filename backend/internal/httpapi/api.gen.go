@@ -5444,6 +5444,69 @@ type CreatedGroup struct {
 	Slug string `json:"slug"`
 }
 
+// CurrentTournament defines model for CurrentTournament.
+type CurrentTournament struct {
+	// AskedAt When CGE's API was last asked of it
+	AskedAt time.Time `json:"asked_at"`
+
+	// CgeTournament CGE's id for it
+	CgeTournament int `json:"cge_tournament"`
+
+	// Joined How many joined that stage. Null when its players were not read
+	Joined *int `json:"joined"`
+
+	// LastFinishedAt When the last of its stages to finish did. Null when none has
+	LastFinishedAt *time.Time `json:"last_finished_at"`
+	Name           string     `json:"name"`
+
+	// Places How many players it takes. Null for no limit, or when CGE did not say
+	Places *int `json:"places"`
+
+	// Slug The tournament here it belongs to. Null for none
+	Slug *string `json:"slug"`
+
+	// Stage The number of its latest stage taking players or played. Null for none
+	Stage *int `json:"stage"`
+
+	// StartedAt When that stage started. Null until it has, or when CGE does not say
+	StartedAt *time.Time `json:"started_at"`
+
+	// State CGE's state for a tournament
+	State CgeTournamentState `json:"state"`
+
+	// Waiting How many wait for a place in it. Null when its players were not read
+	Waiting *int `json:"waiting"`
+}
+
+// CurrentTournamentPlayer defines model for CurrentTournamentPlayer.
+type CurrentTournamentPlayer struct {
+	// Known Whether they have a page here
+	Known bool `json:"known"`
+
+	// List A player's figures in the run's monthly list. Null for a player first rated since it closed
+	List *ListFigures `json:"list"`
+
+	// Name Their name here, or their CGE login when they have no page here
+	Name string `json:"name"`
+
+	// Waiting Whether they wait for a place rather than having joined
+	Waiting bool `json:"waiting"`
+}
+
+// CurrentTournamentPlayers defines model for CurrentTournamentPlayers.
+type CurrentTournamentPlayers struct {
+	Players []CurrentTournamentPlayer `json:"players"`
+
+	// RatingsMonth The month of the ratings shown (its first day). Null when there are none
+	RatingsMonth *openapi_types.Date `json:"ratings_month"`
+	Tournament   CurrentTournament   `json:"tournament"`
+}
+
+// CurrentTournaments defines model for CurrentTournaments.
+type CurrentTournaments struct {
+	Tournaments []CurrentTournament `json:"tournaments"`
+}
+
 // DataSummary defines model for DataSummary.
 type DataSummary struct {
 	// DatabaseBytes The ratings database's size on disk
@@ -11456,6 +11519,12 @@ type ServerInterface interface {
 	// GetCountries The countries a player may give as theirs
 	// (GET /v1/countries)
 	GetCountries(w http.ResponseWriter, r *http.Request)
+	// GetCurrentTournaments The tournaments on CGE's tournaments website that are not over
+	// (GET /v1/current-tournaments)
+	GetCurrentTournaments(w http.ResponseWriter, r *http.Request)
+	// GetCurrentTournament A tournament that is not over, with who plays in its latest stage
+	// (GET /v1/current-tournaments/{cge_tournament})
+	GetCurrentTournament(w http.ResponseWriter, r *http.Request, cgeTournament int)
 	// AnswerDiscordInteraction Discord's Interactions Endpoint, for our slash commands
 	// (POST /v1/discord/interactions)
 	AnswerDiscordInteraction(w http.ResponseWriter, r *http.Request)
@@ -17447,6 +17516,46 @@ func (siw *ServerInterfaceWrapper) GetCountries(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetCurrentTournaments operation middleware
+func (siw *ServerInterfaceWrapper) GetCurrentTournaments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCurrentTournaments(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCurrentTournament operation middleware
+func (siw *ServerInterfaceWrapper) GetCurrentTournament(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "cge_tournament" -------------
+	var cgeTournament int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cge_tournament", r.PathValue("cge_tournament"), &cgeTournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cge_tournament", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCurrentTournament(w, r, cgeTournament)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AnswerDiscordInteraction operation middleware
 func (siw *ServerInterfaceWrapper) AnswerDiscordInteraction(w http.ResponseWriter, r *http.Request) {
 
@@ -21278,6 +21387,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/news", wrapper.GetNews)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/news/banner", wrapper.GetNewsBanner)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/features", wrapper.GetFeatures)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/current-tournaments", wrapper.GetCurrentTournaments)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/current-tournaments/{cge_tournament}", wrapper.GetCurrentTournament)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tournament-faq", wrapper.GetTournamentFaq)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/movies", wrapper.GetMovies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/movies/hub", wrapper.ConfirmMovieHub)
@@ -41192,6 +41303,119 @@ func (response GetCountries200JSONResponse) VisitGetCountriesResponse(w http.Res
 	return err
 }
 
+type GetCurrentTournamentsRequestObject struct {
+}
+
+type GetCurrentTournamentsResponseObject interface {
+	VisitGetCurrentTournamentsResponse(w http.ResponseWriter) error
+}
+
+type GetCurrentTournaments200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetCurrentTournaments200JSONResponse struct {
+	Body    CurrentTournaments
+	Headers GetCurrentTournaments200ResponseHeaders
+}
+
+func (response GetCurrentTournaments200JSONResponse) VisitGetCurrentTournamentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCurrentTournaments404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCurrentTournaments404JSONResponse) VisitGetCurrentTournamentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCurrentTournamentRequestObject struct {
+	CgeTournament int `json:"cge_tournament"`
+}
+
+type GetCurrentTournamentResponseObject interface {
+	VisitGetCurrentTournamentResponse(w http.ResponseWriter) error
+}
+
+type GetCurrentTournament200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetCurrentTournament200JSONResponse struct {
+	Body    CurrentTournamentPlayers
+	Headers GetCurrentTournament200ResponseHeaders
+}
+
+func (response GetCurrentTournament200JSONResponse) VisitGetCurrentTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCurrentTournament404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCurrentTournament404JSONResponse) VisitGetCurrentTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AnswerDiscordInteractionRequestObject struct {
 	Body *AnswerDiscordInteractionJSONRequestBody
 }
@@ -49537,6 +49761,12 @@ type StrictServerInterface interface {
 	// GetCountries The countries a player may give as theirs
 	// (GET /v1/countries)
 	GetCountries(ctx context.Context, request GetCountriesRequestObject) (GetCountriesResponseObject, error)
+	// GetCurrentTournaments The tournaments on CGE's tournaments website that are not over
+	// (GET /v1/current-tournaments)
+	GetCurrentTournaments(ctx context.Context, request GetCurrentTournamentsRequestObject) (GetCurrentTournamentsResponseObject, error)
+	// GetCurrentTournament A tournament that is not over, with who plays in its latest stage
+	// (GET /v1/current-tournaments/{cge_tournament})
+	GetCurrentTournament(ctx context.Context, request GetCurrentTournamentRequestObject) (GetCurrentTournamentResponseObject, error)
 	// AnswerDiscordInteraction Discord's Interactions Endpoint, for our slash commands
 	// (POST /v1/discord/interactions)
 	AnswerDiscordInteraction(ctx context.Context, request AnswerDiscordInteractionRequestObject) (AnswerDiscordInteractionResponseObject, error)
@@ -55727,6 +55957,56 @@ func (sh *strictHandler) GetCountries(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCountriesResponseObject); ok {
 		if err := validResponse.VisitGetCountriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCurrentTournaments operation middleware
+func (sh *strictHandler) GetCurrentTournaments(w http.ResponseWriter, r *http.Request) {
+	var request GetCurrentTournamentsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCurrentTournaments(ctx, request.(GetCurrentTournamentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCurrentTournaments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCurrentTournamentsResponseObject); ok {
+		if err := validResponse.VisitGetCurrentTournamentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCurrentTournament operation middleware
+func (sh *strictHandler) GetCurrentTournament(w http.ResponseWriter, r *http.Request, cgeTournament int) {
+	var request GetCurrentTournamentRequestObject
+
+	request.CgeTournament = cgeTournament
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCurrentTournament(ctx, request.(GetCurrentTournamentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCurrentTournament")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCurrentTournamentResponseObject); ok {
+		if err := validResponse.VisitGetCurrentTournamentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

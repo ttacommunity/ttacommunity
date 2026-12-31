@@ -21,12 +21,13 @@ type CGESignUps struct {
 }
 
 // CGESignUpStage is a stage CGE lists, with its state and when CGE says it started and finished (nil until it
-// has). Read says its players were read: Players, in CGE's order.
+// has). Read says its players were read: Players, in CGE's order, and Places, how many it takes (nil for no limit).
 type CGESignUpStage struct {
 	Number                int
 	State                 string
 	StartedAt, FinishedAt *time.Time
 	Read                  bool
+	Places                *int
 	Players               []cge.StagePlayer
 }
 
@@ -85,8 +86,8 @@ func writeSignUpStage(ctx context.Context, tx pgx.Tx, tournament int, st CGESign
 	if !st.Read {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, "UPDATE cge_sign_up_stages SET players_read_at = $3 WHERE cge_tournament = $1 AND stage_number = $2",
-		tournament, st.Number, now); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE cge_sign_up_stages SET players_read_at = $3, places = $4 WHERE cge_tournament = $1 AND stage_number = $2",
+		tournament, st.Number, now, st.Places); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM cge_sign_ups WHERE cge_tournament = $1 AND stage_number = $2", tournament, st.Number); err != nil {

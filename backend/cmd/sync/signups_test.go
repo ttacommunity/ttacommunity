@@ -106,7 +106,7 @@ func TestFetchSignUpsReadsTheStagesTakingPlayersAndListsTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fetchSignUps: %v", err)
 	}
-	if want := []string{"list", "stages", "players 42/1", "stages", "stages", "players 40/2"}; !slices.Equal(src.asked, want) {
+	if want := []string{"list", "stages", "players 42/1", "stage", "stages", "stages", "players 40/2", "stage"}; !slices.Equal(src.asked, want) {
 		t.Errorf("asked CGE for %q, want %q", src.asked, want)
 	}
 	if !src.since.IsZero() {
@@ -128,9 +128,9 @@ func TestFetchSignUpsOfWhatIsAskedFor(t *testing.T) {
 		want      []string
 	}{
 		{"a tournament not changed since: its stages taking players, again", signUpsAsk{tournament: 39},
-			[]string{"list", "stages", "players 39/1"}, []string{"39/1"}},
+			[]string{"list", "stages", "players 39/1", "stage"}, []string{"39/1"}},
 		{"a finished stage never read: that stage, the others only listed", signUpsAsk{tournament: 40, stage: 1},
-			[]string{"list", "stages", "players 40/1"}, []string{"40/1", "40/2 listed"}},
+			[]string{"list", "stages", "players 40/1", "stage"}, []string{"40/1", "40/2 listed"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -172,7 +172,7 @@ func TestFetchSignUpsAsksCGEOnlyForWhatItLists(t *testing.T) {
 }
 
 func TestFetchSignUpsStopsAtARefusal(t *testing.T) {
-	for _, fail := range []string{"list", "stages", "players 42/1"} {
+	for _, fail := range []string{"list", "stages", "players 42/1", "stage"} {
 		t.Run(fail, func(t *testing.T) {
 			src := &fakeCGE{fail: fail, list: []cge.TournamentRef{{ID: 42, Name: "Winter Cup", State: "preparing"}},
 				stages: map[int][]cge.StageRef{42: {{Number: 1, State: "preparing"}}}}
@@ -216,5 +216,18 @@ func TestFetchSignUpsNamesTheTournamentsCGEListsUnchanged(t *testing.T) {
 				t.Errorf("unchanged = %v, %v; want %v", unchanged, err, tt.want)
 			}
 		})
+	}
+}
+
+func TestFetchSignUpsBringsAStagesPlaces(t *testing.T) {
+	four, eight := 4, 8
+	src, _, _ := signUpsCGE()
+	src.settings = map[[2]int]*cge.StageSettings{{42, 1}: {PlayersInGroup: four, Groups: &eight}}
+	got, _, err := fetchSignUps(context.Background(), src, nil, signUpsAsk{tournament: 42})
+	if err != nil {
+		t.Fatalf("fetchSignUps: %v", err)
+	}
+	if p := got[0].Stages[0].Places; p == nil || *p != 32 {
+		t.Errorf("places = %v, want 32: 8 groups of 4", p)
 	}
 }
