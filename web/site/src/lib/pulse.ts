@@ -141,14 +141,53 @@ export interface SlotCountdown {
   phase: PulseSlotSummary['phase'];
 }
 
+export interface PulseSlotMemory {
+  startsAt: string;
+  lastQueued: number;
+  sawBeforeLaunch: boolean;
+  wasQueued: boolean;
+}
+
+/** recordPulseSlot remembers a slot's live queue count before the launch job clears rows during the launching window. */
+export function recordPulseSlot(
+  prev: PulseSlotMemory | null,
+  slot: Pick<PulseSlotSummary, 'starts_at' | 'phase' | 'queued_total'>,
+  queued: boolean,
+): PulseSlotMemory {
+  const same = prev !== null && prev.startsAt === slot.starts_at;
+  if (same && slot.phase === 'launching' && slot.queued_total === 0) {
+    return prev;
+  }
+  return {
+    startsAt: slot.starts_at,
+    lastQueued: slot.queued_total,
+    sawBeforeLaunch: (same && prev.sawBeforeLaunch) || slot.phase !== 'launching',
+    wasQueued: queued,
+  };
+}
+
+/** slotHasNoOpponent reports whether a launching slot definitely has fewer than two players. */
+export function slotHasNoOpponent(
+  slot: Pick<PulseSlotSummary, 'starts_at' | 'queued_total'>,
+  memory: PulseSlotMemory | null = null,
+): boolean {
+  if (memory !== null && memory.startsAt === slot.starts_at) {
+    const count = slot.queued_total > 0 ? slot.queued_total : memory.lastQueued;
+    if (count >= 2) return false;
+    return count === 1 || memory.sawBeforeLaunch;
+  }
+  return slot.queued_total === 1;
+}
+
 /** slotCountdown computes the current phase and remaining time until the next boundary. */
-export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountdown {
+export function slotCountdown(slot: PulseSlotSummary, nowMs: number, noOpponent?: boolean): SlotCountdown {
   const readyAt = Date.parse(slot.ready_check_at);
   const lockAt = Date.parse(slot.lock_at);
   const startsAt = Date.parse(slot.starts_at);
   if ([readyAt, lockAt, startsAt].some(Number.isNaN)) return { label: tr('Ready-check opens in'), remainingMs: 0, phase: 'open' };
   if (nowMs >= lockAt) {
-    return { label: tr('Launching games in'), remainingMs: Math.max(0, startsAt - nowMs), phase: 'launching' };
+    const empty = noOpponent ?? slotHasNoOpponent(slot);
+    return { label: empty ? tr('Next slot in') : tr('Launching games in'), remainingMs: Math.max(0, startsAt - nowMs), phase: 'launching' };
   }
   if (nowMs >= readyAt) {
     return { label: tr('Ready-check closes in'), remainingMs: Math.max(0, lockAt - nowMs), phase: 'ready_check' };
@@ -929,6 +968,7 @@ export function pulseQueueStatus(input: {
   phase: PulseSlotSummary['phase'] | undefined;
   partnerWaiting: boolean;
   slotTime: string;
+  noOpponent?: boolean;
 }): PulseQueueStatus {
   const slot = input.slotTime === '' ? tr('the next slot') : tr('the {time} slot', { time: input.slotTime });
   if (!input.queued) {
@@ -940,6 +980,14 @@ export function pulseQueueStatus(input: {
     };
   }
   if (input.phase === 'launching') {
+    if (input.noOpponent) {
+      return {
+        state: 'idle',
+        title: tr('No opponent available'),
+        detail: tr('The next slot opens in a few seconds'),
+        active: false,
+      };
+    }
     return {
       state: 'launching',
       title: tr('Launching games'),
