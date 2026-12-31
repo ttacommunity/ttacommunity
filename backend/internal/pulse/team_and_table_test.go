@@ -188,7 +188,7 @@ func Test3pSecondPlaceMovesWhenOpponentsDiffer(t *testing.T) {
 		Mode:       Match3p,
 		FinishedAt: tableAt,
 		Players:    []FinishedPlayer{seat(1, 1, false), seat(2, 2, false), seat(3, 3, false)},
-	}}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p)
+	}}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p, 0)
 
 	w3 := math.Phi / 2.0
 	wantR, _, _, _ := updateGlicko2Batch(1500, 150, 0.06, []matchOppGroup{{matchID: 2, opps: []oppOutcome{
@@ -215,7 +215,7 @@ func Test3pSecondPlaceMovesWhenOpponentsDiffer(t *testing.T) {
 		Mode:       Match3p,
 		FinishedAt: tableAt,
 		Players:    []FinishedPlayer{seat(1, 1, false), seat(2, 2, false), seat(3, 3, false)},
-	}}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p)
+	}}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p, 0)
 	wantRA, _, _, _ := updateGlicko2Batch(1500, 150, 0.06, []matchOppGroup{{matchID: 3, opps: []oppOutcome{
 		{rating: 1800, rd: 100, score: 0, teamScale: 1, weight: w3},
 		{rating: 1400, rd: 100, score: 1, teamScale: 1, weight: w3},

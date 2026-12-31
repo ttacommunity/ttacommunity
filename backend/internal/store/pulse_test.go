@@ -215,9 +215,8 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Errorf("MyPulsePreferences after clear = (%+v, %v), want empty", prefs, err)
 	}
 
-	// Final 2-week entry cutoff: Season 1 ends 2027-03-01, so on 2027-02-20 a newcomer
-	// with 0 finished games is refused (ErrPulseSeasonClosing), while PulseAlpha (who already
-	// finished a game in Season 1) may still join.
+	// Open sealed window: Season 1 ends 2027-03-01, so on 2027-02-20 both a newcomer
+	// with 0 finished games and PulseAlpha may join the queue.
 	atClosing := time.Date(2027, 2, 20, 12, 10, 0, 0, time.UTC)
 	if _, err := pool.Exec(ctx, `INSERT INTO players (name) VALUES ('PulseGamma')`); err != nil {
 		t.Fatalf("insert PulseGamma: %v", err)
@@ -236,8 +235,8 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id, owns_expansion)
 		SELECT 'cge', md5(tta_name), tta_name, now(), now(), l.account_id, true
 		FROM logins l JOIN accounts USING (account_id) JOIN members USING (member_id) WHERE l.subject = '100000000000000103'`)
-	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, nil, false, true, atClosing); !errors.Is(err, ErrPulseSeasonClosing) {
-		t.Errorf("newcomer JoinPulseQueue during final 2 weeks err = %v, want ErrPulseSeasonClosing", err)
+	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
+		t.Errorf("newcomer JoinPulseQueue during sealed window err = %v, want nil", err)
 	}
 	tokA2 := tokenHash("pulse-tok-a-closing")
 	if _, err := players.SignIn(ctx, discordID("100000000000000101", "pulse_a", "PulseA"), tokA2, atClosing); err != nil {
@@ -429,10 +428,10 @@ func TestPulseSeasonSealLeadDays(t *testing.T) {
 		t.Fatalf("newcomer join 3 days before end err = %v, want nil", err)
 	}
 
-	// Newcomer is refused 1 day before end with a 2-day cutoff message; established player may still join.
+	// Both newcomer and established player may still join 1 day before end while calibration is sealed.
 	atClosing := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
-	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, true, atClosing); !errors.Is(err, ErrPulseSeasonClosing) || err.Error() != "new entries for this season are closed during the final 2 days — join next season" {
-		t.Fatalf("newcomer join 1 day before end err = %v, want ErrPulseSeasonClosing(final 2 days)", err)
+	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
+		t.Fatalf("newcomer join 1 day before end err = %v, want nil", err)
 	}
 	if err := players.JoinPulseQueue(ctx, tokEst, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
 		t.Fatalf("established join 1 day before end err = %v, want nil", err)
@@ -450,6 +449,22 @@ func TestPulseSeasonSealLeadDays(t *testing.T) {
 		if d.Provisional {
 			t.Fatalf("expected finalized match delta for %+v with seal=2, got provisional", k)
 		}
+	}
+
+	// Crossing a non-:00 seal boundary within the same hour invalidates the cached board immediately.
+	nonHourEnd := time.Date(2027, 1, 1, 0, 30, 0, 0, time.UTC)
+	if _, err := admins.UpdatePulseSeason(ctx, "seal-test", PulseSeasonPatch{EndsAt: &nonHourEnd}); err != nil {
+		t.Fatalf("UpdatePulseSeason(non-hour end): %v", err)
+	}
+	beforeSeal := time.Date(2026, 12, 30, 0, 15, 0, 0, time.UTC)
+	afterSeal := time.Date(2026, 12, 30, 0, 45, 0, 0, time.UTC)
+	unsealedSameHour, err := reader.PulseLeaderboard(ctx, "seal-test", "1v1", beforeSeal)
+	if err != nil || len(unsealedSameHour.Individual) == 0 || unsealedSameHour.Individual[0].RangeLow == nil {
+		t.Fatalf("expected unsealed board before 00:30 boundary, got (%+v, %v)", unsealedSameHour.Individual, err)
+	}
+	sealedSameHour, err := reader.PulseLeaderboard(ctx, "seal-test", "1v1", afterSeal)
+	if err != nil || len(sealedSameHour.Individual) == 0 || sealedSameHour.Individual[0].RangeLow != nil {
+		t.Fatalf("expected sealed board immediately after 00:30 boundary in same hour, got (%+v, %v)", sealedSameHour.Individual, err)
 	}
 
 	// Update seal_lead_days to 0: PulseState updates, newcomer can join, and cached leaderboard invalidates immediately.

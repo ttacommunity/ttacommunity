@@ -100,12 +100,14 @@ func (r *RatingsReader) PulsePlayers(ctx context.Context) ([]string, error) {
 }
 
 // pulseBoard is a season's board for one mode as it was rated, with what it was rated from: how many matches had
-// finished, when the last finished or was ruled on, when a team was last renamed, the season's window and seal cutoff, and the hour.
+// finished, when the last finished or was ruled on, when a team was last renamed, the season's window, seal cutoff and
+// sealed state, and the hour.
 type pulseBoard struct {
 	finished             int64
 	changed, teams, hour int64
 	startsAt, endsAt     int64
 	sealLeadDays         int
+	sealed               bool
 	board                PulseLeaderboard
 }
 
@@ -134,11 +136,13 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 	}
 	stamp.changed, stamp.teams = changed.UnixNano(), teams.UnixNano()
 	stamp.startsAt, stamp.endsAt = startsAt.UnixNano(), endsAt.UnixNano()
+	effectiveAsOf, sealAt := pulseSealTimes(asOf, startsAt, endsAt, stamp.sealLeadDays)
+	stamp.sealed = !sealAt.IsZero() && !effectiveAsOf.IsZero() && !effectiveAsOf.Before(sealAt)
 	kept, err := r.pulseBoards.GetFresh(season, mode,
 		func(b pulseBoard) bool {
 			return b.finished == stamp.finished && b.changed == stamp.changed && b.teams == stamp.teams &&
 				b.startsAt == stamp.startsAt && b.endsAt == stamp.endsAt && b.sealLeadDays == stamp.sealLeadDays &&
-				b.hour == stamp.hour
+				b.sealed == stamp.sealed && b.hour == stamp.hour
 		},
 		func() (pulseBoard, error) {
 			r.pulseRated.Add(1)

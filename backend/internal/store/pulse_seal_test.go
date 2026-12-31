@@ -1,8 +1,6 @@
 package store
 
 import (
-	"errors"
-	"strings"
 	"testing"
 	"time"
 )
@@ -33,29 +31,6 @@ func TestPulseSealTimes(t *testing.T) {
 			asOf, seal := pulseSealTimes(c.asOf, c.start, c.end, c.sealLeadDays)
 			if !asOf.Equal(c.wantAsOf) || !seal.Equal(c.wantSeal) {
 				t.Errorf("pulseSealTimes = %v, %v, want %v, %v", asOf, seal, c.wantAsOf, c.wantSeal)
-			}
-		})
-	}
-}
-
-func TestPulseSeasonClosingRefusalErrors(t *testing.T) {
-	cases := []struct {
-		code string
-		want string
-	}{
-		{"season-closing", "final 2 weeks"},
-		{"season-closing:14", "final 2 weeks"},
-		{"season-closing:2", "final 2 days"},
-		{"season-closing:1", "final day"},
-	}
-	for _, c := range cases {
-		t.Run(c.code, func(t *testing.T) {
-			err := pulseRefusalError(c.code)
-			if !errors.Is(err, ErrPulseSeasonClosing) {
-				t.Fatalf("pulseRefusalError(%q) = %v, want ErrPulseSeasonClosing", c.code, err)
-			}
-			if !strings.Contains(err.Error(), c.want) {
-				t.Errorf("pulseRefusalError(%q) message = %q, want substring %q", c.code, err.Error(), c.want)
 			}
 		})
 	}

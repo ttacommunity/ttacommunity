@@ -508,7 +508,7 @@ func Test2v2ExpectedResultCountsTeammateRating(t *testing.T) {
 				{PlayerID: 4, Name: "Opp2", Team: 2, Result: "finished", Score: &s4},
 			},
 		}
-		applyForwardMatches(&pass, []FinishedMatch{m}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+		applyForwardMatches(&pass, []FinishedMatch{m}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
 		return alice.rating - 1500
 	}
 
@@ -1473,6 +1473,297 @@ func TestRangeSealedNowAndSecondOrderBand(t *testing.T) {
 		}
 		if *aOpen.RangeSealedNow != aSeal.ConservativeRating {
 			t.Errorf("Alpha overall RangeSealedNow = %.1f, want %.1f", *aOpen.RangeSealedNow, aSeal.ConservativeRating)
+		}
+	})
+}
+
+func TestPostSealUncalProtection(t *testing.T) {
+	cases := []struct {
+		name               string
+		calCredits, target int
+		want               float64
+	}{
+		{"5-credit 0", 0, 5, 0.50},
+		{"5-credit 1", 1, 5, 0.40},
+		{"5-credit 2", 2, 5, 0.30},
+		{"5-credit 3", 3, 5, 0.20},
+		{"5-credit 4", 4, 5, 0.10},
+		{"5-credit 5", 5, 5, 0.0},
+		{"4-credit 0", 0, 4, 0.50},
+		{"4-credit 1", 1, 4, 0.375},
+		{"4-credit 4", 4, 4, 0.0},
+		{"3-credit 0", 0, 3, 0.50},
+		{"3-credit 1", 1, 3, 0.50 * (2.0 / 3.0)},
+		{"3-credit 3", 3, 3, 0.0},
+		{"negative clamped", -2, 5, 0.50},
+		{"above target clamped", 7, 5, 0.0},
+		{"zero target returns 0", 0, 0, 0.0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := PostSealUncalProtection(c.calCredits, c.target)
+			if math.Abs(got-c.want) > 1e-9 {
+				t.Errorf("PostSealUncalProtection(%d, %d) = %.6f, want %.6f", c.calCredits, c.target, got, c.want)
+			}
+		})
+	}
+}
+
+func TestPostSealUncalUpsetProtection(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	sealAt := base.Add(14 * 24 * time.Hour)
+	s1, s2, s3 := 1, 2, 3
+	mk1v1 := func(id int64, at time.Time, wID int64, wName string, lID int64, lName string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match1v1,
+			FinishedAt: at,
+			Players: []FinishedPlayer{
+				{PlayerID: wID, Name: wName, Result: "finished", Standing: &s1},
+				{PlayerID: lID, Name: lName, Result: "finished", Standing: &s2},
+			},
+		}
+	}
+	mk3p := func(id int64, at time.Time, p1, p2, p3 int64, n1, n2, n3 string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match3p,
+			FinishedAt: at,
+			Players: []FinishedPlayer{
+				{PlayerID: p1, Name: n1, Result: "finished", Standing: &s1},
+				{PlayerID: p2, Name: n2, Result: "finished", Standing: &s2},
+				{PlayerID: p3, Name: n3, Result: "finished", Standing: &s3},
+			},
+		}
+	}
+	mk2v2 := func(id int64, at time.Time, a1, a2, b1, b2 int64, na1, na2, nb1, nb2 string, fixedA, fixedB bool) FinishedMatch {
+		sc1, sc2 := 100, 50
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match2v2,
+			FinishedAt: at,
+			Players: []FinishedPlayer{
+				{PlayerID: a1, Name: na1, Team: 1, IsFixedPair: fixedA, Result: "finished", Score: &sc1},
+				{PlayerID: a2, Name: na2, Team: 1, IsFixedPair: fixedA, Result: "finished", Score: &sc1},
+				{PlayerID: b1, Name: nb1, Team: 2, IsFixedPair: fixedB, Result: "finished", Score: &sc2},
+				{PlayerID: b2, Name: nb2, Team: 2, IsFixedPair: fixedB, Result: "finished", Score: &sc2},
+			},
+		}
+	}
+	findRow := func(s SeasonStandings, id int64) StandingRow {
+		for _, r := range s.Individual {
+			if r.PlayerID == id {
+				return r
+			}
+		}
+		t.Fatalf("player %d not found", id)
+		return StandingRow{}
+	}
+	eng := NewRatingEngine()
+
+	preSeal1v1 := []FinishedMatch{
+		mk1v1(1, base.Add(1*time.Hour), 1, "Alice", 2, "Bob"),
+		mk1v1(2, base.Add(2*time.Hour), 1, "Alice", 3, "Cara"),
+		mk1v1(3, base.Add(3*time.Hour), 1, "Alice", 4, "Dan"),
+		mk1v1(4, base.Add(4*time.Hour), 2, "Bob", 3, "Cara"),
+		mk1v1(5, base.Add(5*time.Hour), 2, "Bob", 4, "Dan"),
+		mk1v1(6, base.Add(6*time.Hour), 3, "Cara", 4, "Dan"),
+		mk1v1(7, base.Add(7*time.Hour), 4, "Dan", 1, "Alice"),
+		mk1v1(8, base.Add(8*time.Hour), 3, "Cara", 1, "Alice"),
+		mk1v1(9, base.Add(9*time.Hour), 2, "Bob", 1, "Alice"),
+		mk1v1(10, base.Add(10*time.Hour), 3, "Cara", 2, "Bob"),
+		mk1v1(11, base.Add(11*time.Hour), 4, "Dan", 2, "Bob"),
+		mk1v1(12, base.Add(12*time.Hour), 4, "Dan", 3, "Cara"),
+	}
+
+	t.Run("1v1 win vs 0-credit newcomer gives full 100 percent gain and respects opponent cap", func(t *testing.T) {
+		alice := &ratingState{id: 1, name: "Alice", rating: 1550, rd: 100, vol: 0.06, calCredits: 5, hasRD: true}
+		aliceWant := *alice
+		newbie := &ratingState{id: 99, name: "Newbie", rating: 1500, rd: 350, vol: 0.06, calCredits: 0, hasRD: true}
+		res := passResult{
+			indiv:  map[int64]*ratingState{1: alice, 99: newbie},
+			pairs:  map[pairKey]*ratingState{},
+			deltas: map[MatchPlayerKey]MatchDelta{},
+		}
+		applyForwardMatches(&res, []FinishedMatch{
+			mk1v1(100, sealAt.Add(time.Hour), 1, "Alice", 99, "Newbie"),
+		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
+		updateGlicko2(&aliceWant, []oppOutcome{{rating: 1500, rd: 350, score: 1, teamScale: 1, weight: 1}})
+		if math.Abs(alice.rating-aliceWant.rating) > 1e-9 || math.Abs(alice.rd-aliceWant.rd) > 1e-9 {
+			t.Errorf("Alice win vs newcomer = (%.4f, %.4f), want full Glicko-2 (%.4f, %.4f)", alice.rating, alice.rd, aliceWant.rating, aliceWant.rd)
+		}
+
+		// 3 rematches against Alice cap at 2 calibration credits.
+		mCap := append(slices.Clone(preSeal1v1),
+			mk1v1(100, sealAt.Add(time.Hour), 99, "Newbie", 1, "Alice"),
+			mk1v1(101, sealAt.Add(2*time.Hour), 99, "Newbie", 1, "Alice"),
+			mk1v1(102, sealAt.Add(3*time.Hour), 99, "Newbie", 1, "Alice"),
+		)
+		capRes := eng.RateModeAtSeal(Match1v1, mCap, sealAt.Add(4*time.Hour), sealAt)
+		nb := findRow(capRes, 99)
+		if nb.CalibrationGames != 2 || !nb.Provisional {
+			t.Errorf("Newbie after 3 games vs Alice = (cal=%d, prov=%v), want (2, true)", nb.CalibrationGames, nb.Provisional)
+		}
+	})
+
+	t.Run("1v1 loss vs 0-credit newcomer grants free 50 percent protection even without favorite status", func(t *testing.T) {
+		alice := &ratingState{id: 1, name: "Alice", rating: 1550, rd: 100, vol: 0.06, calCredits: 5, hasRD: true}
+		aliceWant := *alice
+		newbie := &ratingState{id: 99, name: "Newbie", rating: 1500, rd: 350, vol: 0.06, calCredits: 0, hasRD: true}
+		newbieWant := *newbie
+		res := passResult{
+			indiv:  map[int64]*ratingState{1: alice, 99: newbie},
+			pairs:  map[pairKey]*ratingState{},
+			deltas: map[MatchPlayerKey]MatchDelta{},
+		}
+		applyForwardMatches(&res, []FinishedMatch{
+			mk1v1(100, sealAt.Add(time.Hour), 99, "Newbie", 1, "Alice"),
+		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
+		updateGlicko2(&aliceWant, []oppOutcome{{rating: 1500, rd: 350, score: 0, teamScale: 1, weight: 0.5}})
+		updateGlicko2(&newbieWant, []oppOutcome{{rating: 1550, rd: 100, score: 1, teamScale: 1, weight: 1.0}})
+		if math.Abs(alice.rating-aliceWant.rating) > 1e-9 || math.Abs(alice.vol-aliceWant.vol) > 1e-9 {
+			t.Errorf("Alice protected loss = (r=%.4f, vol=%.6f), want 50%% protected (r=%.4f, vol=%.6f)", alice.rating, alice.vol, aliceWant.rating, aliceWant.vol)
+		}
+		if res.deltas[MatchPlayerKey{MatchID: 100, PlayerID: 1}].ShieldDelta != 0 || alice.upsetShield != 0 {
+			t.Errorf("expected no shield charge delta, got delta=%d state=%d", res.deltas[MatchPlayerKey{MatchID: 100, PlayerID: 1}].ShieldDelta, alice.upsetShield)
+		}
+		if math.Abs(newbie.rating-newbieWant.rating) > 1e-9 {
+			t.Errorf("Newbie win = %.4f, want full 100%% %.4f", newbie.rating, newbieWant.rating)
+		}
+	})
+
+	t.Run("1v1 loss grows monotonically as opponent calibration increases", func(t *testing.T) {
+		var prevLoss float64
+		for _, credits := range []int{0, 2, 4, 5} {
+			alice := &ratingState{id: 1, name: "Alice", rating: 1550, rd: 100, vol: 0.06, calCredits: 5, hasRD: true}
+			newbie := &ratingState{id: 99, name: "Newbie", rating: 1500, rd: 200, vol: 0.06, calCredits: credits, hasRD: true}
+			res := passResult{
+				indiv:  map[int64]*ratingState{1: alice, 99: newbie},
+				pairs:  map[pairKey]*ratingState{},
+				deltas: map[MatchPlayerKey]MatchDelta{},
+			}
+			applyForwardMatches(&res, []FinishedMatch{
+				mk1v1(100, sealAt.Add(time.Hour), 99, "Newbie", 1, "Alice"),
+			}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
+			loss := 1550 - alice.rating
+			if credits > 0 && loss <= prevLoss {
+				t.Errorf("loss at %d credits (%.4f) should exceed loss at fewer credits (%.4f)", credits, loss, prevLoss)
+			}
+			prevLoss = loss
+		}
+	})
+
+	t.Run("heavy favorite spends zero banked charges at 0 credits and only tops up gap at 4 credits", func(t *testing.T) {
+		fav0 := &ratingState{id: 1, name: "Fav", rating: 2200, rd: 60, vol: 0.06, calCredits: 10, hasRD: true, upsetShield: 5}
+		nb0 := &ratingState{id: 99, name: "Newbie", rating: 1500, rd: 100, vol: 0.06, calCredits: 0, hasRD: true}
+		res0 := passResult{
+			indiv:  map[int64]*ratingState{1: fav0, 99: nb0},
+			pairs:  map[pairKey]*ratingState{},
+			deltas: map[MatchPlayerKey]MatchDelta{},
+		}
+		applyForwardMatches(&res0, []FinishedMatch{
+			mk1v1(100, sealAt.Add(time.Hour), 99, "Newbie", 1, "Fav"),
+		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
+		if fav0.upsetShield != 5 || res0.deltas[MatchPlayerKey{MatchID: 100, PlayerID: 1}].ShieldDelta != 0 {
+			t.Errorf("at 0 credits: shield=%d delta=%d, want 5 (0)", fav0.upsetShield, res0.deltas[MatchPlayerKey{MatchID: 100, PlayerID: 1}].ShieldDelta)
+		}
+
+		fav4 := &ratingState{id: 1, name: "Fav", rating: 2200, rd: 60, vol: 0.06, calCredits: 10, hasRD: true, upsetShield: 5}
+		fav4Want := *fav4
+		nb4 := &ratingState{id: 99, name: "Newbie", rating: 1500, rd: 100, vol: 0.06, calCredits: 4, hasRD: true}
+		res4 := passResult{
+			indiv:  map[int64]*ratingState{1: fav4, 99: nb4},
+			pairs:  map[pairKey]*ratingState{},
+			deltas: map[MatchPlayerKey]MatchDelta{},
+		}
+		applyForwardMatches(&res4, []FinishedMatch{
+			mk1v1(101, sealAt.Add(time.Hour), 99, "Newbie", 1, "Fav"),
+		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
+		updateGlicko2(&fav4Want, []oppOutcome{{rating: 1500, rd: 100, score: 0, teamScale: 1, weight: 0.5}})
+		if fav4.upsetShield != 1 || res4.deltas[MatchPlayerKey{MatchID: 101, PlayerID: 1}].ShieldDelta != -4 {
+			t.Errorf("at 4 credits: shield=%d delta=%d, want 1 (-4)", fav4.upsetShield, res4.deltas[MatchPlayerKey{MatchID: 101, PlayerID: 1}].ShieldDelta)
+		}
+		if math.Abs(fav4.rating-fav4Want.rating) > 1e-9 {
+			t.Errorf("at 4 credits with 4 spent charges: rating=%.4f, want 50%% capped %.4f", fav4.rating, fav4Want.rating)
+		}
+	})
+
+	t.Run("3p gives full gain vs calibrated opponent and 50 percent loss protection vs 0-credit seat", func(t *testing.T) {
+		alice := &ratingState{id: 1, name: "Alice", rating: 1500, rd: 120, vol: 0.06, calCredits: 4, hasRD: true}
+		aliceWant := *alice
+		bob := &ratingState{id: 2, name: "Bob", rating: 1500, rd: 120, vol: 0.06, calCredits: 4, hasRD: true}
+		nb := &ratingState{id: 99, name: "Newbie", rating: 1500, rd: 350, vol: 0.06, calCredits: 0, hasRD: true}
+		res := passResult{
+			indiv:  map[int64]*ratingState{1: alice, 2: bob, 99: nb},
+			pairs:  map[pairKey]*ratingState{},
+			deltas: map[MatchPlayerKey]MatchDelta{},
+		}
+		applyForwardMatches(&res, []FinishedMatch{
+			mk3p(50, sealAt.Add(time.Hour), 99, 1, 2, "Newbie", "Alice", "Bob"),
+		}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p, 0)
+		w3 := glickoDPairWeight(3)
+		updateGlicko2(&aliceWant, []oppOutcome{
+			{rating: 1500, rd: 120, score: 1, teamScale: 1, weight: w3},
+			{rating: 1500, rd: 350, score: 0, teamScale: 1, weight: w3 * 0.5},
+		})
+		if math.Abs(alice.rating-aliceWant.rating) > 1e-9 {
+			t.Errorf("3p Alice rating = %.4f, want %.4f", alice.rating, aliceWant.rating)
+		}
+	})
+
+	t.Run("2v2 individual and fixed pair keep full win gain and get 50 percent loss protection", func(t *testing.T) {
+		run2v2 := func(aliceTeamWins bool) (float64, float64, float64, float64, float64, float64) {
+			a := &ratingState{id: 1, name: "Alice", rating: 1600, rd: 100, vol: 0.06, calCredits: 5, hasRD: true}
+			b := &ratingState{id: 2, name: "Bob", rating: 1600, rd: 100, vol: 0.06, calCredits: 5, hasRD: true}
+			n1 := &ratingState{id: 99, name: "N1", rating: 1500, rd: 350, vol: 0.06, calCredits: 0, hasRD: true}
+			n2 := &ratingState{id: 100, name: "N2", rating: 1500, rd: 350, vol: 0.06, calCredits: 0, hasRD: true}
+			fp := &ratingState{id: 0, name: "Alice", nameB: "Bob", rating: 1600, rd: 100, vol: 0.06, calCredits: 5, hasRD: true}
+			res := passResult{
+				indiv:  map[int64]*ratingState{1: a, 2: b, 99: n1, 100: n2},
+				pairs:  map[pairKey]*ratingState{{low: 1, high: 2}: fp},
+				deltas: map[MatchPlayerKey]MatchDelta{},
+			}
+			m := mk2v2(99, sealAt.Add(time.Hour), 99, 100, 1, 2, "N1", "N2", "Alice", "Bob", true, true)
+			if aliceTeamWins {
+				m = mk2v2(99, sealAt.Add(time.Hour), 1, 2, 99, 100, "Alice", "Bob", "N1", "N2", true, true)
+			}
+			applyForwardMatches(&res, []FinishedMatch{m}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
+			return a.rating, fp.rating, n1.rating, a.vol, fp.vol, n1.vol
+		}
+		aWin, fpWin, _, _, _, _ := run2v2(true)
+		aLoss, fpLoss, n1Win, _, _, _ := run2v2(false)
+
+		sqrt2 := math.Sqrt(2.0)
+		wMate := (1.0 / sqrt2) * glickoG(100.0/glickoScale)
+		aWantWin := &ratingState{rating: 1600, rd: 100, vol: 0.06}
+		updateGlicko2(aWantWin, []oppOutcome{{rating: 1500, rd: 350, score: 1, teamScale: sqrt2, weight: wMate, selfRating: 1600, hasSelfRating: true}})
+		aWantLoss := &ratingState{rating: 1600, rd: 100, vol: 0.06}
+		updateGlicko2(aWantLoss, []oppOutcome{{rating: 1500, rd: 350, score: 0, teamScale: sqrt2, weight: wMate * 0.5, selfRating: 1600, hasSelfRating: true}})
+		fpWantWin := &ratingState{rating: 1600, rd: 100, vol: 0.06}
+		updateGlicko2(fpWantWin, []oppOutcome{{rating: 1500, rd: 350, score: 1, teamScale: 1, weight: 1}})
+		fpWantLoss := &ratingState{rating: 1600, rd: 100, vol: 0.06}
+		updateGlicko2(fpWantLoss, []oppOutcome{{rating: 1500, rd: 350, score: 0, teamScale: 1, weight: 0.5}})
+		n1WantWin := &ratingState{rating: 1500, rd: 350, vol: 0.06}
+		updateGlicko2(n1WantWin, []oppOutcome{{rating: 1600, rd: 100, score: 1, teamScale: sqrt2, weight: (1.0 / sqrt2) * glickoG(350.0/glickoScale), selfRating: 1500, hasSelfRating: true}})
+
+		if math.Abs(aWin-aWantWin.rating) > 1e-9 || math.Abs(fpWin-fpWantWin.rating) > 1e-9 {
+			t.Errorf("2v2 wins = (a=%.4f, fp=%.4f), want full (%.4f, %.4f)", aWin, fpWin, aWantWin.rating, fpWantWin.rating)
+		}
+		if math.Abs(aLoss-aWantLoss.rating) > 1e-9 || math.Abs(fpLoss-fpWantLoss.rating) > 1e-9 {
+			t.Errorf("2v2 losses = (a=%.4f, fp=%.4f), want 50%% protected (%.4f, %.4f)", aLoss, fpLoss, aWantLoss.rating, fpWantLoss.rating)
+		}
+		if math.Abs(n1Win-n1WantWin.rating) > 1e-9 {
+			t.Errorf("2v2 newcomer win = %.4f, want full %.4f", n1Win, n1WantWin.rating)
+		}
+	})
+
+	t.Run("post-seal match against uncalibrated opponent still refreshes inactivity", func(t *testing.T) {
+		m := append(slices.Clone(preSeal1v1), mk1v1(100, base.Add(16*24*time.Hour), 99, "Newbie", 1, "Alice"))
+		without := eng.RateModeAtSeal(Match1v1, preSeal1v1, base.Add(16*24*time.Hour), sealAt)
+		with := eng.RateModeAtSeal(Match1v1, m, base.Add(16*24*time.Hour), sealAt)
+		if findRow(with, 1).InactivityTier >= findRow(without, 1).InactivityTier {
+			t.Errorf("inactivity tier did not drop after post-seal game vs newcomer: with=%d, without=%d",
+				findRow(with, 1).InactivityTier, findRow(without, 1).InactivityTier)
 		}
 	})
 }

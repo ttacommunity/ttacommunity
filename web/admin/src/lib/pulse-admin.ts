@@ -63,6 +63,16 @@ export function parseSealLeadDays(raw: string): number | null {
   return parsed;
 }
 
+/** parseSeasonEndDate validates a datetime-local end value as strictly after startsAtIso and returns its UTC ISO string, or null. */
+export function parseSeasonEndDate(localValue: string, startsAtIso: string): string | null {
+  const trimmed = localValue.trim();
+  if (!trimmed) return null;
+  const end = new Date(trimmed);
+  const startMs = Date.parse(startsAtIso);
+  if (Number.isNaN(end.getTime()) || Number.isNaN(startMs) || end.getTime() <= startMs) return null;
+  return end.toISOString();
+}
+
 /** formatPulseBlockReason turns a stored CGE refusal code into a readable admin label. */
 export function formatPulseBlockReason(reason: string): string {
   if (reason === 'expansion_missing') return 'Missing New Leaders & Wonders expansion';

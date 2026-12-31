@@ -1462,10 +1462,10 @@ export function seasonSealNotice(season: SeasonSealFields): string | null {
   const lead = effectiveSealLeadDays(season);
   if (lead === null || lead === 14) return null;
   if (lead === 0) {
-    return tr('This season has no pre-end entry cutoff — calibration seals when the season ends.');
+    return tr('For this season, calibration seals when the season ends.');
   }
   if (lead === 1) {
-    return tr('For this season, calibration seals and new entries close 1 day before the end.');
+    return tr('For this season, calibration seals 1 day before the end (everyone can still play).');
   }
-  return tr('For this season, calibration seals and new entries close {days} days before the end.', { days: lead });
+  return tr('For this season, calibration seals {days} days before the end (everyone can still play).', { days: lead });
 }

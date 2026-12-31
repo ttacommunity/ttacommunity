@@ -1231,9 +1231,9 @@ describe('effectiveSealLeadDays, ratingBandNote, and seasonSealNotice', () => {
 
   it.each([
     { name: 'default 14 days omits notice', season: long90d(14), want: null },
-    { name: 'disabled (0 days)', season: long90d(0), want: 'This season has no pre-end entry cutoff — calibration seals when the season ends.' },
-    { name: '1 day', season: long90d(1), want: 'For this season, calibration seals and new entries close 1 day before the end.' },
-    { name: '2 days', season: short8d(2), want: 'For this season, calibration seals and new entries close 2 days before the end.' },
+    { name: 'disabled (0 days)', season: long90d(0), want: 'For this season, calibration seals when the season ends.' },
+    { name: '1 day', season: long90d(1), want: 'For this season, calibration seals 1 day before the end (everyone can still play).' },
+    { name: '2 days', season: short8d(2), want: 'For this season, calibration seals 2 days before the end (everyone can still play).' },
   ])('seasonSealNotice: $name', ({ season, want }) => {
     expect(seasonSealNotice(season)).toBe(want);
   });
