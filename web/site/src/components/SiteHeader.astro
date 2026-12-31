@@ -50,7 +50,7 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
       <nav class="sections" aria-label={tr('Sections')}>
         <ul class="section-list">
           {sections.map((s, i) => (
-            <li class="section">
+            <li class="section" data-feature={s.feature} hidden={s.feature !== undefined}>
               {s.href !== undefined ? (
                 <a href={s.href} class:list={['section-name', { current: here?.section === s }]} aria-current={here?.section === s ? 'page' : undefined}>
                   {tr(s.label)}
@@ -75,7 +75,7 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
               {s.pages.length > 0 && (
                 <ul id={`section-${i}`} class="section-pages">
                   {s.pages.map((p) => (
-                    <li>
+                    <li data-feature={p.feature} hidden={p.feature !== undefined}>
                       <a href={p.href} class:list={{ current: here?.page === p }} aria-current={here?.page === p ? (exact(p.href) ? 'page' : 'true') : undefined}>
                         <span class="page-label">
                           {tr(p.label)}
@@ -103,6 +103,19 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
 </header>
 
 <script>
+  import { PUBLIC_API_URL } from 'astro:env/client';
+  import { myFeatures } from '../lib/features';
+
+  // What admin can hide stays out of the menu until the api says this visitor sees it.
+  const hideable = [...document.querySelectorAll<HTMLElement>('[data-feature]')];
+  if (hideable.length > 0) {
+    myFeatures(PUBLIC_API_URL)
+      .then((shown) => {
+        for (const el of hideable) el.hidden = !shown.has(el.dataset.feature ?? '');
+      })
+      .catch(() => undefined);
+  }
+
   const menu = document.getElementById('site-menu');
   const toggle = document.querySelector<HTMLElement>('.nav-toggle');
   const backdrop = document.querySelector('.nav-backdrop');

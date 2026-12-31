@@ -1121,3 +1121,7 @@
 "TTA Pulse","Sign in and link your TTA account to filter to your own games","","Connectez-vous et liez votre compte TTA pour filtrer vos propres parties","","",""
 "TTA Pulse","Every finished TTA Pulse game, by season, mode and player, with scores and replay codes.","","Toutes les parties TTA Pulse terminées, par saison, mode et joueur, avec les scores et les codes de replay.","","",""
 "Menu","Every finished Pulse game, by season, mode and player, with replay codes","","Toutes les parties Pulse terminées, par saison, mode et joueur, avec les codes de replay","","",""
+"Several pages","There is no page here.","","Il n’y a pas de page ici.","","",""
+"Several pages","Only admins and organisers see this page.","","Seuls les administrateurs et les organisateurs voient cette page.","","",""
+"Several pages","Loading this page…","","Chargement de cette page…","","",""
+"Several pages","Could not load this page: {reason}","","Impossible de charger cette page : {reason}","","",""

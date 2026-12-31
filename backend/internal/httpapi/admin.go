@@ -52,6 +52,7 @@ type Admins interface {
 	PulseAdmin
 	InboxAdmin
 	FeedbackAdmin
+	FeatureAdmin
 }
 
 // PulseAdmin manages TTA Pulse seasons, pact violation reports and forfeit rulings.

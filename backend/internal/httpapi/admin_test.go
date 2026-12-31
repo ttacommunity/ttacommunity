@@ -27,6 +27,8 @@ import (
 // fakeAdmins accepts the token "good-<id>" for Discord id <id>, and knows one admin and one organiser.
 // It records each tournament change and audit, and knows one tournament, worlds.
 type fakeAdmins struct {
+	// featureSettings is what FeatureSettings answers (features_test.go).
+	featureSettings map[string]store.FeatureSetting
 	// toSeed is what naming players to seed finds.
 	toSeed store.SeedingPlayers
 	// serverRoles, when set, is the Discord server whose roles let people in.

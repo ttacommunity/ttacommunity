@@ -503,6 +503,11 @@ export function revalidating(fetchFn: typeof fetch = fetch): typeof fetch {
   return (input, init) => fetchFn(input, { ...init, cache: 'no-cache' });
 }
 
+/** Returns the keys of the features open to everyone, of those admin can hide. */
+export async function openFeatures(base: string, fetchFn: typeof fetch = fetch): Promise<string[]> {
+  return (await get<components['schemas']['Features']>(fetchFn, base, '/v1/features')).features;
+}
+
 /** Returns how many visits the site had in its last days, as Cloudflare Web Analytics counts them. */
 export async function siteVisits(base: string, fetchFn: typeof fetch = fetch): Promise<SiteVisits> {
   return get<SiteVisits>(fetchFn, base, '/v1/site/visits');

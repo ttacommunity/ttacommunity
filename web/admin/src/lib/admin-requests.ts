@@ -398,6 +398,11 @@ export const createCommunityEdition = (body: Schemas['CommunityEditionItem']) =>
 export const setCommunityEdition = (slug: string, patch: Schemas['CommunityEditionPatch']) =>
   to(`/api/community/editions/${encodeURIComponent(slug)}`, 'PATCH', patch);
 
+/** features lists the site's features admin can hide. */
+export const features = get('/api/features');
+/** setFeature sets who a feature is shown to. */
+export const setFeature = (feature: string, setting: Schemas['FeatureSetting']) => to(`/api/features/${encodeURIComponent(feature)}`, 'PUT', { setting });
+
 const nostradamus = (slug: string) => `/api/nostradamus/${encodeURIComponent(slug)}`;
 /** nostradamusGames lists the Nostradamus games. */
 export const nostradamusGames = get('/api/nostradamus');

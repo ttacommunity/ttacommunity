@@ -1121,3 +1121,7 @@
 "TTA Pulse","Sign in and link your TTA account to filter to your own games","","登录并关联您的 TTA 账号，即可只看自己的对局","","",""
 "TTA Pulse","Every finished TTA Pulse game, by season, mode and player, with scores and replay codes.","","所有已结束的 TTA Pulse 对局，可按赛季、模式和玩家筛选，附分数和回放码。","","",""
 "Menu","Every finished Pulse game, by season, mode and player, with replay codes","","所有已结束的 Pulse 对局，可按赛季、模式和玩家筛选，附回放码","","",""
+"Several pages","There is no page here.","","这里没有页面。","","",""
+"Several pages","Only admins and organisers see this page.","","只有管理员和组织者能看到此页面。","","",""
+"Several pages","Loading this page…","","正在加载此页面…","","",""
+"Several pages","Could not load this page: {reason}","","无法加载此页面：{reason}","","",""

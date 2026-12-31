@@ -170,6 +170,7 @@ The tables fall into these groups:
 | **Runs** | One row per computation: its ranking, engine version, input fingerprint, status, progress, whether it is protected; and which run each ranking publishes | `rating_runs`, `run_progress`, `current_run` | engine, admin |
 | **Run results** | Everything a run computes, each row keyed by `run_id`: ratings and history per model and format, the 1v1 pairs, each player's record and rank per format and year, their rank at each rating date, and seat statistics, the analysis pages' counts, calibration, titles, tournament standings, boards, records and achievements, the community leaderboard | `player_ratings`, `rating_history`, `pairwise_matches`, `player_year_records`, `player_year_ranks`, `player_period_ranks`, `player_seat_stats`, `seat_tier_stats`, `run_format_counts`, `player_titles`, `tournament_standings`, `points_tables`, `tournament_records`, `community_rankings` | engine |
 | **Admin** | Who may use admin and with which role; an audit of every admin change and of players' changes to their own sign-ins and blitz games, which names members and accounts by id and a change by the fields it set, never a member's details; admins read it on admin's Audit tab | `admins`, `admin_audit` | admin |
+| **Features** | Who each feature admin can hide is shown to | `feature_settings` | admin |
 | **Members and sign-in** | Everyone who takes part in what the community runs, and how players sign in: their accounts, each way in to one, sessions, tournament sign-ups waiting for an account to be linked, and emailed sign-in links | `members`, `accounts`, `logins`, `player_sessions`, `tournament_sign_ups`, `email_links` | load job, admin, players |
 | **Sign-ups on CGE** | CGE's tournaments shared with us, their stages with CGE's state for each and when each started and finished, when CGE was last asked of each tournament, and a stage's players as CGE's API last gave them: CGE's id and login for each, where they stand (invited, asked to join, joined, waiting, declined, blocked, not taking part) and since when, in CGE's order. A stage that takes players is read again each time and its players replaced; one that has started keeps its last read; a finished stage's players are read only when admin asks for them; admin reads them | `cge_sign_up_tournaments`, `cge_sign_up_stages`, `cge_sign_ups` | sync |
 | **Blitz** | Each blitz edition, its entrants, rounds and games, and the Swiss rounds an entrant skips | `blitz_editions`, `blitz_entries`, `blitz_waiting_list`, `blitz_rounds`, `blitz_matches`, `blitz_cge_games`, `blitz_skips` | admin, players |
@@ -236,6 +237,47 @@ script in the browser), and HTML with classes or small components where a
 page needs styled boxes or tables. A new page is a new file.
 Interactive parts write maths the same way, as TeX, through a small
 `<Tex>` component that runs the same KaTeX in the browser.
+
+### Features we can hide
+
+Admin's Features tab shows a feature to nobody (Off), to signed-in admins
+and organisers alone (Admins only), or to everyone (On), with no deploy.
+**Only a feature we may want to hide gets a setting**, such as a large new
+one to try on the live site first. Most changes need none, and each setting
+is one more state to think of.
+
+The API decides. A hidden feature's routes answer 404, and `/v1/features`
+(open to everyone) and `/v1/me` (an admin's own) tell the site what to show.
+A feature nobody has set is off, and so is every one while the settings
+cannot be read. The site's code and this list are public: a setting hides a
+feature, it does not keep it secret.
+
+**To put a feature behind a setting:**
+
+1. Add it to `All` in `backend/internal/features/features.go`: its key, its
+   name and description for admin, and its public and player routes. Admin
+   routes are left out, as only admins and organisers reach them. A public
+   route that changes something belongs under `/v1/me/`, whose gate checks
+   where a request comes from
+2. Give its menu entry, or its whole section, in
+   `web/site/src/lib/nav.ts` `feature: '<key>'`
+3. Wrap each of its pages in `FeaturePage`, and make its requests with the
+   `fetch` that passes on: it sends the session cookie while only admins see
+   the feature
+4. On a page everyone sees, draw a tab, panel, button or link of the
+   feature only when `useFeature(apiUrl, '<key>')` is not null, and make its
+   requests with the `fetchFn` that gives
+
+A field of the feature in an answer everyone gets is not hidden by any of
+this: the setting covers whole routes, and a public answer is cached for
+everyone alike. Leave it in when it tells nothing by itself, or give it a
+route of its own.
+
+**Once it stays**, set it On, then remove the setting in two pull requests:
+the site's part first (steps 2 to 4), then the entry in `All`. The other way
+round, the site hides the feature until its own deploy lands. Its row in
+`feature_settings` does nothing by then; never use the key for another
+feature, which would start with the old setting.
 
 ### Blitz tournaments
 
