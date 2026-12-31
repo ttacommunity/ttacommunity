@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sortRows } from '@ttac/shared/sort';
-import { BLANK, groupsAsked, groupsBlocker, groupsOf, groupText, playerNotes, playerTags, SEED_COLUMNS, seedingBody, timeoutsNote, timeoutText, toCheck, type SeededPlayer, type Timeouts } from './seeding';
+import { BLANK, orderings, stageOf, stagesTakingPlayers, groupsAsked, groupsBlocker, groupsOf, groupText, playerNotes, playerTags, SEED_COLUMNS, seedingBody, timeoutsNote, timeoutText, toCheck, type SeededPlayer, type Timeouts } from './seeding';
 
 const player = (name: string, over: Partial<SeededPlayer> = {}): SeededPlayer => ({ name, given: name, known: true, rank: 1, group: null, timed_out: 0, games: 0, tournament_timed_out: 0, tournament_games: 0, timeouts: [], ...over });
 const timeouts = (over: Partial<Timeouts> = {}): Timeouts => ({ tournament: 'Winter Cup', season: '2026', games: 1, last: false, ...over });
@@ -12,6 +12,10 @@ describe('the request', () => {
   });
   it('may look for timeouts in a tournament', () => {
     expect(seedingBody({ ...form, tournament: 'wimbledon' })).toMatchObject({ tournament: 'wimbledon' });
+  });
+  it('asks for a stage\'s sign-ups in place of names, whatever is typed', () => {
+    expect(seedingBody({ ...form, stage: { cge_tournament: 61, stage: 2 } })).toEqual({ cge_tournament: 61, stage: 2, groups: 30, group_size: 3, ordering: 'ratings', deal: 'snake' });
+    expect(seedingBody({ ...form, names: '', stage: { cge_tournament: 61, stage: 2 } })).not.toBeNull();
   });
   it.each([
     ['no names', { ...form, names: ' \n' }],
@@ -30,7 +34,8 @@ it.each([
   ['2.5', '4', null],
   ['8', '1', null],
   ['8', '65', null],
-  ['257', '4', null],
+  ['1024', '4', 1024],
+  ['1025', '4', null],
 ])('reads %s groups of %s', (groups, size, want) => {
   expect(groupsAsked({ groups, size })).toBe(want);
 });
@@ -42,6 +47,41 @@ it.each([
   [0, 8, 'Give the number of groups to deal the players into.'],
 ])('says why %i groups of 4 are not dealt %i players', (groups, players, want) => {
   expect(groupsBlocker({ groups, group_size: 4 }, players)).toBe(want);
+});
+
+it('offers the stages taking players whose players were read, by name, with how many joined', () => {
+  const counts = { invited: 3, requested: 0, joined: 30, waiting: 2, declined: 1, blocked: 0, not_participating: 0 };
+  const at = '2031-02-01T01:00:00Z';
+  const t = (cge_tournament: number, state: 'preparing' | 'running', read: boolean) => ({
+    cge_tournament, name: `Cup ${cge_tournament}`, state: 'preparing' as const, read_at: at, asked_at: at, stages: 1,
+    latest: { stage: 2, state, players: counts, ...(read ? { players_read_at: at } : {}) },
+  });
+  const none = { cge_tournament: 64, name: 'Cup 64', state: 'preparing' as const, read_at: at, asked_at: at, stages: 0 };
+  expect(stagesTakingPlayers([t(65, 'preparing', true), t(61, 'preparing', true), t(62, 'running', true), t(63, 'preparing', false), none])).toEqual([
+    { cge_tournament: 61, stage: 2, name: 'Cup 61', joined: 30, read_at: at },
+    { cge_tournament: 65, stage: 2, name: 'Cup 65', joined: 30, read_at: at },
+  ]);
+});
+
+it('chooses the stage of the tournament an address names, when the tool offers one', () => {
+  const offered = [{ cge_tournament: 61, stage: 2, name: 'Cup 61', joined: 30, read_at: '2031-02-01T01:00:00Z' }];
+  expect(stageOf(offered, 61)).toEqual({ cge_tournament: 61, stage: 2 });
+  expect(stageOf(offered, 62)).toBeNull();
+  expect(stageOf(offered, null)).toBeNull();
+});
+
+it('calls the third order after what it follows: the names pasted, or CGE\'s order of joining', () => {
+  expect(orderings(false).map((o) => o.label)).toEqual(['Ratings', 'Random', 'As pasted']);
+  expect(orderings(true).map((o) => o.label)).toEqual(['Ratings', 'Random', 'As joined']);
+});
+
+it('says of a stage\'s sign-ups who is new to the site, and their name on CGE when ours differs', () => {
+  expect(playerNotes(player('Zed', { known: false }), true)).toEqual(['New to the site']);
+  expect(playerNotes(player('Ann', { given: 'Ann_On_CGE' }), true)).toEqual(['Ann_On_CGE on CGE']);
+  expect(toCheck({ players: [player('Zed', { known: false })], repeated: ['Twice'] }, true).map((c) => c.label)).toEqual([
+    'New to the site, so with no rank',
+    'Joined with a second CGE account, and counted once',
+  ]);
 });
 
 it('lists the names to check, leaving out what has none', () => {

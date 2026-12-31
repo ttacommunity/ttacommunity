@@ -1,10 +1,11 @@
-/** The Sign-ups tab: CGE's tournaments shared with us, each with its latest stage's players by where they stand, and a button that reads them again. */
+/** The Sign-ups tab: CGE's tournaments shared with us, each with its latest stage's players by where they stand and when a stage of it last finished, and a button that reads them again. */
 import { useEffect, useState } from 'react';
 import Segmented from '@ttac/shared/Segmented';
+import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { count } from '@ttac/shared/numbers';
-import { formatInstant, viewerZone } from '@ttac/shared/time';
+import { formatDate, viewerZone } from '@ttac/shared/time';
 import * as req from '../lib/admin-requests';
-import { fetchLine, tournamentFilters, tournamentHref, tournamentStateLabel, tournamentsShown, type SignUps, type TournamentFilter } from '../lib/cge-sign-ups';
+import { TOURNAMENT_COLUMNS, fetchLine, inOrder, tournamentFilters, tournamentHref, tournamentStateLabel, tournamentsShown, type SignUps, type TournamentFilter } from '../lib/cge-sign-ups';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
 import { CountCells, CountHeaders } from './CgeSignUpCounts';
@@ -24,14 +25,15 @@ export default function CgeSignUpsPanel() {
   const running = signUps !== null && signUps.running;
   const { saving, fetch } = useCgeFetch(load, running);
   const zone = viewerZone();
-  const shown = signUps === null ? [] : tournamentsShown(signUps.tournaments, filter);
+  const [shown, sort, sortBy] = useSort(signUps === null ? [] : inOrder(tournamentsShown(signUps.tournaments, filter)), TOURNAMENT_COLUMNS);
 
   return (
     <AdminCard id="cge-sign-ups-heading" title="Sign-ups">
       <p className="muted">
         The tournaments shared with us on CGE's tournaments website, and who has signed up for the latest stage of each,
-        counted by where each player stands. A name opens its stages. They are read from CGE every night; Fetch now
-        reads the tournaments that are new or changed since.
+        counted by where each player stands. A name opens its stages. Those taking players come first, then those
+        running, then the latest to finish a stage. CGE is asked every night; Fetch now asks again, and reads the
+        tournaments that are new or changed since.
       </p>
       {message !== '' && <LoadNotice message={message} />}
       {signUps !== null && (
@@ -39,7 +41,7 @@ export default function CgeSignUpsPanel() {
           <p>
             {fetchLine(
               running,
-              signUps.tournaments.map((t) => t.read_at),
+              signUps.tournaments.map((t) => t.asked_at),
               zone,
             )}
           </p>
@@ -59,12 +61,16 @@ export default function CgeSignUpsPanel() {
             <AdminTable caption="CGE's tournaments shared with us, each with its latest stage's players">
               <thead>
                 <tr>
-                  <th scope="col">Tournament</th>
+                  <SortHeader col="name" sort={sort} onSort={sortBy}>
+                    Tournament
+                  </SortHeader>
                   <th scope="col">State</th>
                   <th scope="col">Stages</th>
                   <th scope="col">Latest</th>
                   <CountHeaders counts="filling" />
-                  <th scope="col">Read</th>
+                  <SortHeader col="finished" sort={sort} onSort={sortBy}>
+                    Last stage finished
+                  </SortHeader>
                 </tr>
               </thead>
               <tbody>
@@ -77,7 +83,7 @@ export default function CgeSignUpsPanel() {
                     <td>{count(t.stages)}</td>
                     <td>{t.latest === undefined ? '' : `Stage ${t.latest.stage}`}</td>
                     <CountCells stage={t.latest} counts="filling" />
-                    <td>{formatInstant(t.read_at, zone)}</td>
+                    <td>{t.last_finished_at === undefined ? '' : formatDate(t.last_finished_at, zone)}</td>
                   </tr>
                 ))}
               </tbody>

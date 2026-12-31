@@ -177,3 +177,46 @@ func TestSeedingListsTheSeasonsAPlayerTimedOutIn(t *testing.T) {
 		t.Errorf("with no tournament = %d games in it, want 0", p.TournamentGames)
 	}
 }
+
+func TestSeedingAStagesSignUpsTakesThoseWhoJoinedByCGEsID(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "seedsignups")
+	ann, bob := b.n("Ann"), b.n("Bob")
+	addPlayers(t, pool, ann, bob)
+	annID, bobID := cgeIDFrom(ann, "").Subject, cgeIDFrom(bob, "").Subject
+	for name, id := range map[string]string{ann: annID, bob: bobID} {
+		exec(t, pool, "giving a player CGE's id", `
+			WITH ba AS (INSERT INTO import_batches (source) VALUES ('load') RETURNING batch_id)
+			INSERT INTO cge_ids (cge_id, player_id, batch_id) SELECT $2, player_id, batch_id FROM players, ba WHERE name = $1`, name, id)
+	}
+	at := time.Date(2026, 12, 20, 1, 0, 0, 0, time.UTC)
+	writeSignUps(t, pool, at, b.num(71), "Winter Cup", "preparing", listedStage(1, "finished"), readStage(2, "preparing",
+		signedUp(bobID, b.n("Bob_On_CGE"), "invited", 1), signedUp(b.id("new"), b.n("Newcomer"), "joined", 2),
+		signedUp(annID, b.n("Renamed_On_CGE"), "joined", 3), signedUp(b.id("w"), b.n("Waiting"), "waiting", 4),
+		signedUp(b.id("d"), b.n("Declined"), "declined", 5)))
+	a := NewAdminStore(asAdminLogin(t, pool))
+	got, found, err := a.SeedingSignUps(context.Background(), b.num(71), 2, "", time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC))
+	if err != nil || !found {
+		t.Fatalf("SeedingSignUps = found %v, %v", found, err)
+	}
+	type seeded struct {
+		name, given string
+		known       bool
+	}
+	var players []seeded
+	for _, p := range got.Players {
+		players = append(players, seeded{p.Name, p.Given, p.Known})
+		if p.Rank != nil {
+			t.Errorf("%s has rank %d, want none: no run ranks them", p.Name, *p.Rank)
+		}
+	}
+	want := []seeded{{b.n("Newcomer"), b.n("Newcomer"), false}, {ann, b.n("Renamed_On_CGE"), true}}
+	if !slices.Equal(players, want) {
+		t.Errorf("seeded = %+v, want %+v: those who joined, in CGE's order, ours by CGE's id under our name", players, want)
+	}
+	for _, stage := range []int{1, 3} {
+		if _, found, err := a.SeedingSignUps(context.Background(), b.num(71), stage, "", at); err != nil || found {
+			t.Errorf("stage %d, whose players were never read = found %v, %v; want not found", stage, found, err)
+		}
+	}
+}

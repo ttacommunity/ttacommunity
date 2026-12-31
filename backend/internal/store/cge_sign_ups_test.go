@@ -32,7 +32,7 @@ func listedStage(n int, state string) CGESignUpStage { return CGESignUpStage{Num
 func writeSignUps(t *testing.T, pool *pgxpool.Pool, at time.Time, id int, name, state string, stages ...CGESignUpStage) {
 	t.Helper()
 	in := []CGESignUps{{Tournament: id, Name: name, State: state, Stages: stages}}
-	if err := WriteCGESignUps(context.Background(), pool, in, at); err != nil {
+	if err := WriteCGESignUps(context.Background(), pool, in, nil, at); err != nil {
 		t.Fatalf("WriteCGESignUps: %v", err)
 	}
 }
@@ -166,5 +166,56 @@ func TestAdminListsAStagesPlayersWithOurPlayerOfEachCGEAccount(t *testing.T) {
 		if _, found, err := a.CGESignUpPlayers(context.Background(), b.num(66), stage); err != nil || found {
 			t.Errorf("stage %d, whose players were never read = found %v, %v; want not found", stage, found, err)
 		}
+	}
+}
+
+func TestAStagesStartAndFinishAreKeptAsCGEGivesThem(t *testing.T) {
+	pool := db(t)
+	b := build(pool, "signups")
+	day := func(d int) *time.Time { at := time.Date(2031, 3, d, 12, 0, 0, 0, time.UTC); return &at }
+	writeSignUps(t, pool, *day(20), b.num(67), "Dated League", "between_stages",
+		CGESignUpStage{Number: 1, State: "finished", StartedAt: day(1), FinishedAt: day(5)},
+		CGESignUpStage{Number: 2, State: "finished", StartedAt: day(6), FinishedAt: day(9)},
+		CGESignUpStage{Number: 3, State: "preparing"})
+	a := &AdminStore{pool: pool}
+	tournament, stages, found, err := a.CGESignUpStages(context.Background(), b.num(67))
+	if err != nil || !found || len(stages) != 3 {
+		t.Fatalf("CGESignUpStages = %+v, found %v, %v; want 3 stages", stages, found, err)
+	}
+	if s := stages[2]; s.StartedAt == nil || !s.StartedAt.Equal(*day(1)) || s.FinishedAt == nil || !s.FinishedAt.Equal(*day(5)) {
+		t.Errorf("stage 1 ran from %v to %v, want %v to %v", s.StartedAt, s.FinishedAt, day(1), day(5))
+	}
+	if s := stages[0]; s.StartedAt != nil || s.FinishedAt != nil {
+		t.Errorf("stage 3, which has not started, ran from %v to %v, want neither", s.StartedAt, s.FinishedAt)
+	}
+	if tournament.LastFinishedAt == nil || !tournament.LastFinishedAt.Equal(*day(9)) {
+		t.Errorf("the tournament's last finish = %v, want %v, its latest stage's to finish", tournament.LastFinishedAt, day(9))
+	}
+	all, err := a.CGESignUpTournaments(context.Background())
+	if err != nil {
+		t.Fatalf("CGESignUpTournaments: %v", err)
+	}
+	i := slices.IndexFunc(all, func(row CGESignUpTournament) bool { return row.Tournament == b.num(67) })
+	if i < 0 || all[i].LastFinishedAt == nil || !all[i].LastFinishedAt.Equal(*day(9)) {
+		t.Errorf("the list has the tournament's last finish as %+v, want %v", all, day(9))
+	}
+}
+
+func TestATournamentKeepsWhenCGEWasLastAskedOfIt(t *testing.T) {
+	pool := db(t)
+	b := build(pool, "signups")
+	read, asked := time.Date(2031, 2, 1, 1, 0, 0, 0, time.UTC), time.Date(2031, 2, 2, 1, 0, 0, 0, time.UTC)
+	writeSignUps(t, pool, read, b.num(68), "Quiet Cup", "preparing", listedStage(1, "preparing"))
+	a := &AdminStore{pool: pool}
+	got, _, _, err := a.CGESignUpStages(context.Background(), b.num(68))
+	if err != nil || !got.AskedAt.Equal(read) {
+		t.Fatalf("after a read, CGE was last asked at %v, %v; want %v", got.AskedAt, err, read)
+	}
+	if err := WriteCGESignUps(context.Background(), pool, nil, []int{b.num(68)}, asked); err != nil {
+		t.Fatalf("WriteCGESignUps: %v", err)
+	}
+	got, _, _, err = a.CGESignUpStages(context.Background(), b.num(68))
+	if err != nil || !got.AskedAt.Equal(asked) || !got.ReadAt.Equal(read) {
+		t.Errorf("after CGE listed it unchanged: asked at %v, read at %v, %v; want asked at %v, still read at %v", got.AskedAt, got.ReadAt, err, asked, read)
 	}
 }

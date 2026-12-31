@@ -4757,9 +4757,13 @@ export interface paths {
          * Seed a list of players and deal them into groups (admins and organisers)
          * @description Stores nothing: asking again draws its lots again. A name is the
          *     player so named now, else the one who last went by it; one that is
-         *     nobody's here is seeded too, as a team's is. The players are dealt
-         *     only when they fill the groups. 404 for an unknown tournament. The
-         *     Origin must be the admin site.
+         *     nobody's here is seeded too, as a team's is. In place of names it
+         *     seeds those who joined a stage on CGE's tournaments website, as last
+         *     read from CGE's API: each is our player of that CGE account, and one
+         *     we do not hold is seeded by their CGE login with no rank; "pasted"
+         *     is then CGE's order. The players are dealt only when they fill the
+         *     groups. 404 for an unknown tournament and for a stage whose players
+         *     were never read. The Origin must be the admin site.
          */
         post: operations["postAdminSeeding"];
         delete?: never;
@@ -5893,9 +5897,19 @@ export interface components {
             state: components["schemas"]["CgeTournamentState"];
             /**
              * Format: date-time
-             * @description When the tournament's stages were last listed
+             * @description When the tournament's stages were last listed, which is when CGE last had it as changed
              */
             read_at: string;
+            /**
+             * Format: date-time
+             * @description When CGE was last asked of the tournament, whether or not it had changed
+             */
+            asked_at: string;
+            /**
+             * Format: date-time
+             * @description When the last of its stages to finish did, by CGE; absent when none has
+             */
+            last_finished_at?: string;
             /** @description How many of its stages are past planning */
             stages: number;
             latest?: components["schemas"]["AdminCgeSignUpStage"];
@@ -5911,6 +5925,16 @@ export interface components {
             /** @description The stage's number in its tournament, from 1 */
             stage: number;
             state: components["schemas"]["CgeStageState"];
+            /**
+             * Format: date-time
+             * @description When CGE says the stage started; absent until it has
+             */
+            started_at?: string;
+            /**
+             * Format: date-time
+             * @description When CGE says the stage finished; absent until it has
+             */
+            finished_at?: string;
             /**
              * Format: date-time
              * @description When the stage's players were last read; absent when they never were
@@ -10386,8 +10410,12 @@ export interface components {
          */
         SeedingDeal: "snake" | "pots" | "together" | "random";
         SeedingRequest: {
-            /** @description The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters */
-            names: string;
+            /** @description The names of players, or teams, separated by commas or new lines; at most 4096, each of at most 100 characters. Either these or cge_tournament and stage */
+            names?: string;
+            /** @description CGE's id of the tournament whose stage's joined players to seed in place of names, with stage */
+            cge_tournament?: number;
+            /** @description With cge_tournament, the number of the stage whose joined players to seed; its players must have been read */
+            stage?: number;
             /** @description How many groups to deal them into; 0 for none, only seeding them */
             groups: number;
             /** @description The players a group holds, 2 to 64 */

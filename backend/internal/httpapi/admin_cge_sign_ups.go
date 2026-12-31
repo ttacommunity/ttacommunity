@@ -22,7 +22,7 @@ func (s *server) syncRunning(ctx context.Context) bool {
 func signUpStage(st store.CGESignUpCounts) AdminCgeSignUpStage {
 	n := st.Players
 	return AdminCgeSignUpStage{
-		Stage: st.Stage, State: CgeStageState(st.State), PlayersReadAt: st.PlayersReadAt,
+		Stage: st.Stage, State: CgeStageState(st.State), StartedAt: st.StartedAt, FinishedAt: st.FinishedAt, PlayersReadAt: st.PlayersReadAt,
 		Players: CgeSignUpCounts{Invited: n["invited"], Requested: n["requested"], Joined: n["joined"], Waiting: n["waiting"],
 			Declined: n["declined"], Blocked: n["blocked"], NotParticipating: n["not_participating"]},
 	}
@@ -30,7 +30,8 @@ func signUpStage(st store.CGESignUpCounts) AdminCgeSignUpStage {
 
 // signUpTournament is a tournament of CGE's with its latest stage, as the API gives it.
 func signUpTournament(t store.CGESignUpTournament) AdminCgeSignUpTournament {
-	out := AdminCgeSignUpTournament{CgeTournament: t.Tournament, Name: t.Name, State: CgeTournamentState(t.State), ReadAt: t.ReadAt, Stages: t.Stages}
+	out := AdminCgeSignUpTournament{CgeTournament: t.Tournament, Name: t.Name, State: CgeTournamentState(t.State), ReadAt: t.ReadAt,
+		AskedAt: t.AskedAt, LastFinishedAt: t.LastFinishedAt, Stages: t.Stages}
 	if t.Latest != nil {
 		latest := signUpStage(*t.Latest)
 		out.Latest = &latest

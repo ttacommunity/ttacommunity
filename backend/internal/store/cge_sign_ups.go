@@ -20,12 +20,14 @@ type CGESignUps struct {
 	Stages     []CGESignUpStage
 }
 
-// CGESignUpStage is a stage CGE lists, with its state. Read says its players were read: Players, in CGE's order.
+// CGESignUpStage is a stage CGE lists, with its state and when CGE says it started and finished (nil until it
+// has). Read says its players were read: Players, in CGE's order.
 type CGESignUpStage struct {
-	Number  int
-	State   string
-	Read    bool
-	Players []cge.StagePlayer
+	Number                int
+	State                 string
+	StartedAt, FinishedAt *time.Time
+	Read                  bool
+	Players               []cge.StagePlayer
 }
 
 // CGESignUpsRead is what we hold of a tournament's sign-ups: when its stages were listed, and each stage held, by
@@ -41,17 +43,19 @@ type CGESignUpStageHeld struct {
 	PlayersRead bool
 }
 
-// WriteCGESignUps records each tournament of read as read at now, with its stages' states, and replaces the
-// players held of each stage whose players were read. A stage listed without its players keeps those held.
-func WriteCGESignUps(ctx context.Context, pool *pgxpool.Pool, read []CGESignUps, now time.Time) error {
+// WriteCGESignUps records each tournament of read as read at now, with its stages' states and dates, and replaces
+// the players held of each stage whose players were read. A stage listed without its players keeps those held.
+// CGE was asked of each of them at now, and of the tournaments unchanged, which it listed as not changed.
+func WriteCGESignUps(ctx context.Context, pool *pgxpool.Pool, read []CGESignUps, unchanged []int, now time.Time) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("starting to write the sign-ups: %w", err)
 	}
 	defer tx.Rollback(ctx)
 	for _, t := range read {
-		if _, err := tx.Exec(ctx, `INSERT INTO cge_sign_up_tournaments (cge_tournament, name, cge_state, read_at) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (cge_tournament) DO UPDATE SET name = excluded.name, cge_state = excluded.cge_state, read_at = excluded.read_at`,
+		if _, err := tx.Exec(ctx, `INSERT INTO cge_sign_up_tournaments (cge_tournament, name, cge_state, read_at, asked_at) VALUES ($1, $2, $3, $4, $4)
+			ON CONFLICT (cge_tournament) DO UPDATE SET name = excluded.name, cge_state = excluded.cge_state, read_at = excluded.read_at,
+				asked_at = excluded.asked_at`,
 			t.Tournament, t.Name, t.State, now); err != nil {
 			return fmt.Errorf("recording the read of CGE tournament %d's sign-ups: %w", t.Tournament, err)
 		}
@@ -61,17 +65,21 @@ func WriteCGESignUps(ctx context.Context, pool *pgxpool.Pool, read []CGESignUps,
 			}
 		}
 	}
+	if _, err := tx.Exec(ctx, "UPDATE cge_sign_up_tournaments SET asked_at = $2 WHERE cge_tournament = ANY($1)", unchanged, now); err != nil {
+		return fmt.Errorf("recording that CGE was asked of the unchanged tournaments: %w", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("committing the sign-ups: %w", err)
 	}
 	return nil
 }
 
-// writeSignUpStage records st's state and, when its players were read, replaces those held with them, in their
-// order, as read at now.
+// writeSignUpStage records st's state and dates and, when its players were read, replaces those held with them, in
+// their order, as read at now.
 func writeSignUpStage(ctx context.Context, tx pgx.Tx, tournament int, st CGESignUpStage, now time.Time) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO cge_sign_up_stages (cge_tournament, stage_number, cge_state) VALUES ($1, $2, $3)
-		ON CONFLICT (cge_tournament, stage_number) DO UPDATE SET cge_state = excluded.cge_state`, tournament, st.Number, st.State); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO cge_sign_up_stages (cge_tournament, stage_number, cge_state, started_at, finished_at) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (cge_tournament, stage_number) DO UPDATE SET cge_state = excluded.cge_state, started_at = excluded.started_at,
+			finished_at = excluded.finished_at`, tournament, st.Number, st.State, st.StartedAt, st.FinishedAt); err != nil {
 		return err
 	}
 	if !st.Read {
@@ -126,25 +134,33 @@ func CGESignUpsHeld(ctx context.Context, pool *pgxpool.Pool) (map[int]CGESignUps
 	return held, nil
 }
 
-// CGESignUpCounts is a stage as admin lists it: its number, CGE's state for it, when its players were read (nil
-// when they never were) and how many of them have each status (a status of none is left out).
+// CGESignUpCounts is a stage as admin lists it: its number, CGE's state for it, when CGE says it started and
+// finished (nil until it has), when its players were read (nil when they never were) and how many of them have
+// each status (a status of none is left out).
 type CGESignUpCounts struct {
-	Stage         int
-	State         string
-	PlayersReadAt *time.Time
-	Players       map[string]int
+	Stage                 int
+	State                 string
+	StartedAt, FinishedAt *time.Time
+	PlayersReadAt         *time.Time
+	Players               map[string]int
 }
 
 // CGESignUpTournament is a tournament whose stages were listed: CGE's id, name and state for it, when it was
-// read, how many of its stages are past planning, and the latest of those (nil when it has none).
+// read and when CGE was last asked of it, when the last of its stages to finish did (nil when none has), how many
+// of its stages are past planning, and the latest of those (nil when it has none).
 type CGESignUpTournament struct {
-	Tournament int
-	Name       string
-	State      string
-	ReadAt     time.Time
-	Stages     int
-	Latest     *CGESignUpCounts
+	Tournament     int
+	Name           string
+	State          string
+	ReadAt         time.Time
+	AskedAt        time.Time
+	LastFinishedAt *time.Time
+	Stages         int
+	Latest         *CGESignUpCounts
 }
+
+// lastFinished is, for the tournament t of a query, when the last of its stages to finish did.
+const lastFinished = `(SELECT max(x.finished_at) FROM cge_sign_up_stages x WHERE x.cge_tournament = t.cge_tournament)`
 
 // signUpCounts is, for the stage s of a query, its players by status as JSON.
 const signUpCounts = `coalesce((SELECT jsonb_object_agg(status, n) FROM (
@@ -154,9 +170,9 @@ const signUpCounts = `coalesce((SELECT jsonb_object_agg(status, n) FROM (
 // CGESignUpTournaments lists every tournament whose stages were listed, the one read last first.
 func (a *AdminStore) CGESignUpTournaments(ctx context.Context) ([]CGESignUpTournament, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT t.cge_tournament, t.name, t.cge_state, t.read_at,
+		SELECT t.cge_tournament, t.name, t.cge_state, t.read_at, t.asked_at, `+lastFinished+`,
 		       (SELECT count(*) FROM cge_sign_up_stages x WHERE x.cge_tournament = t.cge_tournament AND x.cge_state <> 'planned'),
-		       s.stage_number, s.cge_state, s.players_read_at, `+signUpCounts+`
+		       s.stage_number, s.cge_state, s.started_at, s.finished_at, s.players_read_at, `+signUpCounts+`
 		FROM cge_sign_up_tournaments t
 		LEFT JOIN LATERAL (SELECT * FROM cge_sign_up_stages x WHERE x.cge_tournament = t.cge_tournament AND x.cge_state <> 'planned'
 		                   ORDER BY x.stage_number DESC LIMIT 1) s ON true
@@ -169,7 +185,8 @@ func (a *AdminStore) CGESignUpTournaments(ctx context.Context) ([]CGESignUpTourn
 		var stage *int
 		var state *string
 		var c CGESignUpCounts
-		if err := row.Scan(&t.Tournament, &t.Name, &t.State, &t.ReadAt, &t.Stages, &stage, &state, &c.PlayersReadAt, &c.Players); err != nil {
+		if err := row.Scan(&t.Tournament, &t.Name, &t.State, &t.ReadAt, &t.AskedAt, &t.LastFinishedAt, &t.Stages, &stage, &state,
+			&c.StartedAt, &c.FinishedAt, &c.PlayersReadAt, &c.Players); err != nil {
 			return t, err
 		}
 		if stage != nil {
@@ -188,22 +205,22 @@ func (a *AdminStore) CGESignUpTournaments(ctx context.Context) ([]CGESignUpTourn
 // listed.
 func (a *AdminStore) CGESignUpStages(ctx context.Context, tournament int) (CGESignUpTournament, []CGESignUpCounts, bool, error) {
 	t := CGESignUpTournament{Tournament: tournament}
-	err := a.pool.QueryRow(ctx, "SELECT name, cge_state, read_at FROM cge_sign_up_tournaments WHERE cge_tournament = $1", tournament).
-		Scan(&t.Name, &t.State, &t.ReadAt)
+	err := a.pool.QueryRow(ctx, "SELECT t.name, t.cge_state, t.read_at, t.asked_at, "+lastFinished+" FROM cge_sign_up_tournaments t WHERE t.cge_tournament = $1", tournament).
+		Scan(&t.Name, &t.State, &t.ReadAt, &t.AskedAt, &t.LastFinishedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, nil, false, nil
 	}
 	if err != nil {
 		return t, nil, false, fmt.Errorf("reading the tournament's sign-ups: %w", err)
 	}
-	rows, err := a.pool.Query(ctx, `SELECT s.stage_number, s.cge_state, s.players_read_at, `+signUpCounts+`
+	rows, err := a.pool.Query(ctx, `SELECT s.stage_number, s.cge_state, s.started_at, s.finished_at, s.players_read_at, `+signUpCounts+`
 		FROM cge_sign_up_stages s WHERE s.cge_tournament = $1 ORDER BY s.stage_number DESC`, tournament)
 	if err != nil {
 		return t, nil, false, fmt.Errorf("reading the tournament's stages: %w", err)
 	}
 	stages, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (CGESignUpCounts, error) {
 		var c CGESignUpCounts
-		return c, row.Scan(&c.Stage, &c.State, &c.PlayersReadAt, &c.Players)
+		return c, row.Scan(&c.Stage, &c.State, &c.StartedAt, &c.FinishedAt, &c.PlayersReadAt, &c.Players)
 	})
 	if err != nil {
 		return t, nil, false, fmt.Errorf("reading the tournament's stages: %w", err)

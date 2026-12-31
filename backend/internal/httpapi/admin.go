@@ -315,9 +315,11 @@ type BlitzAdmin interface {
 	SetBlitzStartingRanks(ctx context.Context, slug, edition string, ranks map[int64]int, fixedBy string) error
 }
 
-// SeedingAdmin reads the players an organiser names to seed.
+// SeedingAdmin reads the players an organiser names to seed, or those who joined a stage on CGE.
 type SeedingAdmin interface {
 	SeedingPlayers(ctx context.Context, names []string, tournament string, now time.Time) (store.SeedingPlayers, error)
+	// SeedingSignUps reads those who joined a stage of CGE's; false when its players were never read.
+	SeedingSignUps(ctx context.Context, cgeTournament, stage int, tournament string, now time.Time) (store.SeedingPlayers, bool, error)
 }
 
 // MemberAdmin is the community's members: listed, added (returning the id), changed, banned and unbanned, removed.
