@@ -28,14 +28,15 @@ _COUNTED = "(m.state = 'played' OR (m.state = 'never_played' AND 'timed_out' = A
 
 class Pool(NamedTuple):
     """How a pool in two parts qualifies: the first part's points that skip the second, how many go on from the first
-    (everyone level with the last too), how many get through in all, the time-outs that put a player out, and the
-    most points a game of each size gives."""
+    (everyone level with the last too), how many get through in all, the time-outs that put a player out, the
+    most points a game of each size gives, and how many skip the second part short of its points."""
 
     skip_points: float
     first_places: int
     places: int
     timeouts: int
     best: dict[int, float]
+    skip_more: int = 0
 
 
 class Line(NamedTuple):
@@ -75,10 +76,26 @@ def group_table(games: Games, tiebreaks: Tiebreaks, ruleset: Ruleset) -> list[Li
     return _lines(games, keys, ranked_by)
 
 
-def pool_table(first: Games, second: Games, pool: Pool) -> list[Line]:
+def _whole_batch_timeouts(batches: Sequence[Games]) -> set[Player]:
+    """Returns who ran out of time in every game of one of batches, given in the order played, and has no game of a
+    later one: the organisers may keep a player in. A batch has as many games each as anyone has finished of it."""
+    out: dict[Player, int] = {}
+    last: dict[Player, int] = {}
+    for n, games in enumerate(batches):
+        seats = [s for seats in games for s in seats]
+        played = Counter(s.player for s in seats)
+        timed_out = Counter(s.player for s in seats if s.outcome == "timed_out")
+        size = max(played.values(), default=0)
+        last.update(dict.fromkeys(played, n))
+        out.update({q: n for q, count in timed_out.items() if count == size})
+    return {q for q, n in out.items() if last[q] == n}
+
+
+def pool_table(first: Games, second: Games, pool: Pool, batches: Sequence[Games] = ()) -> list[Line]:  # fmt: skip
     """Returns every player of a pool in order: those the first part sent through, those playing the second, then
     those out, each by points over both parts, fewer time-outs, and the share of the points they could have that
-    their opponents scored. Before the second part starts, everyone is together."""
+    their opponents scored. Before the second part starts, everyone is together. batches are both parts' games as they
+    were dealt, for who ran out of time in a whole one."""
     games = [*first, *second]
     points = _points(games)
     timeouts = Counter(
@@ -88,14 +105,17 @@ def pool_table(first: Games, second: Games, pool: Pool) -> list[Line]:
     standing: dict[Player, str] = {}
     if second:
         before = _points(first)
+        gone = _whole_batch_timeouts(batches)
         ordered = sorted(before.values(), reverse=True)
         cut = ordered[min(pool.first_places, len(ordered)) - 1] if ordered else 0.0
         for q in points:
             had = before.get(q, 0.0)
-            if timeouts[q] >= pool.timeouts or had < cut:
+            if timeouts[q] >= pool.timeouts or had < cut or q in gone:
                 standing[q] = "out"
             else:
                 standing[q] = "through" if had >= pool.skip_points else "contending"
+        next_up = [x.player for x in pool_table(first, [], pool) if standing[x.player] == "contending"]  # fmt: skip
+        standing.update(dict.fromkeys(next_up[: pool.skip_more], "through"))
     order = {"through": 0, "contending": 1, "out": 2}
     keys: dict[Player, tuple[float, ...]] = {
         q: (
@@ -230,11 +250,13 @@ def _group_rows(conn: DictConnection) -> list[dict]:
         several AS (SELECT group_id FROM played GROUP BY group_id HAVING count(*) > 2 AND max(games) > 1),
         waiting AS (SELECT DISTINCT group_id FROM tabled JOIN games g USING (group_id) WHERE g.state IN ('prepared', 'running'))
         SELECT m.tournament_id, m.stage_id, m.group_id, tabled.over AND w.group_id IS NULL AS finished,
-               pool.skip_points, pool.first_places, pool.places AS pool_places, pool.timeouts, pool.first_part, pool.second_part,
+               pool.skip_points, pool.skip_more, pool.first_places, pool.places AS pool_places, pool.timeouts, pool.first_part, pool.second_part,
                pool.second_part IS NOT NULL AND strpos(g.cge_name, pool.second_part) > 0 AS second,
+               g.batch, min(m.date) FILTER (WHERE m.state = 'played') OVER (PARTITION BY m.group_id, g.batch) AS batch_started,
                ss.points_2p, ss.points_3p, ss.points_4p, {_RULESET_COLUMNS}, {SEAT_COLUMNS}
         FROM several JOIN tabled USING (group_id) LEFT JOIN waiting w USING (group_id) JOIN game_lines m USING (group_id)
-        JOIN games g USING (game_id) JOIN stage_settings ss ON ss.stage_id = m.stage_id
+        JOIN (SELECT game_id, cge_name, regexp_replace(cge_name, '[0-9]+$', '') AS batch FROM games) g USING (game_id)
+        JOIN stage_settings ss ON ss.stage_id = m.stage_id
         JOIN tournaments t ON t.tournament_id = m.tournament_id JOIN series se ON se.series_id = t.series_id {_RULESET}
         LEFT JOIN stage_pools pool ON pool.stage_id = m.stage_id
         WHERE {_COUNTED} ORDER BY m.group_id, m.date, m.game_id
@@ -302,11 +324,13 @@ def _tables_of(rows: Sequence[dict]) -> list[tuple[str | None, bool, list[Line]]
         return [(None, over, group_table(games, _tiebreaks_of(rows[0]), _ruleset_of(rows[0])))]  # fmt: skip
     r = rows[0]
     best = {n: r[f"points_{n}p"][0] for n in (2, 3, 4) if r[f"points_{n}p"]}
-    pool = Pool(r["skip_points"], r["first_places"], r["pool_places"], r["timeouts"], best)  # fmt: skip
+    pool = Pool(r["skip_points"], r["first_places"], r["pool_places"], r["timeouts"], best, r["skip_more"])  # fmt: skip
     first = [seats_of(r) for r in rows if not r["second"]]
     second = [seats_of(r) for r in rows if r["second"]]
     tables: list[tuple[str | None, bool, list[Line]]] = []
-    tables.append((None, over, pool_table(first, second, pool)))
+    dealt = sorted((r for r in rows if r["batch_started"]), key=lambda r: r["batch_started"])  # fmt: skip
+    batches = [[seats_of(r) for r in batch] for _, batch in _by(dealt, "batch")]
+    tables.append((None, over, pool_table(first, second, pool, batches)))
     if first and second:
         tables.append((r["first_part"], True, pool_table(first, [], pool)))
         tables.append((r["second_part"], over, pool_table(second, [], pool)))
