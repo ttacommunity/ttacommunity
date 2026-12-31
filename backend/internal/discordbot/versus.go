@@ -56,13 +56,13 @@ func VersusText(name, other string, format int, t Tally, site string) string {
 	text += fmt.Sprintf(" · %d games", t.Games)
 	if l := t.Last; l != nil {
 		text += fmt.Sprintf("\nLast met %s, %s (%d-player): %s %s, %s %s", l.Date.Format(time.DateOnly),
-			EscapeMarkdown(l.Tournament), l.PlayerCount, a, ordinal(l.NamePlace), b, ordinal(l.OtherPlace))
+			EscapeMarkdown(l.Tournament), l.PlayerCount, a, Ordinal(l.NamePlace), b, Ordinal(l.OtherPlace))
 	}
 	return text + "\n<" + PlayerURL(site, name) + ">"
 }
 
-// ordinal writes a place as 1st, 2nd, 3rd, 4th…
-func ordinal(n int) string {
+// Ordinal writes a place as 1st, 2nd, 3rd, 4th…
+func Ordinal(n int) string {
 	suffix := "th"
 	if n%100 < 11 || n%100 > 13 {
 		switch n % 10 {

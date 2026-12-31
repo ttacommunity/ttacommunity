@@ -138,11 +138,39 @@ type RunNotice struct {
 	Link                     string
 }
 
-// ListNews is a monthly rating list as its news gives it: the month it is named for ("2027-01") and its ten
-// best players, as the site's leaderboard first shows them.
+// ListNews is a monthly rating list as its news gives it: the month it is named for ("2027-01"), how its board
+// moved, and what was won and played in the month it closes (Closed is that month's last day).
 type ListNews struct {
-	Month string
-	Top   []string
+	Month  string
+	Closed time.Time
+	ListMoves
+	Champions      []MonthChampion
+	Games, Players int
+}
+
+// ListMoves is how a month's board, as the site's leaderboard first shows it, moved from the month before: its ten
+// best players, who left the top 10, who gained most in the top 100 (nil when nobody gained) and who is new there.
+type ListMoves struct {
+	Top, Out []ListPlace
+	Climber  *ListPlace
+	New      []ListPlace
+}
+
+// ListPlace is a player's place on a month's board (0 for one no longer on it), their place the month before (0 for
+// one not on it then), and their conservative rating and its change. With no month before, Was is Place.
+type ListPlace struct {
+	Name             string
+	Country          *string
+	Place, Was       int
+	CRating, Changed float64
+}
+
+// MonthChampion is who won a tournament's season in a month: a player, those sharing it, or a team's two under its
+// name.
+type MonthChampion struct {
+	Tournament string
+	Players    []string
+	Team       string
 }
 
 // TopTenChange is how a top 10 changed: its new number one ("" when the same) and who came in and went out, in

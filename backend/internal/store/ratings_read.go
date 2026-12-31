@@ -220,6 +220,25 @@ func (r *RatingsReader) RunListDay(ctx context.Context, run int64) (*time.Time, 
 	return &day, nil
 }
 
+// MonthPlayed returns how many games a published run rated with a date from first to last, and how many players
+// played them.
+func (r *RatingsReader) MonthPlayed(ctx context.Context, run int64, first, last time.Time) (games, players int, err error) {
+	if err := r.requirePublished(ctx, run); err != nil {
+		return 0, 0, err
+	}
+	err = r.pool.QueryRow(ctx, `
+		WITH played AS (
+			SELECT match_id, player_a, player_b FROM pairwise_matches
+			WHERE run_id = $1 AND glicko_eligible AND date BETWEEN $2 AND $3)
+		SELECT (SELECT count(DISTINCT match_id) FROM played),
+		       (SELECT count(*) FROM (SELECT player_a FROM played UNION SELECT player_b FROM played) p)`,
+		run, first, last).Scan(&games, &players)
+	if err != nil {
+		return 0, 0, fmt.Errorf("counting run %d's games of a month: %w", run, err)
+	}
+	return games, players, nil
+}
+
 // ListDates returns when the monthly list a published run holds was first published and last corrected: nil
 // for a list never recorded (a run that kept none), and for one never corrected.
 func (r *RatingsReader) ListDates(ctx context.Context, run int64) (published, corrected *time.Time, err error) {
