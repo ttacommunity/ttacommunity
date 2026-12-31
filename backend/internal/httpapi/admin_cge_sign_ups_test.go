@@ -35,9 +35,9 @@ func (f *fakeAdmins) CGESignUpStages(_ context.Context, tournament int) (store.C
 	return store.CGESignUpTournament{}, nil, false, nil
 }
 
-func (f *fakeAdmins) CGESignUpPlayers(_ context.Context, tournament, stage int) ([]store.CGESignUpPlayer, bool, error) {
+func (f *fakeAdmins) CGESignUpPlayers(_ context.Context, tournament, stage int, _ time.Time) (store.CGESignUpPlayers, bool, error) {
 	_, _, found, _ := f.CGESignUpStages(context.Background(), tournament)
-	return f.signUpPlayers, found && stage == 1, nil
+	return store.CGESignUpPlayers{Series: f.signUpSeries, Players: f.signUpPlayers}, found && stage == 1, nil
 }
 
 func (f *fakeAdmins) StartSignUpsFetch(_ context.Context, tournament, stage int) (string, error) {
@@ -104,7 +104,9 @@ func TestATournamentsStagesSayWhetherTheirPlayersWereRead(t *testing.T) {
 func TestAStagesPlayersAreListedWithOurPlayerWhereWeHoldOne(t *testing.T) {
 	f := summerCup()
 	f.signUpPlayers = []store.CGESignUpPlayer{
-		{Login: "Ann_On_CGE", Player: "Ann_Invented", Status: "joined", ChangedAt: time.Date(2031, 1, 2, 0, 0, 0, 0, time.UTC)},
+		{Login: "Ann_On_CGE", Player: "Ann_Invented", Status: "joined", ChangedAt: time.Date(2031, 1, 2, 0, 0, 0, 0, time.UTC),
+			PlayerTimeouts: store.PlayerTimeouts{TimedOut: 2, Games: 9, TournamentTimedOut: 1, TournamentGames: 4,
+				Timeouts: []store.SeededTimeouts{{Tournament: "Summer Cup", Season: "2030", Games: 1, Last: true}}}},
 		{Login: "Newcomer_Invented", Status: "waiting", ChangedAt: time.Date(2031, 1, 3, 0, 0, 0, 0, time.UTC)},
 	}
 	rec := adminDoAs(t, f, signUpsOrganiser, http.MethodGet, "/v1/admin/cge-sign-ups/61/stages/1", "", "")
@@ -113,7 +115,18 @@ func TestAStagesPlayersAreListedWithOurPlayerWhereWeHoldOne(t *testing.T) {
 	}
 	body := rec.Body.Bytes()
 	wantJSON(t, body, "players.0", `{"login": "Ann_On_CGE", "player": "Ann_Invented", "status": "joined", "changed_at": "2031-01-02T00:00:00Z"}`)
-	wantJSON(t, body, "players.1", `{"login": "Newcomer_Invented", "status": "waiting"}`)
+	wantJSON(t, body, "players.0", `{"timed_out": 2, "games": 9, "tournament_timed_out": 1, "tournament_games": 4}`)
+	wantJSON(t, body, "players.0.timeouts", `[{"tournament": "Summer Cup", "season": "2030", "games": 1, "last": true}]`)
+	wantJSON(t, body, "players.1", `{"login": "Newcomer_Invented", "status": "waiting", "games": 0}`)
+	wantJSON(t, body, "players.1.timeouts", `[]`)
+	wantJSON(t, body, "running", "true")
+	wantJSON(t, body, "tournament", `{"cge_tournament": 61, "name": "Summer Cup", "asked_at": "2031-02-02T01:00:00Z"}`)
+	wantJSON(t, body, "stage", `{"stage": 1, "state": "finished"}`)
+	if got, there := jsonAt(body, "series"); there {
+		t.Errorf("a tournament linked to none of ours has series = %v, want it absent", got)
+	}
+	f.signUpSeries = "Summer Cups"
+	wantJSON(t, adminDoAs(t, f, signUpsOrganiser, http.MethodGet, "/v1/admin/cge-sign-ups/61/stages/1", "", "").Body.Bytes(), "series", `"Summer Cups"`)
 	if got, there := jsonAt(body, "players.1.player"); there {
 		t.Errorf("a CGE account we hold no player of has player = %v, want it absent", got)
 	}

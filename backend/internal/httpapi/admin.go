@@ -95,8 +95,8 @@ type MovieAdmin interface {
 	CGESignUpTournaments(ctx context.Context) ([]store.CGESignUpTournament, error)
 	// CGESignUpStages returns the tournament and its stages, the latest first; false when we hold none.
 	CGESignUpStages(ctx context.Context, tournament int) (store.CGESignUpTournament, []store.CGESignUpCounts, bool, error)
-	// CGESignUpPlayers returns the stage's players in CGE's order; false when they were never read.
-	CGESignUpPlayers(ctx context.Context, tournament, stage int) ([]store.CGESignUpPlayer, bool, error)
+	// CGESignUpPlayers returns the stage's players in CGE's order, with their timeouts at now; false when they were never read.
+	CGESignUpPlayers(ctx context.Context, tournament, stage int, now time.Time) (store.CGESignUpPlayers, bool, error)
 }
 
 // TwitchAdmin is the Twitch streamers whose streams are posted: the feeds, and Twitch's side of them, looking a

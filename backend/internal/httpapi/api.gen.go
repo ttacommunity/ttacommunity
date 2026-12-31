@@ -2974,6 +2974,9 @@ type AdminCgeSignUpPlayer struct {
 	// ChangedAt Since when the player has had the status
 	ChangedAt time.Time `json:"changed_at"`
 
+	// Games The games they played in the last 12 months; 0 for a player we do not hold
+	Games int `json:"games"`
+
 	// Login The player's CGE login when the stage was read; empty for a deleted account
 	Login string `json:"login"`
 
@@ -2982,12 +2985,32 @@ type AdminCgeSignUpPlayer struct {
 
 	// Status Where a player stands in a stage, in CGE's words
 	Status CgeSignUpStatus `json:"status"`
+
+	// TimedOut The games they timed out of in the last 12 months
+	TimedOut int `json:"timed_out"`
+
+	// Timeouts The seasons they timed out in, newest first, in the last 12 months and in every season of our tournament
+	Timeouts []SeededTimeouts `json:"timeouts"`
+
+	// TournamentGames The games they played in every season of our tournament, 0 when CGE's belongs to none
+	TournamentGames int `json:"tournament_games"`
+
+	// TournamentTimedOut The games they timed out of in every season of our tournament, 0 when CGE's belongs to none
+	TournamentTimedOut int `json:"tournament_timed_out"`
 }
 
 // AdminCgeSignUpPlayers defines model for AdminCgeSignUpPlayers.
 type AdminCgeSignUpPlayers struct {
 	// Players The stage's players, in CGE's order
 	Players []AdminCgeSignUpPlayer `json:"players"`
+
+	// Running Whether a sync is running now
+	Running bool `json:"running"`
+
+	// Series The name of our tournament that CGE's belongs to, whose every season tournament_games counts; absent when it belongs to none
+	Series     *string                  `json:"series,omitempty"`
+	Stage      AdminCgeSignUpStage      `json:"stage"`
+	Tournament AdminCgeSignUpTournament `json:"tournament"`
 }
 
 // AdminCgeSignUpStage defines model for AdminCgeSignUpStage.

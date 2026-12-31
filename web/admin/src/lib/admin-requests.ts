@@ -230,7 +230,7 @@ export const startSync = to('/api/sync', 'POST');
 export const cgeSignUps = get('/api/cge-sign-ups');
 /** cgeSignUpStages gives one of CGE's tournaments with its stages. */
 export const cgeSignUpStages = (tournament: number) => get(`/api/cge-sign-ups/${tournament}`);
-/** cgeSignUpPlayers lists the players of one of CGE's stages. */
+/** cgeSignUpPlayers gives one of CGE's stages with its players and their timeouts. */
 export const cgeSignUpPlayers = (tournament: number, stage: number) => get(`/api/cge-sign-ups/${tournament}/stages/${stage}`);
 /** fetchCgeSignUps starts a read of sign-ups from CGE's API now: of every tournament, of one, or of one stage's players. */
 export const fetchCgeSignUps = (body: Schemas['CgeSignUpsFetch'] = {}) => to('/api/cge-sign-ups/fetch', 'POST', body);
