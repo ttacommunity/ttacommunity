@@ -5,13 +5,14 @@ order: 16
 ---
 
 import Panel from '../../components/Panel';
+import Inset from '@ttac/shared/Inset';
 
 <Panel icon="⚖️" title="Measuring Objective Card Strength" stripe="bronze" holds="text">
   <p>
     The <a href="/ratings/cards/">Leaders &amp; Wonders</a> page aims to answer one core question: <strong>how strong is a leader or wonder across real games, overall and by player count?</strong>
   </p>
   <p>
-    Raw win percentages alone can mislead because they mix together player skill, game size, and sample size. Our statistics add two layers of adjustment — <strong>format-adjusted deltas</strong> and <strong>continuous Glicko-D expected score deltas</strong> — while keeping every extra filter (Skill Tier, Matchup, Competition, Year, Starting Seat, Rated/Unrated) available as a context enricher.
+    Raw win percentages alone can mislead because they mix together player skill, game size, and sample size. Our statistics add three layers of adjustment — <strong>format-adjusted deltas</strong>, <strong>continuous Glicko-D expected score deltas</strong>, and <strong>Card Elo</strong> — while keeping every extra filter (Skill Tier, Matchup, Competition, Year, Starting Seat, Rated/Unrated) available as a context enricher.
   </p>
 </Panel>
 
@@ -71,6 +72,66 @@ import Panel from '../../components/Panel';
   </ul>
   <p>
     Card Elo is a pool-level estimate, so it is hidden when filtering to a single player, starting seat, matchup band, or card combination. See the <a href="/ratings/methodology/">Methodology</a> for the exact model.
+  </p>
+
+  <h4 class="faq-subhead-rule">Case Study: How We Arrived at Card Elo (2P)</h4>
+  <p>
+    Each metric on this page answers the question the previous one could not:
+  </p>
+  <ol class="faq-list">
+    <li><strong>Win %:</strong> The raw share of 1st-place finishes. Useful as a starting baseline, but it mixes together player count, player skill, and card context.</li>
+    <li><strong>Win % &Delta; (and Score &Delta;):</strong> Compares each appearance against the exact player-count baseline (<em>did it win more or less often than average?</em>). This prevents Simpson&apos;s Paradox across formats, yet still ignores <em>who</em> drafted the card.</li>
+    <li><strong>Glicko &Delta;:</strong> Compares each seat against its own pre-game Glicko-D expected score (<em>did it beat the rating expectation?</em>). This removes raw skill mismatch, yet still scores one card at a time — missing systematic drafting preferences across stronger/weaker players, companion cards, opposing cards, and starting seat.</li>
+    <li><strong>Card Elo:</strong> Fits all leaders, wonders, skipped slots, and known starting seats jointly on top of pre-game Glicko-D ratings, shrinking small samples gently toward <code>0</code> Elo and reporting a <strong>&plusmn; SE</strong> uncertainty band to isolate each card&apos;s marginal Elo effect.</li>
+  </ol>
+
+  <p>
+    Three real examples from the <strong>All 2P</strong> snapshot (924 logged games; figures shift as more games are logged) show why every step matters:
+  </p>
+
+  <div class="faq-stack">
+    <Inset>
+      <div class="faq-box-head">
+        <strong class="c-good fs-100">William Shakespeare (Age II Leader) &bull; Consistent Winner</strong>
+        <span class="stat fs-82 c-muted">262 games</span>
+      </div>
+      <p class="faq-box-text">
+        <code>60.3% Win %</code> (<code>+10.0% &Delta;</code>) &rarr; <code>+0.088 Glicko &Delta;</code> &rarr; <strong class="c-good">+64.0 &plusmn;26.0 Card Elo</strong>
+      </p>
+      <p class="faq-box-text">
+        Positive at every layer — and across favorites (<code>82.5%</code>, <code>+0.123</code>), even matchups (<code>56.5%</code>, <code>+0.060</code>), and underdogs (<code>36.0%</code>, <code>+0.054</code>). Even after controlling for every other card on both boards, he remains more than 2 SE above zero.
+      </p>
+    </Inset>
+
+    <Inset>
+      <div class="faq-box-head">
+        <strong class="c-emphasis fs-100">Stonehenge (Age A Wonder) &bull; Surprisingly Positive</strong>
+        <span class="stat fs-82 c-muted">172 games</span>
+      </div>
+      <p class="faq-box-text">
+        <code>45.9% Win %</code> (<code>-4.3% &Delta;</code>) &rarr; <code>+0.009 Glicko &Delta;</code> &rarr; <strong class="c-emphasis">+22.5 &plusmn;29.3 Card Elo</strong>
+      </p>
+      <p class="faq-box-text">
+        On raw Win %, Stonehenge looks weak because underdogs draft it more than twice as often as favorites (<code>93</code> vs. <code>44</code> games). <strong>Glicko &Delta;</strong> clears away that player-skill drag (<code>+0.009</code>, with a <code>66.7%</code> win rate in even games). <strong>Card Elo</strong> lifts it further after accounting for strong opposing Age A Wonder setups (like Acropolis) and surrounding boards it faces. Still within 1 SE of zero — not broken, just far better than its raw 45.9% win rate implies.
+      </p>
+    </Inset>
+
+    <Inset>
+      <div class="faq-box-head">
+        <strong class="c-bad fs-100">Alfred Nobel (Age II Leader) &bull; Surprisingly Negative</strong>
+        <span class="stat fs-82 c-muted">232 games</span>
+      </div>
+      <p class="faq-box-text">
+        <code>49.1% Win %</code> (<code>-1.1% &Delta;</code>) &rarr; <code>-0.024 Glicko &Delta;</code> &rarr; <strong class="c-bad">-17.9 &plusmn;26.5 Card Elo</strong>
+      </p>
+      <p class="faq-box-text">
+        Raw Win % makes Nobel look completely average (and in <strong>2P Top 45</strong> his <code>+0.6%</code> Win % &Delta; even looks slightly positive before flipping to <code>-0.011</code> Glicko &Delta; and <code>-10.4 &plusmn;27.9</code> Card Elo). Because favorites draft him more often than underdogs (<code>99</code> vs. <code>82</code> games), winning ~49% trails expected score — and taking him spends the high-impact Age II Leader slot instead of elite alternatives like Shakespeare, Darwin, or Bach that opponents often pick up. Still within 1 SE — not unplayable, just quietly underperforming once skill and competing cards are separated.
+      </p>
+    </Inset>
+  </div>
+
+  <p>
+    Even Card Elo cannot overcome every blind spot: it only sees <em>which</em> cards finished on each board, not <strong>how many Civil Actions (CA)</strong> were paid in the card row (1 CA vs. 3 CA), whether a card was taken early from an even position or late as a desperation fallback, or how long a wonder sat unfinished. Always read each estimate together with its <strong>&plusmn; SE</strong> band.
   </p>
 </Panel>
 
