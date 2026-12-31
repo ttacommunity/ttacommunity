@@ -867,11 +867,22 @@ The cluster's `ratings` database rebuilt from an export, with the
 port-forward and `RATINGS_DATABASE_URL` above. The dev site's `ratings_dev`
 is usually refreshed from production instead, with
 `scripts/seed-dev-db.sh --replace`: the inputs and the current run by
-default, or `--no-runs` (inputs only) or `--all-runs`. It can be rebuilt
-from an export the same way: its owner is `ratings_dev`, its logins
-`ratings_dev_api` and `ratings_dev_admin_api`, and its `RATINGS_DATABASE_URL`
-is in the `ratings-dev-engine` Secret. The api serves errors from step 4
-until step 8.
+default, or `--no-runs` (inputs only) or `--all-runs`. The copy is made
+beside the old `ratings_dev` and then takes its place, so a failure leaves
+dev as it was; `--check` makes it, prints what it holds and drops it. CGE
+gives each application its own id for a player, so the copy takes dev's from
+the old database (`scripts/dev-copy.sql`). It leaves out what would act for
+production's players: queues, open games, sessions, webhooks and push
+subscriptions. A player who signs in with CGE alone, and whom dev does not
+know, signs in on dev as new. While dev has run a migration production has
+not (a branch being tried there), `--replace` refuses: the copy would lose
+that branch's data, and `api-dev` does not start on it while the branch
+numbers one below production's newest. `--drop-dev-only` goes ahead.
+
+`ratings_dev` can also be rebuilt from an export the same way: its owner is
+`ratings_dev`, its logins `ratings_dev_api` and `ratings_dev_admin_api`, and
+its `RATINGS_DATABASE_URL` is in the `ratings-dev-engine` Secret. The api
+serves errors from step 4 until step 8.
 
 **What an export does not hold**, and where it comes from in a rebuild:
 
