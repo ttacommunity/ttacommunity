@@ -4,6 +4,7 @@ import {
   formatPulseBlockReason,
   formatPulseBlockScope,
   formatSealLeadDays,
+  latestFutureSeasonEnd,
   parseSealLeadDays,
   parseSeasonEndDate,
   sealLeadOptionsFor,
@@ -98,5 +99,33 @@ describe('pulse admin helpers', () => {
     expect(parseSeasonEndDate('not-a-date', start)).toBeNull();
     expect(parseSeasonEndDate('2026-12-20T00:00', start)).toBeNull();
     expect(parseSeasonEndDate(toDateTimeLocal(new Date(start)), start)).toBeNull();
+  });
+
+  it('chains defaultSeasonDraft after the latest future season end', () => {
+    const now = new Date('2026-12-31T11:30:00Z');
+    const ended = { name: 'Autumn', starts_at: '2026-09-01T00:00:00Z', ends_at: '2026-12-01T00:00:00Z' };
+    const active = { name: 'Christmas Season', starts_at: '2026-12-23T08:06:00Z', ends_at: '2027-01-01T12:00:00Z' };
+    const scheduled = { name: 'Winter Season', starts_at: '2027-01-01T12:00:00Z', ends_at: '2027-04-01T12:00:00Z' };
+
+    expect(latestFutureSeasonEnd([ended], now)).toBeNull();
+    expect(latestFutureSeasonEnd([ended, active], now)).toEqual({
+      name: 'Christmas Season',
+      endsAt: new Date('2027-01-01T12:00:00Z'),
+    });
+    expect(latestFutureSeasonEnd([ended, active, scheduled], now)).toEqual({
+      name: 'Winter Season',
+      endsAt: new Date('2027-04-01T12:00:00Z'),
+    });
+
+    const chained = defaultSeasonDraft(now, [ended, active]);
+    expect(chained.startsLocal).toBe(toDateTimeLocal(new Date('2027-01-01T12:00:00Z')));
+    const wantEnd = new Date('2027-01-01T12:00:00Z');
+    wantEnd.setMonth(wantEnd.getMonth() + 3);
+    expect(chained.endsLocal).toBe(toDateTimeLocal(wantEnd));
+    expect(chained.name).toBe('January 2027 season');
+    expect(chained.slug).toBe('january-2027-season');
+
+    const fallback = defaultSeasonDraft(now, [ended]);
+    expect(fallback.startsLocal).toBe(toDateTimeLocal(now));
   });
 });

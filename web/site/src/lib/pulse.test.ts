@@ -46,6 +46,7 @@ import {
   shieldDeltaTooltip,
   shieldNote,
   shieldTooltip,
+  defaultPulseSeasonSlug,
   effectiveSealLeadDays,
   inactivityNote,
   matchesPlayerFilter,
@@ -1279,5 +1280,22 @@ describe('Upset Shield helpers', () => {
   it('shieldNote explains the column rule', () => {
     expect(shieldNote(10)).toContain('0–10');
     expect(shieldNote(10)).toContain('E ≥ 90%');
+  });
+});
+
+describe('defaultPulseSeasonSlug', () => {
+  const s = (slug: string, starts_at: string, ends_at: string) => ({ slug, starts_at, ends_at });
+  const active = s('christmas', '2026-12-23T08:06:00Z', '2027-01-01T12:00:00Z');
+  const next = s('january', '2027-01-01T12:00:00Z', '2027-04-01T12:00:00Z');
+  const ended = s('autumn', '2026-09-01T00:00:00Z', '2026-12-01T00:00:00Z');
+
+  it.each([
+    { name: 'active + future scheduled picks active', list: [next, active], now: '2026-12-31T12:00:00Z', want: 'christmas' },
+    { name: 'ended + future scheduled picks most recently started', list: [next, ended], now: '2026-12-15T00:00:00Z', want: 'autumn' },
+    { name: 'exact rollover picks next season', list: [next, active], now: '2027-01-01T12:00:00Z', want: 'january' },
+    { name: 'only future scheduled falls back to first', list: [next], now: '2026-12-31T12:00:00Z', want: 'january' },
+    { name: 'empty list returns empty string', list: [], now: '2026-12-31T12:00:00Z', want: '' },
+  ])('$name', ({ list, now, want }) => {
+    expect(defaultPulseSeasonSlug(list, Date.parse(now))).toBe(want);
   });
 });

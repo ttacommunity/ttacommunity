@@ -578,3 +578,31 @@ func TestPulseOneAccountConfirmation(t *testing.T) {
 		t.Fatalf("after confirmed Season 2 join: q=(queued=%v confirmed=%v) err=%v, want (true, true, nil)", q.Queued, q.OneAccountConfirmed, err)
 	}
 }
+
+func TestPulseLeaderboardDefaultPrefersStartedSeason(t *testing.T) {
+	pool := alone(t) // inserts seasons for default lookup
+	ctx := context.Background()
+	reader := NewRatingsReader(pool)
+
+	s1Start := time.Date(2026, 12, 23, 8, 6, 0, 0, time.UTC)
+	s1End := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	s2End := time.Date(2027, 4, 1, 12, 0, 0, 0, time.UTC)
+	exec(t, pool, "season 1", `INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ('active-s1', 'Season 1', $1, $2)`, s1Start, s1End)
+	exec(t, pool, "season 2", `INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ('next-s2', 'Season 2', $1, $2)`, s1End, s2End)
+
+	before := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	board, err := reader.PulseLeaderboard(ctx, "", "1v1", before)
+	if err != nil || board.SeasonSlug != "active-s1" {
+		t.Fatalf("default board before rollover = (%q, %v), want active-s1", board.SeasonSlug, err)
+	}
+
+	atRollover, err := reader.PulseLeaderboard(ctx, "", "1v1", s1End)
+	if err != nil || atRollover.SeasonSlug != "next-s2" {
+		t.Fatalf("default board at rollover = (%q, %v), want next-s2", atRollover.SeasonSlug, err)
+	}
+
+	explicit, err := reader.PulseLeaderboard(ctx, "next-s2", "1v1", before)
+	if err != nil || explicit.SeasonSlug != "next-s2" {
+		t.Fatalf("explicit next-s2 board before rollover = (%q, %v), want next-s2", explicit.SeasonSlug, err)
+	}
+}

@@ -12,6 +12,7 @@ import Segmented, { type Option } from '@ttac/shared/Segmented';
 import {
   DEFAULT_PULSE_LEADERBOARD_MODE,
   defaultStandingsScope,
+  defaultPulseSeasonSlug,
   fetchPulseLeaderboard,
   fetchPulseSeasons,
   nextLoadOnError,
@@ -208,7 +209,7 @@ export default function PulseLeaderboardPanel({
       .then((list) => {
         if (!active) return;
         setSeasons(list);
-        setSeason((cur) => cur || list[0]?.slug || '');
+        setSeason((cur) => cur || defaultPulseSeasonSlug(list));
         setSeasonsAsked(true);
       })
       .catch(() => setSeasonsAsked(true));

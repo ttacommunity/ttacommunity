@@ -11,6 +11,7 @@ import {
   calibrationTooltip,
   decayTooltip,
   shieldTooltip,
+  defaultPulseSeasonSlug,
   fetchPulseLeaderboard,
   fetchPulseMatchesPage,
   fetchPulseSeasons,
@@ -97,7 +98,7 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
       .then((list) => {
         if (!alive) return;
         setSeasons(list);
-        setSeason((cur) => cur || list[0]?.slug || '');
+        setSeason((cur) => cur || defaultPulseSeasonSlug(list));
         setSeasonsReady(true);
       })
       .catch(() => {

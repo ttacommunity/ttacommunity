@@ -127,7 +127,7 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		        WHERE EXISTS (SELECT FROM pulse_matches m JOIN pulse_match_players a USING (match_id) JOIN pulse_match_players b USING (match_id)
 		                      WHERE m.season_id = se.season_id AND a.player_id = t.player_a_id AND b.player_id = t.player_b_id))
 		FROM pulse_seasons se WHERE $1 = '' OR se.slug = $1
-		ORDER BY se.starts_at DESC LIMIT 1`, slug).Scan(&season, &startsAt, &endsAt, &stamp.sealLeadDays, &stamp.finished, &changed, &teams)
+		ORDER BY ($2::boolean AND se.starts_at <= $3) DESC, se.starts_at DESC LIMIT 1`, slug, !asOf.IsZero(), asOf.UTC()).Scan(&season, &startsAt, &endsAt, &stamp.sealLeadDays, &stamp.finished, &changed, &teams)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseLeaderboard{}, ErrPulseSeasonNotFound
 	}
@@ -174,8 +174,8 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 		err = r.pool.QueryRow(ctx, `
 			SELECT season_id, slug, name, starts_at, ends_at, seal_lead_days
 			FROM pulse_seasons
-			ORDER BY starts_at DESC
-			LIMIT 1`,
+			ORDER BY ($1::boolean AND starts_at <= $2) DESC, starts_at DESC
+			LIMIT 1`, !asOf.IsZero(), asOf.UTC(),
 		).Scan(&seasonID, &foundSlug, &foundName, &startsAt, &endsAt, &sealLeadDays)
 	} else {
 		err = r.pool.QueryRow(ctx, `

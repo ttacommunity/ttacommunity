@@ -666,6 +666,22 @@ export async function fetchPulseSeasons(apiUrl: string): Promise<PulseSeasonInfo
   return (await fetchPulseSeasonList(apiUrl)).seasons;
 }
 
+/** defaultPulseSeasonSlug chooses the active season, else the most recently started season, else the first entry. */
+export function defaultPulseSeasonSlug(
+  seasons: readonly Pick<PulseSeasonInfo, 'slug' | 'starts_at' | 'ends_at'>[],
+  nowMs: number = Date.now(),
+): string {
+  if (seasons.length === 0) return '';
+  const active = seasons.find((s) => {
+    const start = Date.parse(s.starts_at);
+    const end = Date.parse(s.ends_at);
+    return start <= nowMs && nowMs < end;
+  });
+  if (active) return active.slug;
+  const started = seasons.find((s) => Date.parse(s.starts_at) <= nowMs);
+  return started?.slug ?? seasons[0].slug;
+}
+
 /** fetchPulseSeasonList fetches the Pulse seasons and players. */
 export async function fetchPulseSeasonList(apiUrl: string): Promise<PulseSeasonList> {
   const res = await fetch(`${apiUrl}/v1/pulse/seasons`);
