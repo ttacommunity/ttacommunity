@@ -119,6 +119,10 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Identity, error) {
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(v.now),
 	)
+	if errors.Is(err, jwt.ErrTokenMalformed) {
+		// The library's error can quote the token, and this one is logged.
+		return Identity{}, errors.New("access: malformed token")
+	}
 	if err != nil {
 		return Identity{}, fmt.Errorf("access: %w", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -250,5 +251,19 @@ func TestNewVerifierRefusesDevUserOutsideALocalDevelopmentSetup(t *testing.T) {
 				t.Errorf("NewVerifier(%+v): nil error, want a refusal", c)
 			}
 		})
+	}
+}
+
+func TestAMalformedTokensErrorQuotesNothingFromIt(t *testing.T) {
+	k := newKeys(t)
+	v := verifier(t, serveKeys(t, k))
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","kid":"key-1"}`))
+	body := base64.RawURLEncoding.EncodeToString([]byte(`{"exp":"player@example.org"}`))
+	_, err := v.Verify(context.Background(), header+"."+body+".c2ln")
+	if err == nil {
+		t.Fatal("Verify of a malformed token: nil error, want refused")
+	}
+	if strings.Contains(err.Error(), "player@example.org") {
+		t.Errorf("Verify error = %q, want nothing from the token in it", err)
 	}
 }
