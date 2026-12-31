@@ -96,6 +96,9 @@ export type PodiumPlace = components['schemas']['PodiumPlace'];
 export type RecentPodiums = components['schemas']['RecentPodiums'];
 export type RecentPodium = components['schemas']['RecentPodium'];
 export type CGETournament = components['schemas']['CGETournament'];
+export type CurrentTournament = components['schemas']['CurrentTournament'];
+export type CurrentTournamentPlayers = components['schemas']['CurrentTournamentPlayers'];
+export type CurrentTournamentPlayer = components['schemas']['CurrentTournamentPlayer'];
 export type SiteVisits = components['schemas']['SiteVisits'];
 export type StoredImage = components['schemas']['StoredImage'];
 export type BlitzEditions = components['schemas']['BlitzEditions'];
@@ -506,6 +509,16 @@ export function revalidating(fetchFn: typeof fetch = fetch): typeof fetch {
 /** Returns the keys of the features open to everyone, of those admin can hide. */
 export async function openFeatures(base: string, fetchFn: typeof fetch = fetch): Promise<string[]> {
   return (await get<components['schemas']['Features']>(fetchFn, base, '/v1/features')).features;
+}
+
+/** Returns the tournaments on CGE's website that are not over: a feature admin can hide. */
+export async function currentTournaments(base: string, fetchFn: typeof fetch = fetch): Promise<CurrentTournament[]> {
+  return (await get<components['schemas']['CurrentTournaments']>(fetchFn, base, '/v1/current-tournaments')).tournaments;
+}
+
+/** Returns one of them, by CGE's id for it, with the players of its latest stage. */
+export async function currentTournament(base: string, cgeTournament: number, fetchFn: typeof fetch = fetch): Promise<CurrentTournamentPlayers> {
+  return get<CurrentTournamentPlayers>(fetchFn, base, `/v1/current-tournaments/${cgeTournament}`);
 }
 
 /** Returns how many visits the site had in its last days, as Cloudflare Web Analytics counts them. */

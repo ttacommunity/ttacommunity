@@ -42,6 +42,7 @@ import StageGroupsSheet from './StageGroupsSheet';
 import { RevealButton, SpoilerButton } from './Spoilers';
 import { useRevealed } from './useSpoilers';
 import HelpButton from './HelpButton';
+import CurrentLinks from './CurrentLinks';
 import SeasonTables from './SeasonTables';
 import { parseTablesView, pickable, tablesHref } from '../lib/season-tables';
 import { openingTab, TOURNAMENT_TABS, type TournamentTab } from '../lib/tournament-tabs';
@@ -261,6 +262,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
                 <a href={bracketHref(t.slug)}>{tr('See the bracket')}</a>
               </>
             )}
+            <CurrentLinks apiUrl={apiUrl} slug={t.slug} />
           </>
         }
         facts={[
