@@ -1,12 +1,12 @@
-/** The page of one of CGE's tournaments: its stages, the latest first, each with its players by where they stand, a button that reads the tournament again and one that reads a past stage's players. */
+/** The page of one of CGE's tournaments: its stages, the latest first, each with its players by where they stand, a button that reads the tournament again, one that reads a past stage's players and a link that seeds the stage taking players. */
 import { useEffect, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import type { Load } from '@ttac/shared/load';
 import { statusClass } from '@ttac/shared/status';
-import { formatInstant, viewerZone } from '@ttac/shared/time';
+import { formatDate, formatInstant, viewerZone } from '@ttac/shared/time';
 import { firstError, loadOf, type AdminMe } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
-import { STAGE_STATES, fetchLine, fetchesPast, stagesShown, tournamentParam, tournamentStateLabel, type SignUpStages } from '../lib/cge-sign-ups';
+import { STAGE_STATES, fetchLine, fetchesPast, seedingHref, seedsFrom, stagesShown, tournamentParam, tournamentStateLabel, type SignUpStages } from '../lib/cge-sign-ups';
 import AdminCard from './AdminCard';
 import AdminPage from './AdminPage';
 import AdminTable from './AdminTable';
@@ -69,10 +69,11 @@ function Stages({ data, zone, running, saving, fetch, onOpen }: StagesProps) {
       <AdminCard id="cge-stages-heading" title="Stages">
         <p className="muted">
           A stage's number opens its players. Fetch now reads this tournament's stages from CGE again, and the players
-          of those taking players. A past stage's players are read only when asked for: Fetch past.
+          of those taking players. A past stage's players are read only when asked for: Fetch past. Seed opens the
+          Seeding tab with the players who joined the stage taking players.
         </p>
         <div className="format-bar">
-          <span>{fetchLine(running, [t.read_at], zone)}</span>
+          <span>{fetchLine(running, [t.asked_at], zone)}</span>
           <div className="format-bar-actions">
             <SaveBar save={saving}>
               <button type="button" className="btn-antique" disabled={running} onClick={() => void fetch({ cge_tournament: t.cge_tournament })}>
@@ -89,8 +90,13 @@ function Stages({ data, zone, running, saving, fetch, onOpen }: StagesProps) {
               <tr>
                 <th scope="col">Stage</th>
                 <th scope="col">State</th>
+                <th scope="col">Started</th>
+                <th scope="col">Finished</th>
                 <CountHeaders counts="all" />
                 <th scope="col">Players read</th>
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -108,6 +114,8 @@ function Stages({ data, zone, running, saving, fetch, onOpen }: StagesProps) {
                   <td>
                     <span className={statusClass(STAGE_STATES[s.state].tone)}>{STAGE_STATES[s.state].label}</span>
                   </td>
+                  <td>{s.started_at === undefined ? '' : formatDate(s.started_at, zone)}</td>
+                  <td>{s.finished_at === undefined ? '' : formatDate(s.finished_at, zone)}</td>
                   <CountCells stage={s} counts="all" />
                   <td>
                     {fetchesPast(s) ? (
@@ -122,6 +130,13 @@ function Stages({ data, zone, running, saving, fetch, onOpen }: StagesProps) {
                       </button>
                     ) : (
                       s.players_read_at !== undefined && formatInstant(s.players_read_at, zone)
+                    )}
+                  </td>
+                  <td>
+                    {seedsFrom(s) && (
+                      <a className="btn-antique btn-compact" href={seedingHref(t.cge_tournament)} aria-label={`Seed the players who joined stage ${s.stage}`}>
+                        Seed
+                      </a>
                     )}
                   </td>
                 </tr>

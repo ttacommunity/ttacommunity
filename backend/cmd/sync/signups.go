@@ -42,43 +42,49 @@ func readsPlayers(state string, held store.CGESignUpStageHeld) bool {
 }
 
 // fetchSignUps reads from src the tournaments it lists that ask and readsSignUps tell: each one's stages, and the
-// players of those ask and readsPlayers tell. It asks only for the tournaments and stages CGE lists, and it is
-// an error when CGE does not list the tournament or the stage asked for.
-func fetchSignUps(ctx context.Context, src signUpsSource, held map[int]store.CGESignUpsRead, ask signUpsAsk) ([]store.CGESignUps, error) {
+// players of those ask and readsPlayers tell. It also returns the ids of the tournaments it left alone because
+// CGE lists them as not changed. It asks only for the tournaments and stages CGE lists, and it is an error when
+// CGE does not list the tournament or the stage asked for.
+func fetchSignUps(ctx context.Context, src signUpsSource, held map[int]store.CGESignUpsRead, ask signUpsAsk) ([]store.CGESignUps, []int, error) {
 	list, err := src.Tournaments(ctx, time.Time{})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var read []store.CGESignUps
+	var unchanged []int
 	for _, ref := range list {
-		if ask.tournament != 0 && ref.ID != ask.tournament || ask.tournament == 0 && !readsSignUps(ref, held) {
+		if ask.tournament != 0 && ref.ID != ask.tournament {
+			continue
+		}
+		if ask.tournament == 0 && !readsSignUps(ref, held) {
+			unchanged = append(unchanged, ref.ID)
 			continue
 		}
 		stages, err := src.Stages(ctx, ref.ID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		got := store.CGESignUps{Tournament: ref.ID, Name: ref.Name, State: ref.State}
 		asked := false
 		for _, st := range stages {
-			stage := store.CGESignUpStage{Number: st.Number, State: st.State}
+			stage := store.CGESignUpStage{Number: st.Number, State: st.State, StartedAt: st.StartedAt, FinishedAt: st.FinishedAt}
 			if ask.stage == st.Number || ask.stage == 0 && readsPlayers(st.State, held[ref.ID].Stages[st.Number]) {
 				if stage.Players, err = src.StagePlayers(ctx, ref.ID, st.Number); err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				stage.Read, asked = true, asked || ask.stage == st.Number
 			}
 			got.Stages = append(got.Stages, stage)
 		}
 		if ask.stage != 0 && !asked {
-			return nil, fmt.Errorf("CGE lists no stage %d of tournament %d", ask.stage, ask.tournament)
+			return nil, nil, fmt.Errorf("CGE lists no stage %d of tournament %d", ask.stage, ask.tournament)
 		}
 		read = append(read, got)
 	}
 	if ask.tournament != 0 && len(read) == 0 {
-		return nil, fmt.Errorf("CGE lists no tournament %d shared with us", ask.tournament)
+		return nil, nil, fmt.Errorf("CGE lists no tournament %d shared with us", ask.tournament)
 	}
-	return read, nil
+	return read, unchanged, nil
 }
 
 // signUps reads the sign-ups ask tells from src, writes them to pool's database as read when it began (only with apply)
@@ -89,7 +95,7 @@ func signUps(ctx context.Context, w io.Writer, src signUpsSource, pool *pgxpool.
 	if err != nil {
 		return err
 	}
-	read, err := fetchSignUps(ctx, src, held, ask)
+	read, unchanged, err := fetchSignUps(ctx, src, held, ask)
 	if err != nil {
 		return err
 	}
@@ -103,7 +109,7 @@ func signUps(ctx context.Context, w io.Writer, src signUpsSource, pool *pgxpool.
 		}
 	}
 	if apply {
-		if err := store.WriteCGESignUps(ctx, pool, read, start); err != nil {
+		if err := store.WriteCGESignUps(ctx, pool, read, unchanged, start); err != nil {
 			return err
 		}
 	}

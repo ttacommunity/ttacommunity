@@ -49,13 +49,15 @@ func (f *fakeAdmins) StartSignUpsFetch(_ context.Context, tournament, stage int)
 }
 
 // summerCup is a fake holding CGE tournament 61 with a finished stage 1, never read, a preparing stage 2 and a
-// planned stage 3.
+// planned stage 3. CGE was asked of it a day after it was read.
 func summerCup() *fakeAdmins {
 	at := time.Date(2031, 2, 1, 1, 0, 0, 0, time.UTC)
+	started, finished, asked := at.AddDate(0, 0, -20), at.AddDate(0, 0, -10), at.AddDate(0, 0, 1)
 	two := store.CGESignUpCounts{Stage: 2, State: "preparing", PlayersReadAt: &at, Players: map[string]int{"joined": 30, "waiting": 2}}
 	return &fakeAdmins{syncGoing: true, cgeSignUps: []fakeSignUps{{
-		CGESignUpTournament: store.CGESignUpTournament{Tournament: 61, Name: "Summer Cup", State: "between_stages", ReadAt: at, Stages: 2, Latest: &two},
-		stages: []store.CGESignUpCounts{two, {Stage: 1, State: "finished", Players: map[string]int{}},
+		CGESignUpTournament: store.CGESignUpTournament{Tournament: 61, Name: "Summer Cup", State: "between_stages", ReadAt: at, AskedAt: asked,
+			LastFinishedAt: &finished, Stages: 2, Latest: &two},
+		stages: []store.CGESignUpCounts{two, {Stage: 1, State: "finished", StartedAt: &started, FinishedAt: &finished, Players: map[string]int{}},
 			{Stage: 3, State: "planned", Players: map[string]int{}}},
 	}}}
 }
@@ -73,6 +75,7 @@ func TestAdminsAndOrganisersSeeCGEsTournamentsWithTheirLatestStage(t *testing.T)
 		body := rec.Body.Bytes()
 		wantJSON(t, body, "running", "true")
 		wantJSON(t, body, "tournaments.0", `{"cge_tournament": 61, "name": "Summer Cup", "state": "between_stages", "read_at": "2031-02-01T01:00:00Z", "stages": 2}`)
+		wantJSON(t, body, "tournaments.0", `{"asked_at": "2031-02-02T01:00:00Z", "last_finished_at": "2031-01-22T01:00:00Z"}`)
 		wantJSON(t, body, "tournaments.0.latest", `{"stage": 2, "state": "preparing", "players_read_at": "2031-02-01T01:00:00Z"}`)
 		wantJSON(t, body, "tournaments.0.latest.players", `{"invited": 0, "requested": 0, "joined": 30, "waiting": 2, "declined": 0, "blocked": 0, "not_participating": 0}`)
 	}
@@ -86,7 +89,10 @@ func TestATournamentsStagesSayWhetherTheirPlayersWereRead(t *testing.T) {
 	body := rec.Body.Bytes()
 	wantJSON(t, body, "tournament", `{"cge_tournament": 61, "name": "Summer Cup"}`)
 	wantJSON(t, body, "stages.0", `{"stage": 2, "state": "preparing", "players_read_at": "2031-02-01T01:00:00Z"}`)
-	wantJSON(t, body, "stages.1", `{"stage": 1, "state": "finished"}`)
+	wantJSON(t, body, "stages.1", `{"stage": 1, "state": "finished", "started_at": "2031-01-12T01:00:00Z", "finished_at": "2031-01-22T01:00:00Z"}`)
+	if got, there := jsonAt(body, "stages.0.started_at"); there {
+		t.Errorf("a stage that has not started has started_at = %v, want it absent", got)
+	}
 	if got, there := jsonAt(body, "stages.1.players_read_at"); there {
 		t.Errorf("a stage never read has players_read_at = %v, want it absent", got)
 	}

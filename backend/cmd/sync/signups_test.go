@@ -102,7 +102,7 @@ func stagesRead(got []store.CGESignUps) []string {
 
 func TestFetchSignUpsReadsTheStagesTakingPlayersAndListsTheRest(t *testing.T) {
 	src, held, ann := signUpsCGE()
-	got, err := fetchSignUps(context.Background(), src, held, signUpsAsk{})
+	got, _, err := fetchSignUps(context.Background(), src, held, signUpsAsk{})
 	if err != nil {
 		t.Fatalf("fetchSignUps: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestFetchSignUpsOfWhatIsAskedFor(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			src, held, _ := signUpsCGE()
-			got, err := fetchSignUps(context.Background(), src, held, tt.ask)
+			got, _, err := fetchSignUps(context.Background(), src, held, tt.ask)
 			if err != nil {
 				t.Fatalf("fetchSignUps: %v", err)
 			}
@@ -161,7 +161,7 @@ func TestFetchSignUpsAsksCGEOnlyForWhatItLists(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			src, held, _ := signUpsCGE()
-			if got, err := fetchSignUps(context.Background(), src, held, tt.ask); err == nil {
+			if got, _, err := fetchSignUps(context.Background(), src, held, tt.ask); err == nil {
 				t.Errorf("fetchSignUps = %+v, want an error", got)
 			}
 			if !slices.Equal(src.asked, tt.wantAsked) {
@@ -176,8 +176,44 @@ func TestFetchSignUpsStopsAtARefusal(t *testing.T) {
 		t.Run(fail, func(t *testing.T) {
 			src := &fakeCGE{fail: fail, list: []cge.TournamentRef{{ID: 42, Name: "Winter Cup", State: "preparing"}},
 				stages: map[int][]cge.StageRef{42: {{Number: 1, State: "preparing"}}}}
-			if got, err := fetchSignUps(context.Background(), src, nil, signUpsAsk{}); err == nil {
+			if got, _, err := fetchSignUps(context.Background(), src, nil, signUpsAsk{}); err == nil {
 				t.Errorf("fetchSignUps = %+v, want an error", got)
+			}
+		})
+	}
+}
+
+func TestFetchSignUpsKeepsEachStagesStartAndFinish(t *testing.T) {
+	src, held, _ := signUpsCGE()
+	src.stages[40] = []cge.StageRef{{Number: 1, State: "finished", StartedAt: at(1), FinishedAt: at(5)}, {Number: 2, State: "running", StartedAt: at(6)}}
+	got, _, err := fetchSignUps(context.Background(), src, held, signUpsAsk{tournament: 40})
+	if err != nil || len(got) != 1 || len(got[0].Stages) != 2 {
+		t.Fatalf("fetchSignUps = %+v, %v; want the league with its 2 stages", got, err)
+	}
+	one, two := got[0].Stages[0], got[0].Stages[1]
+	if one.StartedAt == nil || !one.StartedAt.Equal(*at(1)) || one.FinishedAt == nil || !one.FinishedAt.Equal(*at(5)) {
+		t.Errorf("stage 1 ran from %v to %v, want %v to %v", one.StartedAt, one.FinishedAt, at(1), at(5))
+	}
+	if two.StartedAt == nil || !two.StartedAt.Equal(*at(6)) || two.FinishedAt != nil {
+		t.Errorf("stage 2 ran from %v to %v, want from %v and not finished", two.StartedAt, two.FinishedAt, at(6))
+	}
+}
+
+func TestFetchSignUpsNamesTheTournamentsCGEListsUnchanged(t *testing.T) {
+	tests := []struct {
+		name string
+		ask  signUpsAsk
+		want []int
+	}{
+		{"every tournament: the one not changed since it was read", signUpsAsk{}, []int{39}},
+		{"one tournament: the others were not looked at", signUpsAsk{tournament: 40}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src, held, _ := signUpsCGE()
+			_, unchanged, err := fetchSignUps(context.Background(), src, held, tt.ask)
+			if err != nil || !slices.Equal(unchanged, tt.want) {
+				t.Errorf("unchanged = %v, %v; want %v", unchanged, err, tt.want)
 			}
 		})
 	}

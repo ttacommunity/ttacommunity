@@ -7306,9 +7306,13 @@ paths:
       description: |
         Stores nothing: asking again draws its lots again. A name is the
         player so named now, else the one who last went by it; one that is
-        nobody's here is seeded too, as a team's is. The players are dealt
-        only when they fill the groups. 404 for an unknown tournament. The
-        Origin must be the admin site.
+        nobody's here is seeded too, as a team's is. In place of names it
+        seeds those who joined a stage on CGE's tournaments website, as last
+        read from CGE's API: each is our player of that CGE account, and one
+        we do not hold is seeded by their CGE login with no rank; "pasted"
+        is then CGE's order. The players are dealt only when they fill the
+        groups. 404 for an unknown tournament and for a stage whose players
+        were never read. The Origin must be the admin site.
       requestBody:
         required: true
         content:
@@ -9409,7 +9413,7 @@ components:
             $ref: "#/components/schemas/AdminCgeSignUpTournament"
     AdminCgeSignUpTournament:
       type: object
-      required: [cge_tournament, name, state, read_at, stages]
+      required: [cge_tournament, name, state, read_at, asked_at, stages]
       properties:
         cge_tournament:
           type: integer
@@ -9419,7 +9423,15 @@ components:
         state:
           $ref: "#/components/schemas/CgeTournamentState"
         read_at:
-          description: When the tournament's stages were last listed
+          description: When the tournament's stages were last listed, which is when CGE last had it as changed
+          type: string
+          format: date-time
+        asked_at:
+          description: When CGE was last asked of the tournament, whether or not it had changed
+          type: string
+          format: date-time
+        last_finished_at:
+          description: When the last of its stages to finish did, by CGE; absent when none has
           type: string
           format: date-time
         stages:
@@ -9450,6 +9462,14 @@ components:
           type: integer
         state:
           $ref: "#/components/schemas/CgeStageState"
+        started_at:
+          description: When CGE says the stage started; absent until it has
+          type: string
+          format: date-time
+        finished_at:
+          description: When CGE says the stage finished; absent until it has
+          type: string
+          format: date-time
         players_read_at:
           description: When the stage's players were last read; absent when they never were
           type: string
@@ -17175,11 +17195,19 @@ components:
     SeedingRequest:
       type: object
       additionalProperties: false
-      required: [names, groups, group_size, ordering, deal]
+      required: [groups, group_size, ordering, deal]
       properties:
         names:
-          description: The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters
+          description: The names of players, or teams, separated by commas or new lines; at most 4096, each of at most 100 characters. Either these or cge_tournament and stage
           type: string
+        cge_tournament:
+          description: CGE's id of the tournament whose stage's joined players to seed in place of names, with stage
+          type: integer
+          minimum: 1
+        stage:
+          description: With cge_tournament, the number of the stage whose joined players to seed; its players must have been read
+          type: integer
+          minimum: 1
         groups:
           description: How many groups to deal them into; 0 for none, only seeding them
           type: integer

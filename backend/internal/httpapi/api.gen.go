@@ -2992,6 +2992,9 @@ type AdminCgeSignUpPlayers struct {
 
 // AdminCgeSignUpStage defines model for AdminCgeSignUpStage.
 type AdminCgeSignUpStage struct {
+	// FinishedAt When CGE says the stage finished; absent until it has
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+
 	// Players How many of a stage's players have each of CGE's statuses
 	Players CgeSignUpCounts `json:"players"`
 
@@ -3000,6 +3003,9 @@ type AdminCgeSignUpStage struct {
 
 	// Stage The stage's number in its tournament, from 1
 	Stage int `json:"stage"`
+
+	// StartedAt When CGE says the stage started; absent until it has
+	StartedAt *time.Time `json:"started_at,omitempty"`
 
 	// State CGE's state for a stage
 	State CgeStageState `json:"state"`
@@ -3017,13 +3023,18 @@ type AdminCgeSignUpStages struct {
 
 // AdminCgeSignUpTournament defines model for AdminCgeSignUpTournament.
 type AdminCgeSignUpTournament struct {
-	CgeTournament int                  `json:"cge_tournament"`
-	Latest        *AdminCgeSignUpStage `json:"latest,omitempty"`
+	// AskedAt When CGE was last asked of the tournament, whether or not it had changed
+	AskedAt       time.Time `json:"asked_at"`
+	CgeTournament int       `json:"cge_tournament"`
+
+	// LastFinishedAt When the last of its stages to finish did, by CGE; absent when none has
+	LastFinishedAt *time.Time           `json:"last_finished_at,omitempty"`
+	Latest         *AdminCgeSignUpStage `json:"latest,omitempty"`
 
 	// Name CGE's name for the tournament when it was read
 	Name string `json:"name"`
 
-	// ReadAt When the tournament's stages were last listed
+	// ReadAt When the tournament's stages were last listed, which is when CGE last had it as changed
 	ReadAt time.Time `json:"read_at"`
 
 	// Stages How many of its stages are past planning
@@ -8879,6 +8890,9 @@ type SeedingOrder string
 
 // SeedingRequest defines model for SeedingRequest.
 type SeedingRequest struct {
+	// CgeTournament CGE's id of the tournament whose stage's joined players to seed in place of names, with stage
+	CgeTournament *int `json:"cge_tournament,omitempty"`
+
 	// Deal How seeds are dealt into groups: snake (one to each group in turn, then
 	// back the other way); pots (as many players as groups in each, best
 	// first, each group taking one of each by lot); together (the best in
@@ -8891,12 +8905,15 @@ type SeedingRequest struct {
 	// Groups How many groups to deal them into; 0 for none, only seeding them
 	Groups int `json:"groups"`
 
-	// Names The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters
-	Names string `json:"names"`
+	// Names The names of players, or teams, separated by commas or new lines; at most 4096, each of at most 100 characters. Either these or cge_tournament and stage
+	Names *string `json:"names,omitempty"`
 
 	// Ordering What orders the seeds: the official ratings, players with none after
 	// the rest by lot; a lot; or the order the names were pasted in
 	Ordering SeedingOrder `json:"ordering"`
+
+	// Stage With cge_tournament, the number of the stage whose joined players to seed; its players must have been read
+	Stage *int `json:"stage,omitempty"`
 
 	// Tournament The slug of the tournament to look for timeouts in; left out for none
 	Tournament *string `json:"tournament,omitempty"`

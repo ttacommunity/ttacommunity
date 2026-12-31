@@ -117,7 +117,7 @@ func TestADevCopyActsForNoneOfProductionsPlayers(t *testing.T) {
 		"INSERT INTO pulse_slot_ready_pool (slot_id, member_id, modes, joined_at) SELECT max(slot_id), " + ann + ", ARRAY['1v1'], now() FROM pulse_slots",
 		"INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) SELECT " + ann + ", 'https://push.example/1', 'key', 'auth'",
 		"INSERT INTO email_links (token_hash, address, return_path, created_at, expires_at) VALUES (sha256('link'), 'player@example.com', '/', now(), now())",
-		"INSERT INTO cge_sign_up_tournaments (cge_tournament, name, cge_state, read_at) VALUES (1, 'Spring Cup', 'preparing', now())",
+		"INSERT INTO cge_sign_up_tournaments (cge_tournament, name, cge_state, read_at, asked_at) VALUES (1, 'Spring Cup', 'preparing', now(), now())",
 		"INSERT INTO cge_sign_up_stages (cge_tournament, stage_number, cge_state, players_read_at) VALUES (1, 1, 'preparing', now())",
 		"INSERT INTO cge_sign_ups (cge_tournament, stage_number, place, cge_id, login, status, changed_at) VALUES (1, 1, 1, 'theirs', 'Ann', 'joined', now())",
 		"INSERT INTO notification_endpoints (name, url, events, created_at) VALUES ('posts', 'https://discord.com/api/webhooks/100000000000000001/invented', ARRAY['sign_up'], now())",
