@@ -394,7 +394,7 @@ func adminGate(next http.Handler, admins Admins, log *slog.Logger) http.Handler 
 		}
 		id, err := admins.Verify(r.Context(), r.Header.Get("Cf-Access-Jwt-Assertion"))
 		if err != nil {
-			log.Info("admin token refused")
+			log.Info("admin token refused", "err", err)
 			writeError(w, http.StatusUnauthorized, "sign in through ttac-admin")
 			return
 		}

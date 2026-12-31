@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -1180,4 +1181,18 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+func TestARefusedAdminTokenIsLoggedWithItsReason(t *testing.T) {
+	var logs bytes.Buffer
+	req := httptest.NewRequest(http.MethodGet, "/v1/admin/me", nil)
+	req.Header.Set("Cf-Access-Jwt-Assertion", "secret-token")
+	rec := httptest.NewRecorder()
+	newMux(&fakeRatings{}, &fakeAdmins{}, slog.New(slog.NewJSONHandler(&logs, nil))).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+	if got := logs.String(); !strings.Contains(got, `"err":"bad token"`) || strings.Contains(got, "secret-token") {
+		t.Errorf("log = %s, want the reason %q and not the token", got, "bad token")
+	}
 }
