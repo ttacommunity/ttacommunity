@@ -373,3 +373,45 @@ func TestNewAppRefusesAConfigThatCouldLeakTheSecret(t *testing.T) {
 		})
 	}
 }
+
+func TestAStagesPlayersAreReadInCGEsOrder(t *testing.T) {
+	var asked string
+	s := shared(t, func(_ int, w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.RequestURI()
+		_, _ = w.Write([]byte(`{"data": [
+			{"player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "status": "joined", "changed_at": "2026-10-02T09:14:00Z"},
+			{"player": {"id": "e27b5c90a14f6d38b2c0e9a7f15d4c63", "login": null}, "status": "waiting", "changed_at": "2026-10-03T17:40:12Z"}]}`))
+	})
+	got, err := app(t, s, nil).StagePlayers(context.Background(), 42, 2)
+	if err != nil {
+		t.Fatalf("StagePlayers: %v", err)
+	}
+	want := []cge.StagePlayer{
+		{Player: cge.Player{ID: "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", Login: "Player"}, Status: "joined", ChangedAt: time.Date(2026, 10, 2, 9, 14, 0, 0, time.UTC)},
+		{Player: cge.Player{ID: "e27b5c90a14f6d38b2c0e9a7f15d4c63"}, Status: "waiting", ChangedAt: time.Date(2026, 10, 3, 17, 40, 12, 0, time.UTC)},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("StagePlayers = %+v, want %+v", got, want)
+	}
+	if asked != "/api/v1/tournaments/42/stages/2/players" {
+		t.Errorf("StagePlayers asked for %q, want /api/v1/tournaments/42/stages/2/players", asked)
+	}
+}
+
+func TestAStagesPlayersAreRefused(t *testing.T) {
+	cases := []struct{ name, answer string }{
+		{"with a status CGE's description lacks", `{"data": [{"player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "status": "maybe", "changed_at": "2026-10-02T09:14:00Z"}]}`},
+		{"with a player without an id", `{"data": [{"player": {"id": "", "login": "Player"}, "status": "joined", "changed_at": "2026-10-02T09:14:00Z"}]}`},
+		{"with a player listed twice", `{"data": [
+			{"player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "status": "joined", "changed_at": "2026-10-02T09:14:00Z"},
+			{"player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "status": "waiting", "changed_at": "2026-10-02T09:14:00Z"}]}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := shared(t, func(_ int, w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(c.answer)) })
+			if got, err := app(t, s, nil).StagePlayers(context.Background(), 42, 2); err == nil {
+				t.Errorf("StagePlayers = %+v, want an error", got)
+			}
+		})
+	}
+}

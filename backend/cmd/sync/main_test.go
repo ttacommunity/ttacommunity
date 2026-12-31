@@ -41,6 +41,8 @@ func TestRunRefusesABadCommandLineOrMissingSettings(t *testing.T) {
 		{"a since that is no time", []string{"-since", "yesterday"}, 2, "neither a day"},
 		{"an argument", []string{"now"}, 2, `unexpected argument "now"`},
 		{"keeping fewer than no runs", []string{"-keep", "-1"}, 2, "-keep is below 0"},
+		{"a tournament without -sign-ups", []string{"-tournament", "61"}, 2, "-tournament goes with -sign-ups"},
+		{"a stage without its tournament", []string{"-sign-ups", "-stage", "2"}, 2, "-stage with -tournament"},
 		{"no database or CGE application set", nil, 1, "are not all set"},
 	}
 	for _, tt := range tests {

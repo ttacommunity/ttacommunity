@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -242,6 +243,42 @@ func (a *App) StageGames(ctx context.Context, id, number int) ([]GameGroup, erro
 		}
 	}
 	return list.Groups, err
+}
+
+// StagePlayer is a player of a stage with where they stand: Status is one of SignUpStatuses, ChangedAt when it
+// last changed.
+type StagePlayer struct {
+	Player    Player    `json:"player"`
+	Status    string    `json:"status"`
+	ChangedAt time.Time `json:"changed_at"`
+}
+
+// SignUpStatuses are the statuses a stage's player has, in the order CGE lists the players by.
+var SignUpStatuses = []string{"invited", "requested", "joined", "waiting", "declined", "blocked", "not_participating"}
+
+// StagePlayers reads every player of stage number of the tournament id, in CGE's order: by status, then by when
+// it last changed, which is the order waiting players get a free slot in. A status CGE's description lacks, a
+// player without an id and a player listed twice are errors.
+func (a *App) StagePlayers(ctx context.Context, id, number int) ([]StagePlayer, error) {
+	var list struct {
+		Data []StagePlayer `json:"data"`
+	}
+	if err := a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d/players", id, number), &list); err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, p := range list.Data {
+		switch {
+		case !slices.Contains(SignUpStatuses, p.Status):
+			return nil, fmt.Errorf("cge: the players of tournament %d's stage %d have a status %q", id, number, p.Status)
+		case p.Player.ID == "":
+			return nil, fmt.Errorf("cge: the players of tournament %d's stage %d have one without an id", id, number)
+		case seen[p.Player.ID]:
+			return nil, fmt.Errorf("cge: the players of tournament %d's stage %d list one twice", id, number)
+		}
+		seen[p.Player.ID] = true
+	}
+	return list.Data, nil
 }
 
 // Deleted is a player who approved the application and has deleted their CGE account, with when.

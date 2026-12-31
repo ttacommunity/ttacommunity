@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -15,12 +16,13 @@ import (
 
 // fakeCGE answers as CGE's API with the tournaments, stages and games it is given, and records what was asked.
 type fakeCGE struct {
-	list   []cge.TournamentRef
-	stages map[int][]cge.StageRef
-	games  map[[2]int][]cge.GameGroup
-	fail   string
-	asked  []string
-	since  time.Time
+	list    []cge.TournamentRef
+	stages  map[int][]cge.StageRef
+	games   map[[2]int][]cge.GameGroup
+	players map[[2]int][]cge.StagePlayer
+	fail    string
+	asked   []string
+	since   time.Time
 }
 
 func (f *fakeCGE) ask(what string) error {
@@ -50,6 +52,10 @@ func (f *fakeCGE) Stage(_ context.Context, _, number int) (cge.Stage, error) {
 
 func (f *fakeCGE) StageGames(_ context.Context, id, number int) ([]cge.GameGroup, error) {
 	return f.games[[2]int{id, number}], f.ask("games")
+}
+
+func (f *fakeCGE) StagePlayers(_ context.Context, id, number int) ([]cge.StagePlayer, error) {
+	return f.players[[2]int{id, number}], f.ask(fmt.Sprintf("players %d/%d", id, number))
 }
 
 func (f *fakeCGE) Requests() int { return len(f.asked) }

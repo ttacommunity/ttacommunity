@@ -1,0 +1,184 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"ttacommunity/backend/internal/cge"
+	"ttacommunity/backend/internal/store"
+)
+
+func TestWhichTournamentsSignUpsAreRead(t *testing.T) {
+	read := store.CGESignUpsRead{ReadAt: *at(10)}
+	tests := []struct {
+		name    string
+		changed time.Time
+		held    *store.CGESignUpsRead
+		want    bool
+	}{
+		{"never read", *at(1), nil, true},
+		{"changed since it was read", *at(11), &read, true},
+		{"changed the moment it was read", *at(10), &read, true},
+		{"not changed since it was read", *at(9), &read, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			held := map[int]store.CGESignUpsRead{}
+			if tt.held != nil {
+				held[7] = *tt.held
+			}
+			if got := readsSignUps(cge.TournamentRef{ID: 7, ChangedAt: tt.changed}, held); got != tt.want {
+				t.Errorf("readsSignUps = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWhichStagesPlayersAreRead(t *testing.T) {
+	tests := []struct {
+		name  string
+		state string
+		held  store.CGESignUpStageHeld
+		want  bool
+	}{
+		{"preparing, never listed", "preparing", store.CGESignUpStageHeld{}, true},
+		{"preparing, read before: its players change", "preparing", store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
+		{"running, read while preparing: read once more", "running", store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
+		{"running, read since it started", "running", store.CGESignUpStageHeld{State: "running", PlayersRead: true}, false},
+		{"running, never read", "running", store.CGESignUpStageHeld{}, true},
+		{"running, listed but never read", "running", store.CGESignUpStageHeld{State: "running"}, true},
+		{"finished, read while preparing: read once more", "finished", store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
+		{"finished, never read: only when asked for", "finished", store.CGESignUpStageHeld{}, false},
+		{"planned", "planned", store.CGESignUpStageHeld{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := readsPlayers(tt.state, tt.held); got != tt.want {
+				t.Errorf("readsPlayers(%q, %+v) = %v, want %v", tt.state, tt.held, got, tt.want)
+			}
+		})
+	}
+}
+
+// signUpsCGE is a CGE with a new cup taking players, an old cup that finished, a league we read while its stage 2
+// was preparing, and a cup that has not changed since we read it; held is what we hold of the last two.
+func signUpsCGE() (*fakeCGE, map[int]store.CGESignUpsRead, cge.StagePlayer) {
+	ann := cge.StagePlayer{Player: cge.Player{ID: "a1", Login: "Ann_Invented"}, Status: "joined", ChangedAt: *at(2)}
+	src := &fakeCGE{
+		list: []cge.TournamentRef{
+			{ID: 42, Name: "Winter Cup", State: "preparing", ChangedAt: *at(3)},
+			{ID: 41, Name: "Old Cup", State: "finished", ChangedAt: *at(3)},
+			{ID: 40, Name: "League", State: "running", ChangedAt: *at(12)},
+			{ID: 39, Name: "Quiet Cup", State: "preparing", ChangedAt: *at(9)},
+		},
+		stages: map[int][]cge.StageRef{
+			42: {{Number: 1, State: "preparing"}, {Number: 2, State: "planned"}},
+			41: {{Number: 1, State: "finished"}},
+			40: {{Number: 1, State: "finished"}, {Number: 2, State: "running"}},
+			39: {{Number: 1, State: "preparing"}},
+		},
+		players: map[[2]int][]cge.StagePlayer{{42, 1}: {ann}, {41, 1}: {ann}, {40, 2}: {ann}, {39, 1}: {ann}},
+	}
+	held := map[int]store.CGESignUpsRead{
+		40: {ReadAt: *at(10), Stages: map[int]store.CGESignUpStageHeld{1: {State: "finished"}, 2: {State: "preparing", PlayersRead: true}}},
+		39: {ReadAt: *at(10), Stages: map[int]store.CGESignUpStageHeld{1: {State: "preparing", PlayersRead: true}}},
+	}
+	return src, held, ann
+}
+
+// stagesRead names the stages of got whose players were read ("42/1"), and those only listed ("42/2 listed").
+func stagesRead(got []store.CGESignUps) []string {
+	var out []string
+	for _, t := range got {
+		for _, st := range t.Stages {
+			out = append(out, fmt.Sprintf("%d/%d%s", t.Tournament, st.Number, map[bool]string{false: " listed"}[st.Read]))
+		}
+	}
+	return out
+}
+
+func TestFetchSignUpsReadsTheStagesTakingPlayersAndListsTheRest(t *testing.T) {
+	src, held, ann := signUpsCGE()
+	got, err := fetchSignUps(context.Background(), src, held, signUpsAsk{})
+	if err != nil {
+		t.Fatalf("fetchSignUps: %v", err)
+	}
+	if want := []string{"list", "stages", "players 42/1", "stages", "stages", "players 40/2"}; !slices.Equal(src.asked, want) {
+		t.Errorf("asked CGE for %q, want %q", src.asked, want)
+	}
+	if !src.since.IsZero() {
+		t.Errorf("listed the tournaments changed since %v, want every tournament", src.since)
+	}
+	if want := []string{"42/1", "42/2 listed", "41/1 listed", "40/1 listed", "40/2"}; !slices.Equal(stagesRead(got), want) {
+		t.Errorf("stages = %q, want %q", stagesRead(got), want)
+	}
+	if got[0].Name != "Winter Cup" || got[0].State != "preparing" || !slices.Equal(got[0].Stages[0].Players, []cge.StagePlayer{ann}) || got[0].Stages[0].State != "preparing" {
+		t.Errorf("the first tournament = %+v, want Winter Cup, preparing, its stage 1 preparing with its player", got[0])
+	}
+}
+
+func TestFetchSignUpsOfWhatIsAskedFor(t *testing.T) {
+	tests := []struct {
+		name      string
+		ask       signUpsAsk
+		wantAsked []string
+		want      []string
+	}{
+		{"a tournament not changed since: its stages taking players, again", signUpsAsk{tournament: 39},
+			[]string{"list", "stages", "players 39/1"}, []string{"39/1"}},
+		{"a finished stage never read: that stage, the others only listed", signUpsAsk{tournament: 40, stage: 1},
+			[]string{"list", "stages", "players 40/1"}, []string{"40/1", "40/2 listed"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src, held, _ := signUpsCGE()
+			got, err := fetchSignUps(context.Background(), src, held, tt.ask)
+			if err != nil {
+				t.Fatalf("fetchSignUps: %v", err)
+			}
+			if !slices.Equal(src.asked, tt.wantAsked) {
+				t.Errorf("asked CGE for %q, want %q", src.asked, tt.wantAsked)
+			}
+			if !slices.Equal(stagesRead(got), tt.want) {
+				t.Errorf("stages = %q, want %q", stagesRead(got), tt.want)
+			}
+		})
+	}
+}
+
+func TestFetchSignUpsAsksCGEOnlyForWhatItLists(t *testing.T) {
+	tests := []struct {
+		name      string
+		ask       signUpsAsk
+		wantAsked []string
+	}{
+		{"a tournament CGE does not list", signUpsAsk{tournament: 99}, []string{"list"}},
+		{"a stage CGE does not list", signUpsAsk{tournament: 41, stage: 5}, []string{"list", "stages"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src, held, _ := signUpsCGE()
+			if got, err := fetchSignUps(context.Background(), src, held, tt.ask); err == nil {
+				t.Errorf("fetchSignUps = %+v, want an error", got)
+			}
+			if !slices.Equal(src.asked, tt.wantAsked) {
+				t.Errorf("asked CGE for %q, want %q", src.asked, tt.wantAsked)
+			}
+		})
+	}
+}
+
+func TestFetchSignUpsStopsAtARefusal(t *testing.T) {
+	for _, fail := range []string{"list", "stages", "players 42/1"} {
+		t.Run(fail, func(t *testing.T) {
+			src := &fakeCGE{fail: fail, list: []cge.TournamentRef{{ID: 42, Name: "Winter Cup", State: "preparing"}},
+				stages: map[int][]cge.StageRef{42: {{Number: 1, State: "preparing"}}}}
+			if got, err := fetchSignUps(context.Background(), src, nil, signUpsAsk{}); err == nil {
+				t.Errorf("fetchSignUps = %+v, want an error", got)
+			}
+		})
+	}
+}
