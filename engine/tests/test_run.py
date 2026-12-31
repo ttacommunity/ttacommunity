@@ -557,6 +557,11 @@ INPUTS = [
         "WHERE stage_id = (SELECT min(stage_id) FROM stages)"
     ),
     "UPDATE tournaments SET label = 'relabelled' WHERE label = 'moved'",
+    (
+        "INSERT INTO stage_pools (stage_id, first_part, second_part, skip_points, first_places, places, timeouts) "
+        "SELECT min(stage_id), 'A', 'B', 39, 720, 294, 3 FROM stages"
+    ),
+    "UPDATE stage_pools SET skip_more = 1",
     "UPDATE groups SET cge_group = 9_000_001 WHERE group_id = (SELECT min(group_id) FROM groups)",
     (
         "WITH e AS (INSERT INTO blitz_editions (tournament_id, swiss_rounds, knockout_size) "

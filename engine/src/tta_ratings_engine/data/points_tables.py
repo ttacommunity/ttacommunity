@@ -28,14 +28,15 @@ _COUNTED = "(m.state = 'played' OR (m.state = 'never_played' AND 'timed_out' = A
 
 class Pool(NamedTuple):
     """How a pool in two parts qualifies: the first part's points that skip the second, how many go on from the first
-    (everyone level with the last too), how many get through in all, the time-outs that put a player out, and the
-    most points a game of each size gives."""
+    (everyone level with the last too), how many get through in all, the time-outs that put a player out, the
+    most points a game of each size gives, and how many skip the second part short of its points."""
 
     skip_points: float
     first_places: int
     places: int
     timeouts: int
     best: dict[int, float]
+    skip_more: int = 0
 
 
 class Line(NamedTuple):
@@ -96,6 +97,8 @@ def pool_table(first: Games, second: Games, pool: Pool) -> list[Line]:
                 standing[q] = "out"
             else:
                 standing[q] = "through" if had >= pool.skip_points else "contending"
+        next_up = [x.player for x in pool_table(first, [], pool) if standing[x.player] == "contending"]  # fmt: skip
+        standing.update(dict.fromkeys(next_up[: pool.skip_more], "through"))
     order = {"through": 0, "contending": 1, "out": 2}
     keys: dict[Player, tuple[float, ...]] = {
         q: (
@@ -230,7 +233,7 @@ def _group_rows(conn: DictConnection) -> list[dict]:
         several AS (SELECT group_id FROM played GROUP BY group_id HAVING count(*) > 2 AND max(games) > 1),
         waiting AS (SELECT DISTINCT group_id FROM tabled JOIN games g USING (group_id) WHERE g.state IN ('prepared', 'running'))
         SELECT m.tournament_id, m.stage_id, m.group_id, tabled.over AND w.group_id IS NULL AS finished,
-               pool.skip_points, pool.first_places, pool.places AS pool_places, pool.timeouts, pool.first_part, pool.second_part,
+               pool.skip_points, pool.skip_more, pool.first_places, pool.places AS pool_places, pool.timeouts, pool.first_part, pool.second_part,
                pool.second_part IS NOT NULL AND strpos(g.cge_name, pool.second_part) > 0 AS second,
                ss.points_2p, ss.points_3p, ss.points_4p, {_RULESET_COLUMNS}, {SEAT_COLUMNS}
         FROM several JOIN tabled USING (group_id) LEFT JOIN waiting w USING (group_id) JOIN game_lines m USING (group_id)
@@ -302,7 +305,7 @@ def _tables_of(rows: Sequence[dict]) -> list[tuple[str | None, bool, list[Line]]
         return [(None, over, group_table(games, _tiebreaks_of(rows[0]), _ruleset_of(rows[0])))]  # fmt: skip
     r = rows[0]
     best = {n: r[f"points_{n}p"][0] for n in (2, 3, 4) if r[f"points_{n}p"]}
-    pool = Pool(r["skip_points"], r["first_places"], r["pool_places"], r["timeouts"], best)  # fmt: skip
+    pool = Pool(r["skip_points"], r["first_places"], r["pool_places"], r["timeouts"], best, r["skip_more"])  # fmt: skip
     first = [seats_of(r) for r in rows if not r["second"]]
     second = [seats_of(r) for r in rows if r["second"]]
     tables: list[tuple[str | None, bool, list[Line]]] = []

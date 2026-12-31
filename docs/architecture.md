@@ -551,7 +551,9 @@ a new or renamed tournament needs no code change:
 - **Which points tables it has**: `series.points_tables`, one for each
   group, one for a whole season, or none. Each run works them out into
   `points_tables`, every player of a group in its ruleset's order. A stage
-  played as one pool in two parts (`stage_pools`) also says who is through,
+  played as one pool in two parts (`stage_pools`: the first part's points
+  that skip the second, and how many more go straight through when the
+  organisers need an even number) also says who is through,
   still playing for a place, or out, and has a table of each part
 - **Which teams play it**: `teams` and `team_players`, a season's named teams,
   and `stages.team_scorers`, how many of a team's players count in a stage.
