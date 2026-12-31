@@ -39,10 +39,12 @@ import {
   pulseJoinBlockReason,
   pulseOnboardingState,
   pulseQueueStatus,
+  recordPulseSlot,
   saveMyPulsePreferences,
   seasonTerms,
   saveMyPulseQueue,
   slotCountdown,
+  slotHasNoOpponent,
   STAY_QUEUED_HELP,
   summarizePulseOptions,
   type MyPulsePreferences,
@@ -50,6 +52,7 @@ import {
   type PulseLaunchModal,
   type PulseMatch,
   type PulsePreferenceMode,
+  type PulseSlotMemory,
   type PulseState,
 } from '../lib/pulse';
 import {
@@ -116,6 +119,7 @@ export default function PulsePage({ apiUrl }: Props) {
   }, []);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [slotMemory, setSlotMemory] = useState<PulseSlotMemory | null>(null);
 
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
   const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
@@ -163,6 +167,7 @@ export default function PulsePage({ apiUrl }: Props) {
       setState(pub);
       setClockOffsetMs(Date.parse(pub.server_time) - Date.now());
       setMyPulse(mine);
+      setSlotMemory((prev) => (pub.slot ? recordPulseSlot(prev, pub.slot, mine.kind === 'ok' && mine.queue.queued) : null));
       if (matchesAreStale(lastState.current, pub, sinceMatches.current)) {
         sinceMatches.current = 0;
         const matchList = await fetchPulseMatches(apiUrl, pub.season?.slug).catch(() => null);
@@ -236,10 +241,16 @@ export default function PulsePage({ apiUrl }: Props) {
     };
   }, [refresh]);
 
+  const mine = myPulse?.kind === 'ok' ? myPulse.queue : null;
+  const currentMatch = myCurrentMatch(mine);
+  const noOpponent = state?.slot !== undefined && currentMatch === null && slotHasNoOpponent(state.slot, slotMemory);
+  const wasQueuedForSlot =
+    slotMemory !== null && state?.slot !== undefined && slotMemory.startsAt === state.slot.starts_at && slotMemory.wasQueued;
+
   const countdown = useMemo(() => {
     if (state?.slot === undefined) return null;
-    return slotCountdown(state.slot, nowMs + clockOffsetMs);
-  }, [state, nowMs, clockOffsetMs]);
+    return slotCountdown(state.slot, nowMs + clockOffsetMs, noOpponent);
+  }, [state, nowMs, clockOffsetMs, noOpponent]);
 
   const blockReason = pulseJoinBlockReason(modes, fallbackModes, partners);
 
@@ -355,9 +366,7 @@ export default function PulsePage({ apiUrl }: Props) {
 
   const zone = viewerZone();
   const slotTime = state?.slot ? slotClock(state.slot.starts_at, zone) : '';
-  const mine = myPulse?.kind === 'ok' ? myPulse.queue : null;
   const inlineSitout = sitoutNotice === null ? sitoutInlineNotice(mine) : null;
-  const currentMatch = myCurrentMatch(mine);
   const failedMatch = myFailedMatch(mine);
   const cgeBlockMessage = pulseCGEBlockMessage(mine?.cge_block_reason);
   const blockAction = pulseBlockAction(mine?.cge_block_reason);
@@ -371,11 +380,12 @@ export default function PulsePage({ apiUrl }: Props) {
       !myPulse.queue.partner_mutual,
   );
   const queueStatus = pulseQueueStatus({
-    queued: isQueued,
+    queued: isQueued || (countdown?.phase === 'launching' && noOpponent && wasQueuedForSlot),
     ready: isReady,
     phase: countdown?.phase,
     partnerWaiting,
     slotTime,
+    noOpponent,
   });
   waitingRef.current = { queued: isQueued, ready: isReady };
   const onboarding = useMemo(
@@ -552,7 +562,9 @@ export default function PulsePage({ apiUrl }: Props) {
 
                       {!isQueued && countdown?.phase === 'launching' && (
                         <p className="pulse-mode-detail">
-                          {tr('This slot is launching games now — the next slot opens in a few seconds.')}
+                          {noOpponent
+                            ? tr('No opponent available for this slot — the next slot opens in a few seconds.')
+                            : tr('This slot is launching games now — the next slot opens in a few seconds.')}
                         </p>
                       )}
                       {!isQueued && blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}

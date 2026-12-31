@@ -13,10 +13,12 @@ import {
   pulseOnboardingState,
   PulseQueueError,
   pulseQueueStatus,
+  recordPulseSlot,
   seatOutcomeTone,
   setModeTier,
   sitoutInlineNotice,
   slotCountdown,
+  slotHasNoOpponent,
   summarizePulseOptions,
   type PulseMatch,
   type PulseMatchPlayer,
@@ -160,7 +162,105 @@ describe('pulse countdown and slot phases', () => {
 
     const launching = slotCountdown(slot, Date.parse('2026-12-10T12:29:45Z'));
     expect(launching.phase).toBe('launching');
+    expect(launching.label).toBe('Launching games in');
     expect(launching.remainingMs).toBe(15_000);
+
+    const soloLaunching = slotCountdown({ ...slot, queued_total: 1 }, Date.parse('2026-12-10T12:29:45Z'));
+    expect(soloLaunching).toEqual({ label: 'Next slot in', remainingMs: 15_000, phase: 'launching' });
+
+    const clearedEmpty = slotCountdown({ ...slot, queued_total: 0 }, Date.parse('2026-12-10T12:29:45Z'), true);
+    expect(clearedEmpty).toEqual({ label: 'Next slot in', remainingMs: 15_000, phase: 'launching' });
+
+    const clearedLaunched = slotCountdown({ ...slot, queued_total: 0 }, Date.parse('2026-12-10T12:29:45Z'), false);
+    expect(clearedLaunched).toEqual({ label: 'Launching games in', remainingMs: 15_000, phase: 'launching' });
+  });
+});
+
+describe('recordPulseSlot and slotHasNoOpponent', () => {
+  const s1 = '2026-12-10T12:30:00Z';
+  const s2 = '2026-12-10T13:00:00Z';
+
+  it.each([
+    {
+      name: '1 player queued during ready_check',
+      steps: [{ starts_at: s1, phase: 'ready_check' as const, queued_total: 1, queued: true }],
+      want: true,
+      wantWasQueued: true,
+    },
+    {
+      name: '1 player queued during ready_check then launch job clears rows',
+      steps: [
+        { starts_at: s1, phase: 'ready_check' as const, queued_total: 1, queued: true },
+        { starts_at: s1, phase: 'launching' as const, queued_total: 0, queued: false },
+      ],
+      want: true,
+      wantWasQueued: true,
+    },
+    {
+      name: '2 players queued during open, 1 leaves, then launching and cleared',
+      steps: [
+        { starts_at: s1, phase: 'open' as const, queued_total: 2, queued: true },
+        { starts_at: s1, phase: 'ready_check' as const, queued_total: 1, queued: true },
+        { starts_at: s1, phase: 'launching' as const, queued_total: 0, queued: false },
+      ],
+      want: true,
+      wantWasQueued: true,
+    },
+    {
+      name: '2 players queued during ready_check then launch job clears rows',
+      steps: [
+        { starts_at: s1, phase: 'ready_check' as const, queued_total: 2, queued: true },
+        { starts_at: s1, phase: 'launching' as const, queued_total: 0, queued: false },
+      ],
+      want: false,
+      wantWasQueued: true,
+    },
+    {
+      name: '0 players observed before launch then entering launching',
+      steps: [
+        { starts_at: s1, phase: 'ready_check' as const, queued_total: 0, queued: false },
+        { starts_at: s1, phase: 'launching' as const, queued_total: 0, queued: false },
+      ],
+      want: true,
+      wantWasQueued: false,
+    },
+    {
+      name: 'first seen already in launching with 0 queued is ambiguous',
+      steps: [{ starts_at: s1, phase: 'launching' as const, queued_total: 0, queued: false }],
+      want: false,
+      wantWasQueued: false,
+    },
+    {
+      name: 'first seen already in launching with 1 queued',
+      steps: [{ starts_at: s1, phase: 'launching' as const, queued_total: 1, queued: true }],
+      want: true,
+      wantWasQueued: true,
+    },
+    {
+      name: 'next slot resets memory cleanly',
+      steps: [
+        { starts_at: s1, phase: 'ready_check' as const, queued_total: 1, queued: true },
+        { starts_at: s2, phase: 'launching' as const, queued_total: 0, queued: false },
+      ],
+      want: false,
+      wantWasQueued: false,
+    },
+  ])('$name', ({ steps, want, wantWasQueued }) => {
+    let mem = null;
+    for (const step of steps) {
+      mem = recordPulseSlot(mem, step, step.queued);
+    }
+    const last = steps[steps.length - 1];
+    expect(slotHasNoOpponent(last, mem)).toBe(want);
+    expect(mem?.wasQueued).toBe(wantWasQueued);
+  });
+
+  it.each([
+    { queued_total: 0, want: false },
+    { queued_total: 1, want: true },
+    { queued_total: 2, want: false },
+  ])('without memory, queued_total=$queued_total => $want', ({ queued_total, want }) => {
+    expect(slotHasNoOpponent({ starts_at: s1, queued_total })).toBe(want);
   });
 });
 
@@ -614,6 +714,11 @@ describe('pulseQueueStatus', () => {
       name: 'queued and ready while launching',
       input: { queued: true, ready: true, phase: 'launching' as const, partnerWaiting: false, slotTime: '12:30' },
       want: { state: 'launching', title: 'Launching games', detail: 'Watch for your table in the TTA app', active: true },
+    },
+    {
+      name: 'queued and ready while launching with no opponent',
+      input: { queued: true, ready: true, phase: 'launching' as const, partnerWaiting: false, slotTime: '12:30', noOpponent: true },
+      want: { state: 'idle', title: 'No opponent available', detail: 'The next slot opens in a few seconds', active: false },
     },
   ])('$name', ({ input, want }) => {
     expect(pulseQueueStatus(input)).toEqual(want);
