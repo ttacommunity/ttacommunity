@@ -103,3 +103,48 @@ func TestACurrentTournamentsPlayersAreThoseJoinedByRatingThenThoseWaiting(t *tes
 		t.Errorf("a tournament CGE does not list = found %v, %v; want not found", found, err)
 	}
 }
+
+func TestAPlayersCurrentTournamentsAreThoseWhoseLatestStageTheyAreIn(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "mine")
+	ann := b.n("Ann")
+	addPlayers(t, pool, ann)
+	held, signsInWith := cgeIDFrom(ann, "").Subject, cgeIDFrom(b.n("Other"), "").Subject
+	linkCGE(t, pool, ann, held)
+	account := addSignedIn(t, pool, Identity{Provider: "cge", Subject: signsInWith, Username: b.n("Other")}, b.n("token"))
+	without := addSignedIn(t, pool, Identity{Provider: "discord", Username: b.n("NoCGE")}, b.n("token2"))
+	at := time.Date(2031, 2, 1, 1, 0, 0, 0, time.UTC)
+	in := func(id, status string) CGESignUpStage {
+		return readStage(1, "preparing", signedUp(id, b.n("x"), status, 1))
+	}
+	writeSignUps(t, pool, at, b.num(71), "Joined as our player", "preparing", in(held, "joined"))
+	writeSignUps(t, pool, at, b.num(72), "Waiting by sign-in", "preparing", in(signsInWith, "waiting"))
+	writeSignUps(t, pool, at, b.num(73), "Declined", "preparing", in(held, "declined"))
+	writeSignUps(t, pool, at, b.num(74), "Over", "finished", in(held, "joined"))
+	writeSignUps(t, pool, at, b.num(75), "In an earlier stage only", "preparing", in(held, "joined"), listedStage(2, "preparing"))
+	writeSignUps(t, pool, at, b.num(76), "Someone else's", "preparing", in(b.id("z"), "joined"))
+
+	p := NewPlayerStore(asPlayerLogin(t, pool))
+	id, err := p.OwnCGEID(context.Background(), account.ID)
+	if err != nil || id != signsInWith {
+		t.Fatalf("OwnCGEID = %q, %v; want the id they sign in with", id, err)
+	}
+	if id, err := p.OwnCGEID(context.Background(), without.ID); err != nil || id != "" {
+		t.Errorf("OwnCGEID with no CGE sign-in = %q, %v; want none", id, err)
+	}
+	var player int64
+	if err := pool.QueryRow(context.Background(), "SELECT player_id FROM players WHERE name = $1", ann).Scan(&player); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRatingsReader(asReader(t, pool))
+	got, err := r.CurrentTournamentsOf(context.Background(), player, id)
+	if err != nil {
+		t.Fatalf("CurrentTournamentsOf: %v", err)
+	}
+	if want := []OwnCurrentTournament{{b.num(71), false}, {b.num(72), true}}; !slices.Equal(got, want) {
+		t.Errorf("their tournaments = %+v, want %+v", got, want)
+	}
+	if got, err := r.CurrentTournamentsOf(context.Background(), 0, ""); err != nil || len(got) != 0 {
+		t.Errorf("for nobody known = %+v, %v; want none", got, err)
+	}
+}

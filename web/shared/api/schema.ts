@@ -1940,6 +1940,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/current-tournaments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which of the current tournaments the signed-in player is in
+         * @description Those of `/v1/current-tournaments` whose latest stage they joined or
+         *     wait for a place in, by the CGE account they sign in with or that of
+         *     the player they are linked to. Part of the same feature: 404 while it
+         *     is hidden from them. Never cached.
+         */
+        get: operations["getMyCurrentTournaments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/data": {
         parameters: {
             query?: never;
@@ -6117,6 +6140,17 @@ export interface components {
              * @description When CGE's API was last asked of it
              */
             asked_at: string;
+        };
+        MyCurrentTournaments: {
+            /** @description Whether a CGE account or a player of theirs is known, without which none can be found */
+            linked: boolean;
+            tournaments: components["schemas"]["MyCurrentTournament"][];
+        };
+        MyCurrentTournament: {
+            /** @description CGE's id for it */
+            cge_tournament: number;
+            /** @description Whether they wait for a place rather than having joined */
+            waiting: boolean;
         };
         CurrentTournamentPlayers: {
             tournament: components["schemas"]["CurrentTournament"];
@@ -14303,6 +14337,29 @@ export interface operations {
             };
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotFromSite"];
+        };
+    };
+    getMyCurrentTournaments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their tournaments */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyCurrentTournaments"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            404: components["responses"]["NotFound"];
         };
     };
     getMyData: {

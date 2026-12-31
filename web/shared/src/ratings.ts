@@ -97,6 +97,7 @@ export type RecentPodiums = components['schemas']['RecentPodiums'];
 export type RecentPodium = components['schemas']['RecentPodium'];
 export type CGETournament = components['schemas']['CGETournament'];
 export type CurrentTournament = components['schemas']['CurrentTournament'];
+export type MyCurrentTournaments = components['schemas']['MyCurrentTournaments'];
 export type CurrentTournamentPlayers = components['schemas']['CurrentTournamentPlayers'];
 export type CurrentTournamentPlayer = components['schemas']['CurrentTournamentPlayer'];
 export type SiteVisits = components['schemas']['SiteVisits'];
@@ -519,6 +520,11 @@ export async function currentTournaments(base: string, fetchFn: typeof fetch = f
 /** Returns one of them, by CGE's id for it, with the players of its latest stage. */
 export async function currentTournament(base: string, cgeTournament: number, fetchFn: typeof fetch = fetch): Promise<CurrentTournamentPlayers> {
   return get<CurrentTournamentPlayers>(fetchFn, base, `/v1/current-tournaments/${cgeTournament}`);
+}
+
+/** Returns which of them the signed-in player joined or waits for; fetchFn sends their session. */
+export async function myCurrentTournaments(base: string, fetchFn: typeof fetch): Promise<MyCurrentTournaments> {
+  return get<MyCurrentTournaments>(fetchFn, base, '/v1/me/current-tournaments');
 }
 
 /** Returns how many visits the site had in its last days, as Cloudflare Web Analytics counts them. */

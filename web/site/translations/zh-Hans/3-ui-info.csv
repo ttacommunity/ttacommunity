@@ -1139,5 +1139,8 @@
 "Current tournaments","This stage's players have not been read from CGE.","","尚未从 CGE 读取该阶段的参赛者。","","",""
 "Current tournaments","In the order they get a free place.","Under the heading Waiting for a place","按获得空余名额的顺序排列。","","",""
 "Current tournaments","Nobody has joined yet.","","还没有人报名。","","",""
+"Current tournaments","You joined stage {stage}","","你已报名第 {stage} 阶段","","",""
+"Current tournaments","You are waiting for stage {stage}","","你正在候补第 {stage} 阶段","","",""
+"Current tournaments","To see which of these you are in, <1>connect your CGE account</1>.","","要查看你参加了哪些锦标赛，请<1>关联你的 CGE 账号</1>。","","",""
 "Current tournaments","Current tournaments | Through the Ages","The page's title in the browser","当前比赛 | Through the Ages","","",""
 "Current tournaments","The Through the Ages tournaments taking players and under way, with who plays in each and their ratings.","The page's description in search results","Through the Ages 正在报名和进行中的比赛，以及各比赛的参赛者和他们的等级分。","","",""

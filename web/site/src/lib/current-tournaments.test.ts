@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CurrentTournament } from '@ttac/shared/ratings';
-import { cgeTournamentParam, currentParts, playersText } from './current-tournaments';
+import { cgeTournamentParam, currentParts, myPlaceText, playersText } from './current-tournaments';
 
 const NOW = new Date('2031-03-31T12:00:00Z');
 
@@ -62,5 +62,23 @@ describe('cgeTournamentParam', () => {
     ['?t=1.5', null],
   ])('reads %s', (search, want) => {
     expect(cgeTournamentParam(new URLSearchParams(search))).toBe(want);
+  });
+});
+
+describe('myPlaceText', () => {
+  const mine = {
+    linked: true,
+    tournaments: [
+      { cge_tournament: 1, waiting: false },
+      { cge_tournament: 2, waiting: true },
+    ],
+  };
+  it.each([
+    { name: 'joined', t: cup('A', { cge_tournament: 1, stage: 3 }), who: mine, want: 'You joined stage 3' },
+    { name: 'waiting', t: cup('A', { cge_tournament: 2, stage: 1 }), who: mine, want: 'You are waiting for stage 1' },
+    { name: 'in neither', t: cup('A', { cge_tournament: 4 }), who: mine, want: null },
+    { name: 'nobody signed in', t: cup('A', { cge_tournament: 1 }), who: null, want: null },
+  ])('$name', ({ t, who, want }) => {
+    expect(myPlaceText(t, who)).toBe(want);
   });
 });

@@ -1139,5 +1139,8 @@
 "Current tournaments","This stage's players have not been read from CGE.","","Les joueurs de cette phase n'ont pas été récupérés auprès de CGE.","","",""
 "Current tournaments","In the order they get a free place.","Under the heading Waiting for a place","Dans l'ordre d'attribution des places libres.","","",""
 "Current tournaments","Nobody has joined yet.","","Personne ne s'est encore inscrit.","","",""
+"Current tournaments","You joined stage {stage}","","Vous êtes inscrit à l’étape {stage}","","",""
+"Current tournaments","You are waiting for stage {stage}","","Vous attendez une place pour l’étape {stage}","","",""
+"Current tournaments","To see which of these you are in, <1>connect your CGE account</1>.","","Pour voir à lesquels vous participez, <1>associez votre compte CGE</1>.","","",""
 "Current tournaments","Current tournaments | Through the Ages","The page's title in the browser","Tournois en cours | Through the Ages","","",""
 "Current tournaments","The Through the Ages tournaments taking players and under way, with who plays in each and their ratings.","The page's description in search results","Les tournois de Through the Ages ouverts aux inscriptions et en cours, avec les joueurs de chacun et leurs classements.","","",""

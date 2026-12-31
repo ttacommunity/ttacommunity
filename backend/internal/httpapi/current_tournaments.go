@@ -13,6 +13,7 @@ import (
 type CurrentTournamentReads interface {
 	CurrentTournaments(ctx context.Context) ([]store.CurrentTournament, error)
 	CurrentTournament(ctx context.Context, cgeTournament int) (store.CurrentPlayers, bool, error)
+	CurrentTournamentsOf(ctx context.Context, player int64, cgeID string) ([]store.OwnCurrentTournament, error)
 }
 
 // currentTournament is t as the API gives it.
@@ -55,4 +56,31 @@ func (s *server) GetCurrentTournament(ctx context.Context, req GetCurrentTournam
 		}
 	}
 	return GetCurrentTournament200JSONResponse{Body: body, Headers: GetCurrentTournament200ResponseHeaders{CacheControl: cacheCurrent}}, nil
+}
+
+// GetMyCurrentTournaments returns which of them the signed-in player joined or waits for.
+func (s *server) GetMyCurrentTournaments(ctx context.Context, _ GetMyCurrentTournamentsRequestObject) (GetMyCurrentTournamentsResponseObject, error) {
+	a, err := accountFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cgeID, err := s.signIns.OwnCGEID(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	var player int64
+	if a.Member != nil {
+		player = a.Member.PlayerID
+	}
+	body := MyCurrentTournaments{Linked: cgeID != "" || player != 0, Tournaments: []MyCurrentTournament{}}
+	if body.Linked {
+		own, err := s.ratings.CurrentTournamentsOf(ctx, player, cgeID)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range own {
+			body.Tournaments = append(body.Tournaments, MyCurrentTournament{CgeTournament: t.CGETournament, Waiting: t.Waiting})
+		}
+	}
+	return GetMyCurrentTournaments200JSONResponse{Body: body, Headers: GetMyCurrentTournaments200ResponseHeaders{CacheControl: cacheNone}}, nil
 }

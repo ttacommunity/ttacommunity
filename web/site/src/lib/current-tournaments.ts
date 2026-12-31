@@ -1,6 +1,7 @@
 /** The tournaments on CGE's website that are not over: which are listed, how full each is, and their addresses. */
 import { count } from '@ttac/shared/numbers';
-import type { CurrentTournament, CurrentTournamentPlayer } from '@ttac/shared/ratings';
+import { tr } from '@ttac/shared/i18n';
+import type { CurrentTournament, CurrentTournamentPlayer, MyCurrentTournaments } from '@ttac/shared/ratings';
 import type { SortColumns } from '@ttac/shared/sort';
 import { CGE } from './achievements';
 
@@ -28,6 +29,13 @@ export function currentParts(list: readonly CurrentTournament[], all: boolean, n
 export function playersText(t: CurrentTournament): string {
   if (t.joined === null) return '—';
   return t.places === null ? count(t.joined) : `${count(t.joined)} / ${count(t.places)}`;
+}
+
+/** myPlaceText says how the signed-in player is in a tournament's latest stage, null when they are not or nobody is known to be signed in. */
+export function myPlaceText(t: CurrentTournament, mine: MyCurrentTournaments | null): string | null {
+  const own = mine?.tournaments.find((m) => m.cge_tournament === t.cge_tournament);
+  if (own === undefined || t.stage === null) return null;
+  return own.waiting ? tr('You are waiting for stage {stage}', { stage: t.stage }) : tr('You joined stage {stage}', { stage: t.stage });
 }
 
 /** currentHref is the address of a tournament's page here, or of the list of them. */

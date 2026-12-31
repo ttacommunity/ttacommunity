@@ -6669,6 +6669,22 @@ type MyCultureGame struct {
 	Tournament string `json:"tournament"`
 }
 
+// MyCurrentTournament defines model for MyCurrentTournament.
+type MyCurrentTournament struct {
+	// CgeTournament CGE's id for it
+	CgeTournament int `json:"cge_tournament"`
+
+	// Waiting Whether they wait for a place rather than having joined
+	Waiting bool `json:"waiting"`
+}
+
+// MyCurrentTournaments defines model for MyCurrentTournaments.
+type MyCurrentTournaments struct {
+	// Linked Whether a CGE account or a player of theirs is known, without which none can be found
+	Linked      bool                  `json:"linked"`
+	Tournaments []MyCurrentTournament `json:"tournaments"`
+}
+
 // MyData Everything we keep about the signed-in player
 type MyData struct {
 	// Account The account itself
@@ -11549,6 +11565,9 @@ type ServerInterface interface {
 	// PostMyChallengeEntries Submit your challenge dominations
 	// (POST /v1/me/challenges/entries)
 	PostMyChallengeEntries(w http.ResponseWriter, r *http.Request)
+	// GetMyCurrentTournaments Which of the current tournaments the signed-in player is in
+	// (GET /v1/me/current-tournaments)
+	GetMyCurrentTournaments(w http.ResponseWriter, r *http.Request)
 	// GetMyData Everything we keep about the signed-in player
 	// (GET /v1/me/data)
 	GetMyData(w http.ResponseWriter, r *http.Request)
@@ -17749,6 +17768,20 @@ func (siw *ServerInterfaceWrapper) PostMyChallengeEntries(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyCurrentTournaments operation middleware
+func (siw *ServerInterfaceWrapper) GetMyCurrentTournaments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyCurrentTournaments(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyData operation middleware
 func (siw *ServerInterfaceWrapper) GetMyData(w http.ResponseWriter, r *http.Request) {
 
@@ -21401,6 +21434,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/stats", wrapper.GetMyStats)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/current-tournaments", wrapper.GetMyCurrentTournaments)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/data", wrapper.GetMyData)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/details", wrapper.PatchMyDetails)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.PatchMyPreferences)
@@ -42066,6 +42100,83 @@ func (response PostMyChallengeEntries403JSONResponse) VisitPostMyChallengeEntrie
 	return err
 }
 
+type GetMyCurrentTournamentsRequestObject struct {
+}
+
+type GetMyCurrentTournamentsResponseObject interface {
+	VisitGetMyCurrentTournamentsResponse(w http.ResponseWriter) error
+}
+
+type GetMyCurrentTournaments200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyCurrentTournaments200JSONResponse struct {
+	Body    MyCurrentTournaments
+	Headers GetMyCurrentTournaments200ResponseHeaders
+}
+
+func (response GetMyCurrentTournaments200JSONResponse) VisitGetMyCurrentTournamentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyCurrentTournaments401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyCurrentTournaments401JSONResponse) VisitGetMyCurrentTournamentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyCurrentTournaments404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyCurrentTournaments404JSONResponse) VisitGetMyCurrentTournamentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyDataRequestObject struct {
 }
 
@@ -49791,6 +49902,9 @@ type StrictServerInterface interface {
 	// PostMyChallengeEntries Submit your challenge dominations
 	// (POST /v1/me/challenges/entries)
 	PostMyChallengeEntries(ctx context.Context, request PostMyChallengeEntriesRequestObject) (PostMyChallengeEntriesResponseObject, error)
+	// GetMyCurrentTournaments Which of the current tournaments the signed-in player is in
+	// (GET /v1/me/current-tournaments)
+	GetMyCurrentTournaments(ctx context.Context, request GetMyCurrentTournamentsRequestObject) (GetMyCurrentTournamentsResponseObject, error)
 	// GetMyData Everything we keep about the signed-in player
 	// (GET /v1/me/data)
 	GetMyData(ctx context.Context, request GetMyDataRequestObject) (GetMyDataResponseObject, error)
@@ -56231,6 +56345,30 @@ func (sh *strictHandler) PostMyChallengeEntries(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMyChallengeEntriesResponseObject); ok {
 		if err := validResponse.VisitPostMyChallengeEntriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyCurrentTournaments operation middleware
+func (sh *strictHandler) GetMyCurrentTournaments(w http.ResponseWriter, r *http.Request) {
+	var request GetMyCurrentTournamentsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyCurrentTournaments(ctx, request.(GetMyCurrentTournamentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyCurrentTournaments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyCurrentTournamentsResponseObject); ok {
+		if err := validResponse.VisitGetMyCurrentTournamentsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

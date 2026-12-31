@@ -123,3 +123,41 @@ func (r *RatingsReader) CurrentTournament(ctx context.Context, cgeTournament int
 	})
 	return out, found, err
 }
+
+// OwnCurrentTournament is a current tournament a player is in, by CGE's id for it, and whether they wait for a place
+// in its latest stage rather than having joined it.
+type OwnCurrentTournament struct {
+	CGETournament int
+	Waiting       bool
+}
+
+// CurrentTournamentsOf lists the current tournaments whose latest stage a player joined or waits for: the one with
+// that CGE id ("" for none known) or with an id of our player's (0 for none).
+func (r *RatingsReader) CurrentTournamentsOf(ctx context.Context, player int64, cgeID string) ([]OwnCurrentTournament, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT u.cge_tournament, bool_and(u.status = 'waiting')
+		FROM cge_sign_ups u JOIN cge_sign_up_tournaments t USING (cge_tournament)
+		WHERE (u.cge_id = $2 OR u.cge_id IN (SELECT i.cge_id FROM cge_ids i WHERE i.player_id = $1))
+		  AND u.status IN ('joined', 'waiting') AND t.cge_state <> 'finished'
+		  AND u.stage_number = (SELECT max(x.stage_number) FROM cge_sign_up_stages x
+		                        WHERE x.cge_tournament = u.cge_tournament AND x.cge_state <> 'planned')
+		GROUP BY 1 ORDER BY 1`, player, cgeID)
+	if err != nil {
+		return nil, fmt.Errorf("reading a player's current tournaments: %w", err)
+	}
+	own, err := pgx.CollectRows(rows, pgx.RowToStructByPos[OwnCurrentTournament])
+	if err != nil {
+		return nil, fmt.Errorf("reading a player's current tournaments: %w", err)
+	}
+	return own, nil
+}
+
+// OwnCGEID returns CGE's id for the account a player signs in with there, or "" when they never did.
+func (p *PlayerStore) OwnCGEID(ctx context.Context, account int64) (string, error) {
+	var id string
+	err := p.pool.QueryRow(ctx, "SELECT coalesce((SELECT subject FROM logins WHERE account_id = $1 AND provider = 'cge'), '')", account).Scan(&id)
+	if err != nil {
+		return "", fmt.Errorf("reading a player's CGE sign-in: %w", err)
+	}
+	return id, nil
+}

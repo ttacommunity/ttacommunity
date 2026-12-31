@@ -1279,5 +1279,8 @@
 "Current tournaments","This stage's players have not been read from CGE.",""
 "Current tournaments","In the order they get a free place.","Under the heading Waiting for a place"
 "Current tournaments","Nobody has joined yet.",""
+"Current tournaments","You joined stage {stage}","On a tournament the signed-in player has joined; a stage is one round of sign-ups and games"
+"Current tournaments","You are waiting for stage {stage}","On a tournament the signed-in player waits for a free place in"
+"Current tournaments","To see which of these you are in, <1>connect your CGE account</1>.",""
 "Current tournaments","Current tournaments | Through the Ages","The page's title in the browser"
 "Current tournaments","The Through the Ages tournaments taking players and under way, with who plays in each and their ratings.","The page's description in search results"

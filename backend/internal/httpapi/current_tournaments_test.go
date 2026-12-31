@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +40,61 @@ func TestTheCurrentTournamentsAnswerOnlyWhileTheFeatureIsShown(t *testing.T) {
 			NewMux(ratings, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
 			if rec.Code != tt.want {
 				t.Errorf("GET %s = %d, want %d", tt.path, rec.Code, tt.want)
+			}
+		})
+	}
+}
+
+// CurrentTournamentsOf answers tournament 7 for the CGE account "theirs" and 8 for player 5.
+func (f *fakeRatings) CurrentTournamentsOf(_ context.Context, player int64, cgeID string) ([]store.OwnCurrentTournament, error) {
+	var own []store.OwnCurrentTournament
+	if cgeID == "theirs" {
+		own = append(own, store.OwnCurrentTournament{CGETournament: 7, Waiting: true})
+	}
+	if player == 5 {
+		own = append(own, store.OwnCurrentTournament{CGETournament: 8})
+	}
+	return own, nil
+}
+
+// OwnCGEID answers "theirs" for account 1.
+func (f *fakeSignIns) OwnCGEID(_ context.Context, account int64) (string, error) {
+	if account == 1 {
+		return "theirs", nil
+	}
+	return "", nil
+}
+
+func TestMyCurrentTournamentsAreTheSignedInPlayersAlone(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		account *store.Account
+		status  int
+		want    string
+	}{
+		{"signs in with CGE", &store.Account{ID: 1}, http.StatusOK, `{"linked":true,"tournaments":[{"cge_tournament":7,"waiting":true}]}`},
+		{"linked to a player", &store.Account{ID: 2, Member: &store.LinkedMember{PlayerID: 5}}, http.StatusOK, `{"linked":true,"tournaments":[{"cge_tournament":8,"waiting":false}]}`},
+		{"neither", &store.Account{ID: 2}, http.StatusOK, `{"linked":false,"tournaments":[]}`},
+		{"signed out", nil, http.StatusUnauthorized, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			req := httptest.NewRequest(http.MethodGet, "/v1/me/current-tournaments", nil)
+			req.Header.Set("Origin", siteOrigin)
+			if tt.account != nil {
+				req.AddCookie(sessionFor(f, "token", *tt.account))
+			}
+			ratings := &fakeRatings{featureSettings: map[string]store.FeatureSetting{"current-tournaments": set(features.On)}}
+			rec := httptest.NewRecorder()
+			NewMux(ratings, nil, f, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond)).ServeHTTP(rec, req)
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d %s, want %d", rec.Code, rec.Body, tt.status)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); tt.want != "" && got != tt.want {
+				t.Errorf("got = %s, want %s", got, tt.want)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != cacheNone {
+				t.Errorf("Cache-Control = %q, want %q", got, cacheNone)
 			}
 		})
 	}
