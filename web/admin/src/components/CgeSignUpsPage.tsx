@@ -6,12 +6,11 @@ import { statusClass } from '@ttac/shared/status';
 import { formatDate, formatInstant, viewerZone } from '@ttac/shared/time';
 import { firstError, loadOf, type AdminMe } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
-import { STAGE_STATES, fetchLine, fetchesPast, seedingHref, seedsFrom, stagesShown, tournamentParam, tournamentStateLabel, type SignUpStages } from '../lib/cge-sign-ups';
+import { STAGE_STATES, fetchLine, fetchesPast, seedingHref, seedsFrom, stageHref, stagesShown, tournamentParam, tournamentStateLabel, type SignUpStages } from '../lib/cge-sign-ups';
 import AdminCard from './AdminCard';
 import AdminPage from './AdminPage';
 import AdminTable from './AdminTable';
 import { CountCells, CountHeaders } from './CgeSignUpCounts';
-import CgeSignUpPlayersSheet from './CgeSignUpPlayersSheet';
 import SaveBar from './SaveBar';
 import { useCgeFetch } from './useCgeFetch';
 import './AdminApp.css';
@@ -20,7 +19,6 @@ import './AdminApp.css';
 export default function CgeSignUpsPage() {
   const [me, setMe] = useState<Load<AdminMe>>({ kind: 'loading' });
   const [data, setData] = useState<Load<SignUpStages>>({ kind: 'loading' });
-  const [open, setOpen] = useState<{ stage: number; opener: HTMLElement } | null>(null);
   // The address is read once mounted: the page is prerendered, where there is no window.
   const load = async () => {
     const named = tournamentParam(new URLSearchParams(window.location.search));
@@ -41,10 +39,7 @@ export default function CgeSignUpsPage() {
   return (
     <AdminPage me={me} current="signups" loading={data.kind === 'loading'} error={firstError(me, data)}>
       {data.kind === 'ready' && (
-        <Stages data={data.data} zone={zone} running={running} saving={saving} fetch={fetch} onOpen={(stage, opener) => setOpen({ stage, opener })} />
-      )}
-      {data.kind === 'ready' && open !== null && (
-        <CgeSignUpPlayersSheet tournament={data.data.tournament} stage={open.stage} opener={open.opener} onClose={() => setOpen(null)} />
+        <Stages data={data.data} zone={zone} running={running} saving={saving} fetch={fetch} />
       )}
     </AdminPage>
   );
@@ -56,11 +51,10 @@ interface StagesProps {
   running: boolean;
   saving: ReturnType<typeof useCgeFetch>['saving'];
   fetch: ReturnType<typeof useCgeFetch>['fetch'];
-  onOpen: (stage: number, opener: HTMLElement) => void;
 }
 
 /** Stages is the tournament's header, its Fetch now and the table of its stages past planning. */
-function Stages({ data, zone, running, saving, fetch, onOpen }: StagesProps) {
+function Stages({ data, zone, running, saving, fetch }: StagesProps) {
   const t = data.tournament;
   const { shown, planned } = stagesShown(data.stages);
   return (
@@ -68,7 +62,7 @@ function Stages({ data, zone, running, saving, fetch, onOpen }: StagesProps) {
       <PageHeader id="page-title" back={{ href: '/#signups', label: 'Sign-ups' }} title={t.name} subtitle={`CGE has it as ${tournamentStateLabel(t.state).toLowerCase()}.`} />
       <AdminCard id="cge-stages-heading" title="Stages">
         <p className="muted">
-          A stage's number opens its players. Fetch now reads this tournament's stages from CGE again, and the players
+          A stage's number opens its players and their timeouts. Fetch now reads this tournament's stages from CGE again, and the players
           of those taking players. A past stage's players are read only when asked for: Fetch past. Seed opens the
           Seeding tab with the players who joined the stage taking players.
         </p>
@@ -106,9 +100,7 @@ function Stages({ data, zone, running, saving, fetch, onOpen }: StagesProps) {
                     {s.players_read_at === undefined ? (
                       `Stage ${s.stage}`
                     ) : (
-                      <button type="button" className="btn-text" onClick={(e) => onOpen(s.stage, e.currentTarget)}>
-                        Stage {s.stage}
-                      </button>
+                      <a href={stageHref(t.cge_tournament, s.stage)}>Stage {s.stage}</a>
                     )}
                   </th>
                   <td>

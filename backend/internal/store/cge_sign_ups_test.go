@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -149,10 +150,11 @@ func TestAdminListsAStagesPlayersWithOurPlayerOfEachCGEAccount(t *testing.T) {
 	writeSignUps(t, pool, at, b.num(66), "Spring Cup", "preparing", listedStage(1, "finished"),
 		readStage(2, "preparing", signedUp(b.id("9"), b.n("Newcomer"), "joined", 1), signedUp(known, b.n("Ann_On_CGE"), "waiting", 2)))
 	a := &AdminStore{pool: pool}
-	got, found, err := a.CGESignUpPlayers(context.Background(), b.num(66), 2)
+	list, found, err := a.CGESignUpPlayers(context.Background(), b.num(66), 2, at)
 	if err != nil || !found {
 		t.Fatalf("CGESignUpPlayers = found %v, %v", found, err)
 	}
+	got := list.Players
 	want := []CGESignUpPlayer{
 		{Login: b.n("Newcomer"), Status: "joined", ChangedAt: time.Date(2031, 1, 2, 0, 0, 0, 0, time.UTC)},
 		{Login: b.n("Ann_On_CGE"), Player: b.n("ann"), Status: "waiting", ChangedAt: time.Date(2031, 1, 3, 0, 0, 0, 0, time.UTC)},
@@ -163,9 +165,59 @@ func TestAdminListsAStagesPlayersWithOurPlayerOfEachCGEAccount(t *testing.T) {
 		t.Errorf("the stage's players = %+v, want %+v", got, want)
 	}
 	for _, stage := range []int{1, 3} {
-		if _, found, err := a.CGESignUpPlayers(context.Background(), b.num(66), stage); err != nil || found {
+		if _, found, err := a.CGESignUpPlayers(context.Background(), b.num(66), stage, at); err != nil || found {
 			t.Errorf("stage %d, whose players were never read = found %v, %v; want not found", stage, found, err)
 		}
+	}
+}
+
+func TestAStagesPlayersCarryTheirTimeoutsWhereverTheyStand(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "signuptimeouts")
+	league, cup, ann, bob := b.n("wimbledon"), b.n("intermezzo"), b.n("Ann"), b.n("Bob")
+	addSeries(t, pool, league, cup)
+	addPlayers(t, pool, ann, bob)
+	ids := map[string]string{ann: cgeIDFrom(ann, "").Subject, bob: cgeIDFrom(bob, "").Subject}
+	for name, id := range ids {
+		exec(t, pool, "giving a player CGE's id", `
+			WITH ba AS (INSERT INTO import_batches (source) VALUES ('load') RETURNING batch_id)
+			INSERT INTO cge_ids (cge_id, player_id, batch_id) SELECT $2, player_id, batch_id FROM players, ba WHERE name = $1`, name, id)
+	}
+	playSeeded(t, pool, league, ann, "8", "2024-02-01", "played", "timed_out")
+	playSeeded(t, pool, league, ann, "9", "2026-02-01", "played", "finished")
+	playSeeded(t, pool, cup, bob, "3", "2026-05-01", "played", "timed_out")
+	exec(t, pool, "linking CGE's tournament to ours", `INSERT INTO cge_tournaments (cge_tournament, name, status, series_id)
+		SELECT $1, 'League', 'running', series_id FROM series WHERE slug = $2`, b.num(72), league)
+	at := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
+	for _, id := range []int{b.num(72), b.num(73)} {
+		writeSignUps(t, pool, at, id, "League", "preparing", readStage(1, "preparing",
+			signedUp(ids[ann], ann, "joined", 1), signedUp(ids[bob], bob, "waiting", 2), signedUp(b.id("new"), b.n("New"), "waiting", 3)))
+	}
+	tests := []struct {
+		name       string
+		tournament int
+		series     string
+		want       []string
+	}{
+		{"linked to ours", b.num(72), "Wimbledon",
+			[]string{"0 of 1, there 1 of 2 [{Wimbledon 8 1 true}]", "1 of 1, there 0 of 0 [{Intermezzo 3 1 false}]", "0 of 0, there 0 of 0 []"}},
+		{"linked to none", b.num(73), "",
+			[]string{"0 of 1, there 0 of 0 []", "1 of 1, there 0 of 0 [{Intermezzo 3 1 false}]", "0 of 0, there 0 of 0 []"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list, _, err := NewAdminStore(asAdminLogin(t, pool)).CGESignUpPlayers(context.Background(), tt.tournament, 1, at)
+			if err != nil {
+				t.Fatalf("CGESignUpPlayers: %v", err)
+			}
+			var got []string
+			for _, p := range list.Players {
+				got = append(got, fmt.Sprintf("%d of %d, there %d of %d %v", p.TimedOut, p.Games, p.TournamentTimedOut, p.TournamentGames, p.Timeouts))
+			}
+			if list.Series != tt.series || !slices.Equal(got, tt.want) {
+				t.Errorf("series %q, timeouts %q; want %q, %q", list.Series, got, tt.series, tt.want)
+			}
+		})
 	}
 }
 

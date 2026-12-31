@@ -70,21 +70,34 @@ func (s *server) GetAdminCgeSignUpStages(ctx context.Context, req GetAdminCgeSig
 	return GetAdminCgeSignUpStages200JSONResponse{Body: body, Headers: GetAdminCgeSignUpStages200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
 
-// GetAdminCgeSignUpPlayers lists the players of one of CGE's stages in CGE's order; 404 for a stage whose players
-// were never read.
+// GetAdminCgeSignUpPlayers gives one of CGE's stages with its players and their timeouts, in CGE's order; 404 for a
+// stage whose players were never read.
 func (s *server) GetAdminCgeSignUpPlayers(ctx context.Context, req GetAdminCgeSignUpPlayersRequestObject) (GetAdminCgeSignUpPlayersResponseObject, error) {
-	players, found, err := s.admins.CGESignUpPlayers(ctx, req.Tournament, req.Stage)
+	t, stages, found, err := s.admins.CGESignUpStages(ctx, req.Tournament)
 	if err != nil {
 		return nil, err
+	}
+	at := slices.IndexFunc(stages, func(st store.CGESignUpCounts) bool { return st.Stage == req.Stage })
+	var list store.CGESignUpPlayers
+	if found = found && at >= 0; found {
+		if list, found, err = s.admins.CGESignUpPlayers(ctx, req.Tournament, req.Stage, s.now()); err != nil {
+			return nil, err
+		}
 	}
 	if !found {
 		return GetAdminCgeSignUpPlayers404JSONResponse{notFound404("that stage's players have not been read")}, nil
 	}
-	body := AdminCgeSignUpPlayers{Players: make([]AdminCgeSignUpPlayer, len(players))}
-	for i, p := range players {
-		body.Players[i] = AdminCgeSignUpPlayer{Login: p.Login, Status: CgeSignUpStatus(p.Status), ChangedAt: p.ChangedAt}
+	body := AdminCgeSignUpPlayers{Running: s.syncRunning(ctx), Tournament: signUpTournament(t), Stage: signUpStage(stages[at]),
+		Players: make([]AdminCgeSignUpPlayer, len(list.Players))}
+	if list.Series != "" {
+		body.Series = &list.Series
+	}
+	for i, p := range list.Players {
+		body.Players[i] = AdminCgeSignUpPlayer{Login: p.Login, Status: CgeSignUpStatus(p.Status), ChangedAt: p.ChangedAt,
+			TimedOut: p.TimedOut, Games: p.Games, TournamentTimedOut: p.TournamentTimedOut, TournamentGames: p.TournamentGames,
+			Timeouts: seededTimeouts(p.Timeouts)}
 		if p.Player != "" {
-			body.Players[i].Player = &players[i].Player
+			body.Players[i].Player = &list.Players[i].Player
 		}
 	}
 	return GetAdminCgeSignUpPlayers200JSONResponse{Body: body, Headers: GetAdminCgeSignUpPlayers200ResponseHeaders{CacheControl: cacheNone}}, nil

@@ -3794,7 +3794,7 @@ export interface paths {
         };
         /**
          * The players of one of CGE's stages (admins and organisers)
-         * @description The stage's players as a sync last read them, in CGE's order: each one's CGE login, our player of that CGE account when we hold one, where they stand and since when. 404 for a stage whose players were never read.
+         * @description The stage's players as a sync last read them, in CGE's order, which is the order those waiting get a free slot in: each one's CGE login, our player of that CGE account when we hold one, where they stand and since when, and the games they timed out of in the last 12 months and in every season of our tournament that CGE's belongs to; with the tournament, the stage and whether a sync is running now. 404 for a stage whose players were never read.
          */
         get: operations["getAdminCgeSignUpPlayers"];
         put?: never;
@@ -5943,6 +5943,12 @@ export interface components {
             players: components["schemas"]["CgeSignUpCounts"];
         };
         AdminCgeSignUpPlayers: {
+            /** @description Whether a sync is running now */
+            running: boolean;
+            tournament: components["schemas"]["AdminCgeSignUpTournament"];
+            stage: components["schemas"]["AdminCgeSignUpStage"];
+            /** @description The name of our tournament that CGE's belongs to, whose every season tournament_games counts; absent when it belongs to none */
+            series?: string;
             /** @description The stage's players, in CGE's order */
             players: components["schemas"]["AdminCgeSignUpPlayer"][];
         };
@@ -5957,6 +5963,16 @@ export interface components {
              * @description Since when the player has had the status
              */
             changed_at: string;
+            /** @description The games they timed out of in the last 12 months */
+            timed_out: number;
+            /** @description The games they played in the last 12 months; 0 for a player we do not hold */
+            games: number;
+            /** @description The games they timed out of in every season of our tournament, 0 when CGE's belongs to none */
+            tournament_timed_out: number;
+            /** @description The games they played in every season of our tournament, 0 when CGE's belongs to none */
+            tournament_games: number;
+            /** @description The seasons they timed out in, newest first, in the last 12 months and in every season of our tournament */
+            timeouts: components["schemas"]["SeededTimeouts"][];
         };
         CgeSignUpsFetch: {
             /** @description CGE's id of the one tournament to read, changed or not */

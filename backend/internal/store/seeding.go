@@ -11,13 +11,18 @@ import (
 )
 
 // SeedingPlayer is a player named: their name now and the one given, whether they are a player here, their rank in the
-// official ratings (nil for none), the games they timed out of in the last 12 months out of those they played, the
-// same in every season of the tournament asked for, and the seasons they timed out in, newest first: those of the last 12
-// months and every one of that tournament.
+// official ratings (nil for none) and their timeouts.
 type SeedingPlayer struct {
-	Name, Given                         string
-	Known                               bool
-	Rank                                *int
+	Name, Given string
+	Known       bool
+	Rank        *int
+	PlayerTimeouts
+}
+
+// PlayerTimeouts are the games a player timed out of in the last 12 months out of those they played, the same in
+// every season of the tournament asked for, and the seasons they timed out in, newest first: those of the last 12
+// months and every one of that tournament.
+type PlayerTimeouts struct {
 	TimedOut, Games                     int
 	TournamentTimedOut, TournamentGames int
 	Timeouts                            []SeededTimeouts
@@ -83,13 +88,17 @@ func seedingPlayers(given string) string {
 		FROM given),` + seedingFacts
 }
 
-// seedingFacts is the rest of seedingPlayers: run $2's ranks, and the timeouts at $4 and in the tournament $3.
-var seedingFacts = `
+// timeoutFacts are the CTEs that count the timeouts of the players of the CTE given (its player_id): year in the 12
+// months before $4, there in every season of the tournament $3, and timeouts, the seasons they were in.
+const timeoutFacts = `
+	-- Materialized, so Postgres joins the year's games at once rather than looking up each seat's game.
+	recent AS MATERIALIZED (
+		SELECT game_id FROM games g
+		WHERE g.state = 'played' AND g.date > ($4::timestamptz AT TIME ZONE 'UTC')::date - interval '1 year'),
 	year AS (
 		SELECT s.player_id, count(*) FILTER (WHERE s.outcome = 'timed_out') AS timed_out, count(*) AS games
-		FROM games g JOIN seats s USING (game_id)
-		WHERE g.state = 'played' AND g.date > ($4::timestamptz AT TIME ZONE 'UTC')::date - interval '1 year'
-			AND s.player_id IN (SELECT player_id FROM given) GROUP BY 1),
+		FROM recent JOIN seats s USING (game_id)
+		WHERE s.player_id IN (SELECT player_id FROM given) GROUP BY 1),
 	there AS (
 		SELECT s.player_id, count(*) FILTER (WHERE s.outcome = 'timed_out') AS timed_out, count(*) AS games
 		FROM series se JOIN tournaments t USING (series_id) JOIN stages st USING (tournament_id) JOIN groups gr USING (stage_id)
@@ -107,16 +116,25 @@ var seedingFacts = `
 		      	AND (g.date > ($4::timestamptz AT TIME ZONE 'UTC')::date - interval '1 year' OR st.tournament_id IN (SELECT tournament_id FROM tournaments JOIN series USING (series_id) WHERE slug = $3))
 		      GROUP BY 1, 2) x
 		JOIN tournaments t USING (tournament_id) JOIN series se USING (series_id)
-		GROUP BY 1)
-	SELECT c.again, coalesce(p.name, c.name), c.name, c.player_id IS NOT NULL, w.rank, coalesce(y.timed_out, 0), coalesce(y.games, 0),
-		coalesce(h.timed_out, 0), coalesce(h.games, 0), coalesce(o.seasons, '[]')
+		GROUP BY 1)`
+
+// timeoutColumns are a player's PlayerTimeouts, in its fields' order, and timeoutJoins the joins of timeoutFacts they
+// are read from, for the player c of a query.
+const (
+	timeoutColumns = `coalesce(y.timed_out, 0), coalesce(y.games, 0), coalesce(h.timed_out, 0), coalesce(h.games, 0), coalesce(o.seasons, '[]')`
+	timeoutJoins   = `
+	LEFT JOIN year y ON y.player_id = c.player_id
+	LEFT JOIN there h ON h.player_id = c.player_id
+	LEFT JOIN timeouts o ON o.player_id = c.player_id`
+)
+
+// seedingFacts is the rest of seedingPlayers: run $2's ranks, and the timeouts at $4 and in the tournament $3.
+var seedingFacts = timeoutFacts + `
+	SELECT c.again, coalesce(p.name, c.name), c.name, c.player_id IS NOT NULL, w.rank, ` + timeoutColumns + `
 	FROM counted c
 	LEFT JOIN players p USING (player_id)
 	LEFT JOIN rating_windows w ON w.run_id = $2 AND w.model_type = 'glicko2_daneo' AND w.player_count = 0
-		AND w.delta_window = 'list' AND w.player_id = c.player_id
-	LEFT JOIN year y ON y.player_id = c.player_id
-	LEFT JOIN there h ON h.player_id = c.player_id
-	LEFT JOIN timeouts o ON o.player_id = c.player_id
+		AND w.delta_window = 'list' AND w.player_id = c.player_id` + timeoutJoins + `
 	ORDER BY c.n`
 
 // SeedingPlayers reads the players named, at now, with their timeouts in the last 12 months and in every season of

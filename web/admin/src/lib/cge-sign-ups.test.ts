@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TOURNAMENT_COLUMNS, fetchLine, fetchesPast, inOrder, seedingHref, seedsFrom, stagesShown, tournamentFilters, tournamentHref, tournamentParam, tournamentsShown, type SignUpStage, type SignUpTournament } from './cge-sign-ups';
+import { sortRows } from '@ttac/shared/sort';
+import { PLAYER_COLUMNS, TOURNAMENT_COLUMNS, fetchLine, fetchOfStage, fetchesPast, inOrder, playerRow, playerTabs, seedingHref, seedsFrom, stageHref, stageParam, stagesShown, timeoutShare, tournamentFilters, tournamentHref, tournamentParam, tournamentsShown, unknownPlayers, type SignUpPlayer, type SignUpStage, type SignUpTournament } from './cge-sign-ups';
 
 const NONE = { invited: 0, requested: 0, joined: 0, waiting: 0, declined: 0, blocked: 0, not_participating: 0 };
 
@@ -9,6 +10,10 @@ function tournament(cge_tournament: number, state: SignUpTournament['state']): S
 
 function stage(over: Partial<SignUpStage>): SignUpStage {
   return { stage: 1, state: 'preparing', players: NONE, ...over };
+}
+
+function player(login: string, over: Partial<SignUpPlayer> = {}): SignUpPlayer {
+  return { login, player: login, status: 'joined', changed_at: '2031-01-02T00:00:00Z', timed_out: 0, games: 10, tournament_timed_out: 0, tournament_games: 0, timeouts: [], ...over };
 }
 
 const ALL = [tournament(61, 'preparing'), tournament(62, 'finished'), tournament(63, 'between_stages'), tournament(64, 'finished')];
@@ -98,5 +103,76 @@ describe('sign-ups from CGE', () => {
     const value = TOURNAMENT_COLUMNS.finished.value;
     expect(value(early)).toBeLessThan(value(late) as number);
     expect(value(tournament(3, 'preparing'))).toBeNull();
+  });
+});
+
+describe('a stage\'s players', () => {
+  it('names the stage in its page\'s address, where the page reads it back', () => {
+    const search = new URL(stageHref(61, 4), 'https://admin.example').searchParams;
+    expect([tournamentParam(search), stageParam(search)]).toEqual([61, 4]);
+    expect(stageParam(new URLSearchParams('?t=61&stage=0'))).toBeNull();
+    expect(stageParam(new URLSearchParams('?t=61'))).toBeNull();
+  });
+
+  it('puts every player in the tab for where they stand, numbered in CGE\'s order', () => {
+    const players = [
+      player('Ida', { status: 'invited' }),
+      player('Jo', { status: 'joined' }),
+      player('Wes', { status: 'waiting' }),
+      player('Wyn', { status: 'waiting' }),
+      player('Rae', { status: 'requested' }),
+      player('Dee', { status: 'declined' }),
+      player('Bo', { status: 'blocked' }),
+      player('Nat', { status: 'not_participating' }),
+    ];
+    expect(playerTabs(players).map((t) => [t.value, t.rows.map((r) => `${r.place} ${r.name}`)])).toEqual([
+      ['joined', ['1 Jo']],
+      ['waiting', ['1 Wes', '2 Wyn']],
+      ['unanswered', ['1 Ida', '2 Rae']],
+      ['out', ['1 Dee', '2 Bo', '3 Nat']],
+    ]);
+  });
+
+  it('sorts the worst first by the share of games timed out, then by how many, and those with no games last', () => {
+    const rows = [
+      player('Clean'),
+      player('Often', { timed_out: 11, games: 220 }),
+      player('Unknown', { games: 0 }),
+      player('Half', { timed_out: 1, games: 2 }),
+      player('Half_Of_Many', { timed_out: 10, games: 20 }),
+    ].map(playerRow);
+    expect(sortRows(rows, PLAYER_COLUMNS, { col: 'timeouts', desc: true }).map((r) => r.name)).toEqual(['Half_Of_Many', 'Half', 'Often', 'Clean', 'Unknown']);
+  });
+
+  it('counts as unknown a player we do not hold and one with no games, never one with a clean record', () => {
+    const rows = [player('Clean'), player('No_Games', { games: 0 }), player('New', { player: undefined, games: 0 }), player('Late', { timed_out: 1, games: 3 })].map(playerRow);
+    expect(unknownPlayers(rows)).toEqual(['No_Games', 'New']);
+  });
+
+  it.each([
+    ['our player of the same login', { login: 'Ann', player: 'Ann' }, 'Ann', []],
+    ['our player of another login', { login: 'Ann2', player: 'Ann' }, 'Ann', ['Ann2 on CGE']],
+    ['nobody of ours', { login: 'Zed', player: undefined }, 'Zed', ['New to the site']],
+    ['a deleted account', { login: '', player: undefined }, 'Deleted account', ['New to the site']],
+  ] as const)('names %s', (_name, over, name, notes) => {
+    const row = playerRow(player('x', over), 0);
+    expect([row.name, row.notes]).toEqual([name, notes]);
+  });
+
+  it.each([
+    [10, 23, '10 of 23 (43%)'],
+    [1, 233, '1 of 233 (0.4%)'],
+    [0, 40, '0 of 40'],
+    [0, 0, 'No games'],
+  ])('writes %i timeouts in %i games as %s', (timedOut, games, want) => {
+    expect(timeoutShare(timedOut, games)).toBe(want);
+  });
+
+  it.each([
+    ['taking players: the whole tournament, so a stage that starts is read once more', 'preparing', { cge_tournament: 61 }],
+    ['running', 'running', { cge_tournament: 61, stage: 2 }],
+    ['finished', 'finished', { cge_tournament: 61, stage: 2 }],
+  ] as const)('reads again a stage %s', (_name, state, want) => {
+    expect(fetchOfStage(61, stage({ stage: 2, state }))).toEqual(want);
   });
 });

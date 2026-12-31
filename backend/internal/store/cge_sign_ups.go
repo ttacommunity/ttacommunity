@@ -234,36 +234,48 @@ func (a *AdminStore) CGESignUpStages(ctx context.Context, tournament int) (CGESi
 }
 
 // CGESignUpPlayer is a stage's player as admin lists them: CGE's login (empty for a deleted account), our player
-// of that CGE account's name (empty when we hold none), where they stand and since when.
+// of that CGE account's name (empty when we hold none), where they stand and since when, and their timeouts.
 type CGESignUpPlayer struct {
 	Login     string
 	Player    string
 	Status    string
 	ChangedAt time.Time
+	PlayerTimeouts
 }
 
-// CGESignUpPlayers returns the players of the tournament's stage in CGE's order, and false for a stage whose
-// players were never read.
-func (a *AdminStore) CGESignUpPlayers(ctx context.Context, tournament, stage int) ([]CGESignUpPlayer, bool, error) {
-	var read bool
-	err := a.pool.QueryRow(ctx, `SELECT players_read_at IS NOT NULL FROM cge_sign_up_stages WHERE cge_tournament = $1 AND stage_number = $2`,
-		tournament, stage).Scan(&read)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !read) {
-		return nil, false, nil
+// CGESignUpPlayers is a stage's players, in CGE's order, and the name of our tournament that CGE's belongs to, whose
+// seasons their timeouts count (empty when it belongs to none).
+type CGESignUpPlayers struct {
+	Series  string
+	Players []CGESignUpPlayer
+}
+
+// CGESignUpPlayers returns the players of the tournament's stage with their timeouts at now, and false for a stage
+// whose players were never read.
+func (a *AdminStore) CGESignUpPlayers(ctx context.Context, tournament, stage int, now time.Time) (CGESignUpPlayers, bool, error) {
+	var out CGESignUpPlayers
+	var slug string
+	err := a.pool.QueryRow(ctx, `SELECT coalesce(se.slug, ''), coalesce(se.name, '')
+		FROM cge_sign_up_stages s LEFT JOIN cge_tournaments c USING (cge_tournament) LEFT JOIN series se USING (series_id)
+		WHERE s.cge_tournament = $1 AND s.stage_number = $2 AND s.players_read_at IS NOT NULL`, tournament, stage).Scan(&slug, &out.Series)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, false, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("reading the stage: %w", err)
+		return out, false, fmt.Errorf("reading the stage: %w", err)
 	}
 	rows, err := a.pool.Query(ctx, `
-		SELECT u.login, coalesce((SELECT p.name FROM cge_ids i JOIN players p USING (player_id) WHERE i.cge_id = u.cge_id ORDER BY p.player_id LIMIT 1), ''),
-		       u.status, u.changed_at
-		FROM cge_sign_ups u WHERE u.cge_tournament = $1 AND u.stage_number = $2 ORDER BY u.place`, tournament, stage)
+		WITH given AS MATERIALIZED (
+			SELECT u.*, (SELECT i.player_id FROM cge_ids i WHERE i.cge_id = u.cge_id ORDER BY i.player_id LIMIT 1) AS player_id
+			FROM cge_sign_ups u WHERE u.cge_tournament = $1 AND u.stage_number = $2),`+timeoutFacts+`
+		SELECT c.login, coalesce(p.name, ''), c.status, c.changed_at, `+timeoutColumns+`
+		FROM given c LEFT JOIN players p ON p.player_id = c.player_id`+timeoutJoins+`
+		ORDER BY c.place`, tournament, stage, slug, now)
 	if err != nil {
-		return nil, false, fmt.Errorf("reading the stage's players: %w", err)
+		return out, false, fmt.Errorf("reading the stage's players: %w", err)
 	}
-	players, err := pgx.CollectRows(rows, pgx.RowToStructByPos[CGESignUpPlayer])
-	if err != nil {
-		return nil, false, fmt.Errorf("reading the stage's players: %w", err)
+	if out.Players, err = pgx.CollectRows(rows, pgx.RowToStructByPos[CGESignUpPlayer]); err != nil {
+		return out, false, fmt.Errorf("reading the stage's players: %w", err)
 	}
-	return players, true, nil
+	return out, true, nil
 }

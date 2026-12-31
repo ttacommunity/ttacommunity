@@ -5575,9 +5575,11 @@ paths:
       tags: [admin]
       summary: The players of one of CGE's stages (admins and organisers)
       description: >-
-        The stage's players as a sync last read them, in CGE's order: each one's CGE login, our player of
-        that CGE account when we hold one, where they stand and since when. 404 for a stage whose players
-        were never read.
+        The stage's players as a sync last read them, in CGE's order, which is the order those waiting get
+        a free slot in: each one's CGE login, our player of that CGE account when we hold one, where they
+        stand and since when, and the games they timed out of in the last 12 months and in every season of
+        our tournament that CGE's belongs to; with the tournament, the stage and whether a sync is running
+        now. 404 for a stage whose players were never read.
       parameters:
         - $ref: "#/components/parameters/CgeTournament"
         - name: stage
@@ -9478,8 +9480,18 @@ components:
           $ref: "#/components/schemas/CgeSignUpCounts"
     AdminCgeSignUpPlayers:
       type: object
-      required: [players]
+      required: [running, tournament, stage, players]
       properties:
+        running:
+          description: Whether a sync is running now
+          type: boolean
+        tournament:
+          $ref: "#/components/schemas/AdminCgeSignUpTournament"
+        stage:
+          $ref: "#/components/schemas/AdminCgeSignUpStage"
+        series:
+          description: The name of our tournament that CGE's belongs to, whose every season tournament_games counts; absent when it belongs to none
+          type: string
         players:
           description: The stage's players, in CGE's order
           type: array
@@ -9487,7 +9499,7 @@ components:
             $ref: "#/components/schemas/AdminCgeSignUpPlayer"
     AdminCgeSignUpPlayer:
       type: object
-      required: [login, status, changed_at]
+      required: [login, status, changed_at, timed_out, games, tournament_timed_out, tournament_games, timeouts]
       properties:
         login:
           description: The player's CGE login when the stage was read; empty for a deleted account
@@ -9501,6 +9513,23 @@ components:
           description: Since when the player has had the status
           type: string
           format: date-time
+        timed_out:
+          description: The games they timed out of in the last 12 months
+          type: integer
+        games:
+          description: The games they played in the last 12 months; 0 for a player we do not hold
+          type: integer
+        tournament_timed_out:
+          description: The games they timed out of in every season of our tournament, 0 when CGE's belongs to none
+          type: integer
+        tournament_games:
+          description: The games they played in every season of our tournament, 0 when CGE's belongs to none
+          type: integer
+        timeouts:
+          description: The seasons they timed out in, newest first, in the last 12 months and in every season of our tournament
+          type: array
+          items:
+            $ref: "#/components/schemas/SeededTimeouts"
     CgeSignUpsFetch:
       type: object
       properties:

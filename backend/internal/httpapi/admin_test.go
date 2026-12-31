@@ -59,9 +59,10 @@ type fakeAdmins struct {
 	syncErr   error
 	syncGoing bool
 	// cgeSignUps are the tournaments CGESignUpTournaments answers, each with the stages CGESignUpStages answers
-	// for it; signUpPlayers what CGESignUpPlayers answers for its stage 1.
+	// for it; signUpPlayers and signUpSeries what CGESignUpPlayers answers for its stage 1.
 	cgeSignUps    []fakeSignUps
 	signUpPlayers []store.CGESignUpPlayer
+	signUpSeries  string
 	sync          store.CGESyncState
 	// engine is what EngineGoing answers: "" for a run going, "ended" for none, "unset" for not set up,
 	// "unreachable" for an error.

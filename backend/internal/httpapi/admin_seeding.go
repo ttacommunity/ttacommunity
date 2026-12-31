@@ -56,6 +56,15 @@ func lots(n int) []float64 {
 	return out
 }
 
+// seededTimeouts are the seasons a player timed out in, as the API gives them.
+func seededTimeouts(timeouts []store.SeededTimeouts) []SeededTimeouts {
+	out := make([]SeededTimeouts, len(timeouts))
+	for i, o := range timeouts {
+		out[i] = SeededTimeouts{Tournament: o.Tournament, Season: o.Season, Games: o.Games, Last: o.Last}
+	}
+	return out
+}
+
 // PostAdminSeeding seeds the players named, or those who joined the stage of CGE's named, and, when they fill the
 // groups asked for, deals them.
 func (s *server) PostAdminSeeding(ctx context.Context, req PostAdminSeedingRequestObject) (PostAdminSeedingResponseObject, error) {
@@ -107,10 +116,7 @@ func (s *server) PostAdminSeeding(ctx context.Context, req PostAdminSeedingReque
 	for i, seed := range seeds {
 		p := list.Players[seed]
 		body.Players[i] = SeededPlayer{Name: p.Name, Given: p.Given, Known: p.Known, Rank: p.Rank, TimedOut: p.TimedOut, Games: p.Games,
-			TournamentTimedOut: p.TournamentTimedOut, TournamentGames: p.TournamentGames, Timeouts: make([]SeededTimeouts, len(p.Timeouts))}
-		for j, o := range p.Timeouts {
-			body.Players[i].Timeouts[j] = SeededTimeouts{Tournament: o.Tournament, Season: o.Season, Games: o.Games, Last: o.Last}
-		}
+			TournamentTimedOut: p.TournamentTimedOut, TournamentGames: p.TournamentGames, Timeouts: seededTimeouts(p.Timeouts)}
 		row := []string{strconv.Itoa(i + 1), p.Name, "", ""}
 		if p.Rank != nil {
 			row[2] = strconv.Itoa(*p.Rank)
