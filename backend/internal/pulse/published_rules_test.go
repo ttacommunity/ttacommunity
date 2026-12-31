@@ -97,7 +97,7 @@ func TestUpsetShieldRulesAreAsTheGuideSays(t *testing.T) {
 				Mode:       Match1v1,
 				FinishedAt: now.Add(time.Duration(i) * time.Hour),
 				Players:    players,
-			}}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+			}}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
 			d := pass.deltas[MatchPlayerKey{MatchID: int64(i + 1), PlayerID: 1}]
 			rawDeltas = append(rawDeltas, d.Delta)
 			consDeltas = append(consDeltas, d.ConservativeDelta)

@@ -5,9 +5,11 @@ import {
   formatPulseBlockScope,
   formatSealLeadDays,
   parseSealLeadDays,
+  parseSeasonEndDate,
   sealLeadOptionsFor,
   seasonStatus,
   slugifySeason,
+  toDateTimeLocal,
 } from './pulse-admin';
 
 describe('pulse admin helpers', () => {
@@ -86,5 +88,15 @@ describe('pulse admin helpers', () => {
     ['original', 'original seasons'],
   ])('formatPulseBlockScope(%j) = %s', (cardSet, want) => {
     expect(formatPulseBlockScope(cardSet)).toBe(want);
+  });
+
+  it('validates edited season end dates against starts_at', () => {
+    const start = '2026-12-23T08:06:00Z';
+    const valid = parseSeasonEndDate('2027-01-01T12:00', start);
+    expect(valid).toBe(new Date('2027-01-01T12:00').toISOString());
+    expect(parseSeasonEndDate('', start)).toBeNull();
+    expect(parseSeasonEndDate('not-a-date', start)).toBeNull();
+    expect(parseSeasonEndDate('2026-12-20T00:00', start)).toBeNull();
+    expect(parseSeasonEndDate(toDateTimeLocal(new Date(start)), start)).toBeNull();
   });
 });

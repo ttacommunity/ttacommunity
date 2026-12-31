@@ -626,3 +626,123 @@ func TestMatchAvoidsGreedyMiddlePeeling(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchSealedSeparatesCalibratedAndUncalibrated(t *testing.T) {
+	mk := func(id int64, r float64, cal bool, mode PreferenceMode, prio int) Entry {
+		return Entry{MemberID: id, Name: fmt.Sprintf("P%d", id), Rating: r, Calibrated: cal, Modes: []PreferenceMode{mode}, Priority: prio}
+	}
+	sameCal := func(m MatchProposal, byID map[int64]Entry) bool {
+		first := byID[m.Players[0].MemberID].Calibrated
+		for _, p := range m.Players[1:] {
+			if byID[p.MemberID].Calibrated != first {
+				return false
+			}
+		}
+		return true
+	}
+	toMap := func(entries []Entry) map[int64]Entry {
+		out := make(map[int64]Entry, len(entries))
+		for _, e := range entries {
+			out[e.MemberID] = e
+		}
+		return out
+	}
+
+	t.Run("1v1 interleaved ratings separate when sealed and pair closest when open", func(t *testing.T) {
+		entries := []Entry{
+			mk(1, 1620, false, Mode1v1, 0),
+			mk(2, 1630, true, Mode1v1, 0),
+			mk(3, 1640, false, Mode1v1, 0),
+			mk(4, 1650, true, Mode1v1, 0),
+		}
+		byID := toMap(entries)
+		sealed := Match(entries, Config{Seating2v2: SeatingRandom, SeparateCalibrated: true}, rand.New(rand.NewPCG(1, 2)))
+		if len(sealed.Matches) != 2 || len(sealed.Unmatched) != 0 {
+			t.Fatalf("sealed: got %d matches, %d unmatched", len(sealed.Matches), len(sealed.Unmatched))
+		}
+		for _, m := range sealed.Matches {
+			if !sameCal(m, byID) {
+				t.Errorf("sealed mixed calibrated and uncalibrated players: %+v", m.Players)
+			}
+		}
+		open := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
+		if len(open.Matches) != 2 {
+			t.Fatalf("open: got %d matches", len(open.Matches))
+		}
+		mixedCount := 0
+		for _, m := range open.Matches {
+			if !sameCal(m, byID) {
+				mixedCount++
+			}
+		}
+		if mixedCount != 2 {
+			t.Errorf("open: expected closest-rating pairs to mix, got %d mixed matches", mixedCount)
+		}
+	})
+
+	t.Run("3p interleaved ratings separate into calibrated and uncalibrated tables", func(t *testing.T) {
+		entries := []Entry{
+			mk(1, 1500, true, Mode3p, 0),
+			mk(2, 1510, false, Mode3p, 0),
+			mk(3, 1600, true, Mode3p, 0),
+			mk(4, 1610, false, Mode3p, 0),
+			mk(5, 1700, true, Mode3p, 0),
+			mk(6, 1710, false, Mode3p, 0),
+		}
+		byID := toMap(entries)
+		res := Match(entries, Config{Seating2v2: SeatingRandom, SeparateCalibrated: true}, rand.New(rand.NewPCG(3, 4)))
+		if len(res.Matches) != 2 || len(res.Unmatched) != 0 {
+			t.Fatalf("got %d matches, %d unmatched", len(res.Matches), len(res.Unmatched))
+		}
+		for _, m := range res.Matches {
+			if !sameCal(m, byID) {
+				t.Errorf("3p sealed mixed calibrated and uncalibrated players: %+v", m.Players)
+			}
+		}
+	})
+
+	t.Run("two players still match even when one is uncalibrated", func(t *testing.T) {
+		entries := []Entry{
+			mk(1, 1600, true, Mode1v1, 0),
+			mk(2, 1600, false, Mode1v1, 0),
+		}
+		res := Match(entries, Config{Seating2v2: SeatingRandom, SeparateCalibrated: true}, rand.New(rand.NewPCG(5, 6)))
+		if len(res.Matches) != 1 || len(res.Unmatched) != 0 {
+			t.Fatalf("got %d matches, %d unmatched; want 1, 0", len(res.Matches), len(res.Unmatched))
+		}
+	})
+
+	t.Run("extreme rating gap above penalty overrides separation", func(t *testing.T) {
+		entries := []Entry{
+			mk(1, 2000, true, Mode1v1, 0),
+			mk(2, 1990, false, Mode1v1, 0),
+			mk(3, 1300, true, Mode1v1, 0),
+			mk(4, 1290, false, Mode1v1, 0),
+		}
+		res := Match(entries, Config{Seating2v2: SeatingRandom, SeparateCalibrated: true}, rand.New(rand.NewPCG(7, 8)))
+		if len(res.Matches) != 2 || len(res.Unmatched) != 0 {
+			t.Fatalf("got %d matches, %d unmatched", len(res.Matches), len(res.Unmatched))
+		}
+		byID := toMap(entries)
+		for _, m := range res.Matches {
+			if math.Abs(byID[m.Players[0].MemberID].Rating-byID[m.Players[1].MemberID].Rating) > 20 {
+				t.Errorf("expected rating closeness to override separation on 700pt gap, got %+v", m.Players)
+			}
+		}
+	})
+
+	t.Run("sit-out priority beats separation penalty", func(t *testing.T) {
+		entries := []Entry{
+			mk(1, 1600, true, Mode1v1, 0),
+			mk(2, 1700, true, Mode1v1, 0),
+			mk(3, 1650, false, Mode1v1, 1),
+		}
+		res := Match(entries, Config{Seating2v2: SeatingRandom, SeparateCalibrated: true}, rand.New(rand.NewPCG(9, 10)))
+		if len(res.Matches) != 1 || len(res.Unmatched) != 1 {
+			t.Fatalf("got %d matches, %d unmatched; want 1, 1", len(res.Matches), len(res.Unmatched))
+		}
+		if res.Unmatched[0].MemberID == 3 {
+			t.Errorf("priority uncalibrated player 3 was left unmatched")
+		}
+	})
+}

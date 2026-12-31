@@ -26,7 +26,7 @@ func TestUpsetShieldEarningAndCap(t *testing.T) {
 				Mode:       Match1v1,
 				FinishedAt: now.Add(time.Duration(game) * time.Hour),
 				Players:    []FinishedPlayer{seat(1, 1, false), seat(opp.id, 2, false)},
-			}}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+			}}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
 
 			updateGlicko2(&favPlain, []oppOutcome{{rating: oppPlain.rating, rd: oppPlain.rd, score: 1, teamScale: 1, weight: 1}})
 			if math.Abs(fav.rating-favPlain.rating) > 1e-9 || math.Abs(fav.rd-favPlain.rd) > 1e-9 {
@@ -59,7 +59,7 @@ func TestUpsetShieldEarningAndCap(t *testing.T) {
 		applyForwardMatches(&pass, []FinishedMatch{
 			{MatchID: 1, Mode: Match1v1, FinishedAt: now, Players: []FinishedPlayer{seat(1, 1, false), seat(2, 2, false)}},
 			{MatchID: 2, Mode: Match1v1, FinishedAt: now.Add(time.Hour), Players: []FinishedPlayer{seat(1, 2, false), seat(2, 1, false)}},
-		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
 		if fav.upsetShield != 4 {
 			t.Errorf("upsetShield = %d, want 4 unchanged", fav.upsetShield)
 		}
@@ -80,7 +80,7 @@ func TestUpsetShieldEarningAndCap(t *testing.T) {
 		}
 		applyForwardMatches(&pass, []FinishedMatch{
 			{MatchID: 1, Mode: Match1v1, FinishedAt: now, Players: []FinishedPlayer{seat(1, 1, false), seat(2, 2, false)}},
-		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
 		if fav.upsetShield != 0 || pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta != 0 {
 			t.Errorf("uncalibrated player got shield=%d delta=%d, want 0", fav.upsetShield, pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta)
 		}
@@ -96,7 +96,7 @@ func TestUpsetShieldEarningAndCap(t *testing.T) {
 		}
 		applyForwardMatches(&pass, []FinishedMatch{
 			{MatchID: 1, Mode: Match1v1, FinishedAt: now, Players: []FinishedPlayer{seat(1, 1, false), seat(2, 1, false)}},
-		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
 		if fav.upsetShield != 3 || pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta != 0 {
 			t.Errorf("draw changed shield to %d (delta %d), want 3 (0)", fav.upsetShield, pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta)
 		}
@@ -130,7 +130,7 @@ func TestUpsetShieldProportionalSpendAndFullUnderdogCredit(t *testing.T) {
 			}
 			applyForwardMatches(&pass, []FinishedMatch{
 				{MatchID: 1, Mode: Match1v1, FinishedAt: now, Players: []FinishedPlayer{seat(1, 2, false), seat(2, 1, false)}},
-			}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+			}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
 
 			scale := 1.0 - float64(tc.wantSpent)*UpsetShieldMitigationPerCharge
 			favExpected := favUnshielded
@@ -169,7 +169,7 @@ func TestUpsetShieldTableAnd2v2Rules(t *testing.T) {
 		}
 		applyForwardMatches(&pass, []FinishedMatch{
 			{MatchID: 1, Mode: Match3p, FinishedAt: now, Players: []FinishedPlayer{seat(1, 1, false), seat(2, 2, false), seat(3, 3, false)}},
-		}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p)
+		}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p, 0)
 		if fav.upsetShield != 1 || pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta != 1 {
 			t.Errorf("3p win shield=%d delta=%d, want 1 (+1)", fav.upsetShield, pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta)
 		}
@@ -186,7 +186,7 @@ func TestUpsetShieldTableAnd2v2Rules(t *testing.T) {
 		}
 		applyForwardMatches(&pass, []FinishedMatch{
 			{MatchID: 1, Mode: Match3p, FinishedAt: now, Players: []FinishedPlayer{seat(2, 1, false), seat(1, 2, false), seat(3, 3, false)}},
-		}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p)
+		}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p, 0)
 		if fav.upsetShield != 5 || pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta != 1 {
 			t.Errorf("3p 2nd shield=%d delta=%d, want 5 (+1)", fav.upsetShield, pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta)
 		}
@@ -203,7 +203,7 @@ func TestUpsetShieldTableAnd2v2Rules(t *testing.T) {
 		}
 		applyForwardMatches(&pass, []FinishedMatch{
 			{MatchID: 1, Mode: Match3p, FinishedAt: now, Players: []FinishedPlayer{seat(2, 1, false), seat(1, 2, false), seat(3, 3, false)}},
-		}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p)
+		}, updateGlicko2, MaxInactivityTierFFA, CalibrationThreshold3p, 0)
 		if fav.upsetShield != 0 || pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta != -5 {
 			t.Fatalf("3p mixed upset shield=%d delta=%d, want 0 (-5)", fav.upsetShield, pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].ShieldDelta)
 		}
@@ -235,7 +235,7 @@ func TestUpsetShieldTableAnd2v2Rules(t *testing.T) {
 		applyForwardMatches(&pass, []FinishedMatch{
 			{MatchID: 1, Mode: Match2v2, FinishedAt: now, Players: []FinishedPlayer{p(1, 1, 200, true), p(2, 1, 200, true), p(3, 2, 100, false), p(4, 2, 100, false)}},
 			{MatchID: 2, Mode: Match2v2, FinishedAt: now.Add(time.Hour), Players: []FinishedPlayer{p(1, 1, 100, true), p(2, 1, 100, true), p(3, 2, 200, false), p(4, 2, 200, false)}},
-		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+		}, updateGlicko2, MaxInactivityTier, CalibrationThreshold, CalibrationMaxPerOpponent)
 
 		dWin := pass.deltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}]
 		dLoss := pass.deltas[MatchPlayerKey{MatchID: 2, PlayerID: 1}]
