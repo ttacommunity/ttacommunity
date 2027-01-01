@@ -12,7 +12,7 @@ import (
 )
 
 // CurrentTournament is a tournament CGE lists as not finished: CGE's id, name and state for it, the slug of ours it
-// belongs to (nil for none the site shows), its latest stage past planning (nil for none), how many joined that
+// belongs to (nil for none the site shows), the stage it is at (stageAt; nil for none), our season of it, how many joined that
 // stage and wait for a place in it (nil when its players were never read), how many it takes (nil for no limit),
 // when it started and when the last stage to finish did, and when CGE was last asked of the tournament.
 type CurrentTournament struct {
@@ -20,22 +20,52 @@ type CurrentTournament struct {
 	Name, State               string
 	Slug                      *string
 	Stage                     *int
+	Season                    *CurrentSeason
 	Joined, Waiting, Places   *int
 	StartedAt, LastFinishedAt *time.Time
 	AskedAt                   time.Time
 }
 
-// currentTournaments selects a CurrentTournament's fields, in their order, of each tournament not finished.
+// stageAt is the stage the tournament t of a query is at: its latest past planning, but one CGE lists as preparing
+// with nobody in it, not open yet, only when it has no other.
+const stageAt = `(SELECT x.* FROM cge_sign_up_stages x WHERE x.cge_tournament = t.cge_tournament AND x.cge_state <> 'planned'
+	ORDER BY x.cge_state = 'preparing' AND x.players_read_at IS NOT NULL AND NOT EXISTS (
+		SELECT 1 FROM cge_sign_ups u WHERE u.cge_tournament = x.cge_tournament AND u.stage_number = x.stage_number),
+	x.stage_number DESC LIMIT 1)`
+
+// CurrentSeason is our season a stage of CGE's is, or is part of: its label, what its series calls a season (empty
+// for the default), the stage's label in it, whether the series has had no other, and whether the tournament's
+// other stages on CGE are seasons of their own.
+type CurrentSeason struct {
+	Label, SeasonName, Stage string
+	Only, StagesAreSeasons   bool
+}
+
+// seasonAt is the CurrentSeason, as JSON, of the stage s of a query; null when we hold none or its series is not shown.
+const seasonAt = `(SELECT jsonb_build_object('Label', n.label, 'SeasonName', t.tournament_noun, 'Stage', l.label,
+		'Only', NOT EXISTS (SELECT 1 FROM tournaments o WHERE o.series_id = n.series_id AND o.tournament_id <> n.tournament_id),
+		'StagesAreSeasons', EXISTS (SELECT 1 FROM stages o WHERE o.cge_tournament = s.cge_tournament AND o.tournament_id <> n.tournament_id)
+			OR EXISTS (SELECT 1 FROM groups g JOIN stages o USING (stage_id) WHERE g.cge_tournament = s.cge_tournament AND o.tournament_id <> n.tournament_id))
+	FROM (SELECT x.tournament_id, x.label FROM stages x WHERE x.cge_tournament = s.cge_tournament AND x.cge_stage_number = s.stage_number
+		UNION SELECT x.tournament_id, x.label FROM groups g JOIN stages x USING (stage_id) WHERE g.cge_tournament = s.cge_tournament AND g.cge_stage_number = s.stage_number) l
+	JOIN tournaments n USING (tournament_id) JOIN series t USING (series_id)
+	WHERE ` + shownSeries + ` ORDER BY n.tournament_id, l.label LIMIT 1)`
+
+// currentTournaments selects a CurrentTournament's fields, in their order, of each tournament not finished. CGE
+// calls one preparing as soon as its next stage is listed: it is between stages until that one opens, and when the
+// organiser moves players on to it, which CGE shows by listing those left behind as not participating.
 const currentTournaments = `
-	SELECT t.cge_tournament, t.name, t.cge_state,
+	SELECT t.cge_tournament, t.name,
+	       CASE WHEN t.cge_state IN ('preparing', 'ready') AND (s.cge_state = 'finished' OR EXISTS (
+	           SELECT 1 FROM cge_sign_ups u WHERE u.cge_tournament = s.cge_tournament AND u.stage_number = s.stage_number AND u.status = 'not_participating'))
+	           THEN 'between_stages' ELSE t.cge_state END,
 	       (SELECT t.slug FROM cge_tournaments c JOIN series t USING (series_id) WHERE c.cge_tournament = s.cge_tournament AND ` + shownSeries + `),
-	       s.stage_number,
+	       s.stage_number, ` + seasonAt + `,
 	       CASE WHEN s.players_read_at IS NOT NULL THEN (SELECT count(*) FROM cge_sign_ups u WHERE u.cge_tournament = s.cge_tournament AND u.stage_number = s.stage_number AND u.status = 'joined') END,
 	       CASE WHEN s.players_read_at IS NOT NULL THEN (SELECT count(*) FROM cge_sign_ups u WHERE u.cge_tournament = s.cge_tournament AND u.stage_number = s.stage_number AND u.status = 'waiting') END,
 	       s.places, s.started_at, ` + lastFinished + `, t.asked_at
 	FROM cge_sign_up_tournaments t
-	LEFT JOIN LATERAL (SELECT * FROM cge_sign_up_stages x WHERE x.cge_tournament = t.cge_tournament AND x.cge_state <> 'planned'
-	                   ORDER BY x.stage_number DESC LIMIT 1) s ON true
+	LEFT JOIN LATERAL ` + stageAt + ` s ON true
 	WHERE t.cge_state <> 'finished'`
 
 // CurrentTournaments lists every tournament CGE lists as not finished, by name.
@@ -51,7 +81,7 @@ func (r *RatingsReader) CurrentTournaments(ctx context.Context) ([]CurrentTourna
 	return list, nil
 }
 
-// CurrentPlayer is a player of a tournament's latest stage: their name here, or their CGE login when we hold no
+// CurrentPlayer is a player of the stage a tournament is at: their name here, or their CGE login when we hold no
 // player of that account (Known false), whether they wait for a place, and their figures in the monthly ratings
 // (nil for none).
 type CurrentPlayer struct {
@@ -125,22 +155,20 @@ func (r *RatingsReader) CurrentTournament(ctx context.Context, cgeTournament int
 }
 
 // OwnCurrentTournament is a current tournament a player is in, by CGE's id for it, and whether they wait for a place
-// in its latest stage rather than having joined it.
+// in the stage it is at rather than having joined it.
 type OwnCurrentTournament struct {
 	CGETournament int
 	Waiting       bool
 }
 
-// CurrentTournamentsOf lists the current tournaments whose latest stage a player joined or waits for: the one with
+// CurrentTournamentsOf lists the current tournaments a player is in at the stage they are at, having joined or waits for: the one with
 // that CGE id ("" for none known) or with an id of our player's (0 for none).
 func (r *RatingsReader) CurrentTournamentsOf(ctx context.Context, player int64, cgeID string) ([]OwnCurrentTournament, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT u.cge_tournament, bool_and(u.status = 'waiting')
-		FROM cge_sign_ups u JOIN cge_sign_up_tournaments t USING (cge_tournament)
+		FROM cge_sign_ups u JOIN cge_sign_up_tournaments t USING (cge_tournament) JOIN LATERAL `+stageAt+` s USING (cge_tournament, stage_number)
 		WHERE (u.cge_id = $2 OR u.cge_id IN (SELECT i.cge_id FROM cge_ids i WHERE i.player_id = $1))
 		  AND u.status IN ('joined', 'waiting') AND t.cge_state <> 'finished'
-		  AND u.stage_number = (SELECT max(x.stage_number) FROM cge_sign_up_stages x
-		                        WHERE x.cge_tournament = u.cge_tournament AND x.cge_state <> 'planned')
 		GROUP BY 1 ORDER BY 1`, player, cgeID)
 	if err != nil {
 		return nil, fmt.Errorf("reading a player's current tournaments: %w", err)

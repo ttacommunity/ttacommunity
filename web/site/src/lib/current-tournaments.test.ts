@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CurrentTournament } from '@ttac/shared/ratings';
-import { cgeTournamentParam, currentParts, myPlaceText, playersText } from './current-tournaments';
+import { cgeTournamentParam, currentParts, myPlaceText, playersText, seasonText, statusText } from './current-tournaments';
 
 const NOW = new Date('2031-03-31T12:00:00Z');
 
@@ -10,6 +10,7 @@ const cup = (name: string, t: Partial<CurrentTournament>): CurrentTournament => 
   state: 'running',
   slug: null,
   stage: 1,
+  season: null,
   joined: null,
   waiting: null,
   places: null,
@@ -45,6 +46,7 @@ describe('currentParts', () => {
 describe('playersText', () => {
   it.each([
     ['joined out of the places', { joined: 1200, places: 1500 }, '1,200 / 1,500'],
+    ['between stages, when nobody can sign up', { joined: 20, places: 36, state: 'between_stages' as const }, '20'],
     ['joined, with no limit', { joined: 20 }, '20'],
     ['nobody yet', { joined: 0 }, '0'],
     ['never read', {}, '—'],
@@ -74,11 +76,37 @@ describe('myPlaceText', () => {
     ],
   };
   it.each([
-    { name: 'joined', t: cup('A', { cge_tournament: 1, stage: 3 }), who: mine, want: 'You joined stage 3' },
-    { name: 'waiting', t: cup('A', { cge_tournament: 2, stage: 1 }), who: mine, want: 'You are waiting for stage 1' },
+    { name: 'joined', t: cup('A', { cge_tournament: 1, stage: 3 }), who: mine, want: 'You joined' },
+    { name: 'waiting', t: cup('A', { cge_tournament: 2, stage: 1 }), who: mine, want: 'You are waiting for a place' },
+    { name: 'the last stage of one between stages, which they played', t: cup('A', { cge_tournament: 1, stage: 3, state: 'between_stages', started_at: '2031-03-01T00:00:00Z' }), who: mine, want: 'You played' },
+    { name: 'through to the next round of one between stages', t: cup('A', { cge_tournament: 1, stage: 4, state: 'between_stages' }), who: mine, want: 'You joined' },
     { name: 'in neither', t: cup('A', { cge_tournament: 4 }), who: mine, want: null },
     { name: 'nobody signed in', t: cup('A', { cge_tournament: 1 }), who: null, want: null },
   ])('$name', ({ t, who, want }) => {
     expect(myPlaceText(t, who)).toBe(want);
+  });
+});
+
+describe('seasonText', () => {
+  const season = { label: '32', season_name: 'Season', stage: '', only: false, stages_are_seasons: true };
+  const cupSeason = { label: '2026', season_name: 'Season', stage: 'Round 7', only: false, stages_are_seasons: false };
+  const started_at = '2031-03-01T00:00:00Z';
+  it.each([
+    { name: 'a league taking players', t: { state: 'preparing' as const, season }, want: 'Season 32' },
+    { name: 'a cup by season and round', t: { season: cupSeason, started_at }, want: '2026 · Round 7' },
+    { name: 'the stage alone in the only season', t: { season: { ...cupSeason, only: true }, started_at }, want: 'Round 7' },
+    { name: 'the last season between seasons', t: { state: 'between_stages' as const, season, started_at }, want: 'Last: Season 32' },
+    { name: 'the next round when players are through to it', t: { state: 'between_stages' as const, season: cupSeason }, want: 'Next: 2026 · Round 7' },
+    { name: "CGE's stage when we hold no season", t: { stage: 3 }, want: 'Stage 3' },
+    { name: 'nothing with no stage', t: { stage: null }, want: '' },
+  ])('$name', ({ t, want }) => {
+    expect(seasonText(cup('A', t))).toBe(want);
+  });
+  it.each([
+    { name: 'a league', t: { state: 'between_stages' as const, season }, want: 'Between seasons' },
+    { name: 'a cup', t: { state: 'between_stages' as const, season: cupSeason }, want: 'Between stages' },
+    { name: 'one taking players', t: { state: 'preparing' as const }, want: 'Taking players' },
+  ])('statusText of $name', ({ t, want }) => {
+    expect(statusText(cup('A', t))).toBe(want);
   });
 });

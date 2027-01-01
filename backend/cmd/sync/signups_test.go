@@ -19,6 +19,8 @@ func TestWhichTournamentsSignUpsAreRead(t *testing.T) {
 		held    *store.CGESignUpsRead
 		want    bool
 	}{
+		{"not changed, the last stage played never read", *at(9), &store.CGESignUpsRead{ReadAt: *at(10), Stages: map[int]store.CGESignUpStageHeld{1: {State: "finished"}, 2: {State: "preparing", PlayersRead: true}}}, true},
+		{"not changed, the last stage played read", *at(9), &store.CGESignUpsRead{ReadAt: *at(10), Stages: map[int]store.CGESignUpStageHeld{1: {State: "finished"}, 2: {State: "finished", PlayersRead: true}}}, false},
 		{"never read", *at(1), nil, true},
 		{"changed since it was read", *at(11), &read, true},
 		{"changed the moment it was read", *at(10), &read, true},
@@ -41,23 +43,46 @@ func TestWhichStagesPlayersAreRead(t *testing.T) {
 	tests := []struct {
 		name  string
 		state string
+		last  bool
 		held  store.CGESignUpStageHeld
 		want  bool
 	}{
-		{"preparing, never listed", "preparing", store.CGESignUpStageHeld{}, true},
-		{"preparing, read before: its players change", "preparing", store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
-		{"running, read while preparing: read once more", "running", store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
-		{"running, read since it started", "running", store.CGESignUpStageHeld{State: "running", PlayersRead: true}, false},
-		{"running, never read", "running", store.CGESignUpStageHeld{}, true},
-		{"running, listed but never read", "running", store.CGESignUpStageHeld{State: "running"}, true},
-		{"finished, read while preparing: read once more", "finished", store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
-		{"finished, never read: only when asked for", "finished", store.CGESignUpStageHeld{}, false},
-		{"planned", "planned", store.CGESignUpStageHeld{}, false},
+		{"preparing, never listed", "preparing", false, store.CGESignUpStageHeld{}, true},
+		{"preparing, read before: its players change", "preparing", false, store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
+		{"running, read while preparing: read once more", "running", false, store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
+		{"running, read since it started", "running", false, store.CGESignUpStageHeld{State: "running", PlayersRead: true}, false},
+		{"running, never read", "running", false, store.CGESignUpStageHeld{}, true},
+		{"running, listed but never read", "running", false, store.CGESignUpStageHeld{State: "running"}, true},
+		{"finished, read while preparing: read once more", "finished", false, store.CGESignUpStageHeld{State: "preparing", PlayersRead: true}, true},
+		{"finished, never read: only when asked for", "finished", false, store.CGESignUpStageHeld{}, false},
+		{"finished, the last played, never read", "finished", true, store.CGESignUpStageHeld{}, true},
+		{"finished, the last played, read", "finished", true, store.CGESignUpStageHeld{State: "finished", PlayersRead: true}, false},
+		{"planned", "planned", false, store.CGESignUpStageHeld{}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := readsPlayers(tt.state, tt.held); got != tt.want {
-				t.Errorf("readsPlayers(%q, %+v) = %v, want %v", tt.state, tt.held, got, tt.want)
+			if got := readsPlayers(tt.state, tt.last, tt.held); got != tt.want {
+				t.Errorf("readsPlayers(%q, %v, %+v) = %v, want %v", tt.state, tt.last, tt.held, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheLastStagePlayed(t *testing.T) {
+	for _, tt := range []struct {
+		name, state string
+		stages      map[int]string
+		want        int
+	}{
+		{"between stages", "between_stages", map[int]string{1: "finished", 2: "finished", 3: "planned"}, 2},
+		{"the next one preparing", "preparing", map[int]string{1: "finished", 2: "preparing"}, 1},
+		{"one running", "running", map[int]string{1: "finished", 2: "running"}, 0},
+		{"over", "finished", map[int]string{1: "finished"}, 0},
+		{"none finished", "preparing", map[int]string{1: "preparing"}, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := lastPlayed(tt.state, tt.stages); got != tt.want {
+				t.Errorf("lastPlayed = %d, want %d", got, tt.want)
 			}
 		})
 	}

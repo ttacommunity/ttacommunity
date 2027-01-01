@@ -61,6 +61,16 @@
   float: right;
   margin: 0 0 0.75rem 1rem;
 }
+/* A header's buttons to another website (PageHeader's outside), at the top right; the tag, if any, sits left of them. */
+.page-header-outside {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  float: right;
+  margin: 0 0 0.75rem 1rem;
+}
 /* Centred (a player's pages): the title in the heading face, everything under it centred; the back link stays left. */
 .page-header-centred {
   text-align: center;
@@ -97,7 +107,11 @@
   .page-header-media {
     flex-direction: column;
   }
-  /* On a phone the tag sits on its own line above the title. */
+  /* On a phone the buttons and the tag each sit on their own line above the title. */
+  .page-header-outside {
+    float: none;
+    margin: 0 0 0.75rem;
+  }
   .page-header-tag {
     float: none;
     display: inline-block;

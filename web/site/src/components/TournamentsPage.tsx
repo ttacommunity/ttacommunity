@@ -19,7 +19,7 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, placeShared, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
+import { cgeButtons, activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, placeShared, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
 import { ratedInLists } from '../lib/leaderboard-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
@@ -251,6 +251,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
       <TournamentHero
         card={card}
         title={content?.name ?? t.name}
+        outside={cgeButtons(t.seasons)}
         subtitle={
           <>
             {card.subtitle !== null && <>{card.subtitle} · </>}

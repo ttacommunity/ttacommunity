@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -18,8 +19,12 @@ type CurrentTournamentReads interface {
 
 // currentTournament is t as the API gives it.
 func currentTournament(t store.CurrentTournament) CurrentTournament {
+	var season *CurrentSeason
+	if s := t.Season; s != nil {
+		season = &CurrentSeason{Label: s.Label, SeasonName: cmp.Or(s.SeasonName, "Season"), Stage: s.Stage, Only: s.Only, StagesAreSeasons: s.StagesAreSeasons}
+	}
 	return CurrentTournament{CgeTournament: t.CGETournament, Name: t.Name, State: CgeTournamentState(t.State), Slug: t.Slug,
-		Stage: t.Stage, Joined: t.Joined, Waiting: t.Waiting, Places: t.Places,
+		Stage: t.Stage, Season: season, Joined: t.Joined, Waiting: t.Waiting, Places: t.Places,
 		StartedAt: t.StartedAt, LastFinishedAt: t.LastFinishedAt, AskedAt: t.AskedAt}
 }
 

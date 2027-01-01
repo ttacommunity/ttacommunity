@@ -4,6 +4,8 @@ import { tr } from '@ttac/shared/i18n';
 import type { CurrentTournament, CurrentTournamentPlayer, MyCurrentTournaments } from '@ttac/shared/ratings';
 import type { SortColumns } from '@ttac/shared/sort';
 import { CGE } from './achievements';
+import { seasonName } from './catalogue-view';
+import { stateLabel } from './progress';
 
 /** FEATURE is the key admin shows or hides these pages by. */
 export const FEATURE = 'current-tournaments';
@@ -25,17 +27,40 @@ export function currentParts(list: readonly CurrentTournament[], all: boolean, n
   return { taking: list.filter(isTaking), underWay: all ? started : active, quiet: started.length - active.length };
 }
 
+/** placesShown is how many players a tournament takes, null for no limit or between stages, when nobody can sign up. */
+export function placesShown(t: CurrentTournament): number | null {
+  return t.state === 'between_stages' ? null : t.places;
+}
+
 /** playersText is how many joined, out of how many places when there is a limit; a dash when nobody has read them. */
 export function playersText(t: CurrentTournament): string {
   if (t.joined === null) return '—';
-  return t.places === null ? count(t.joined) : `${count(t.joined)} / ${count(t.places)}`;
+  const places = placesShown(t);
+  return places === null ? count(t.joined) : `${count(t.joined)} / ${count(places)}`;
 }
 
-/** myPlaceText says how the signed-in player is in a tournament's latest stage, null when they are not or nobody is known to be signed in. */
+/** seasonText names the season and stage a tournament is at: "Season 11", "2026 · Round 7", or the stage alone for a tournament's only season; CGE's stage number when we hold no season for it. Between stages it says whether that is the last one or the next. */
+export function seasonText(t: CurrentTournament): string {
+  if (t.stage === null) return '';
+  const s = t.season;
+  let text = tr('Stage {stage}', { stage: t.stage });
+  if (s !== null) text = s.only && s.stage !== '' ? s.stage : [seasonName(s.label, s.season_name), s.stage].filter((part) => part !== '').join(' · ');
+  if (t.state !== 'between_stages') return text;
+  return t.started_at === null ? tr('Next: {season}', { season: text }) : tr('Last: {season}', { season: text });
+}
+
+/** statusText says where a tournament stands: CGE's state, but between seasons for one whose stages are seasons. */
+export function statusText(t: CurrentTournament): string {
+  if (t.state === 'preparing') return tr('Taking players');
+  return t.state === 'between_stages' && t.season?.stages_are_seasons === true ? tr('Between seasons') : stateLabel(t.state);
+}
+
+/** myPlaceText says how the signed-in player is in the stage a tournament is at, null when they are not or nobody is known to be signed in. */
 export function myPlaceText(t: CurrentTournament, mine: MyCurrentTournaments | null): string | null {
   const own = mine?.tournaments.find((m) => m.cge_tournament === t.cge_tournament);
-  if (own === undefined || t.stage === null) return null;
-  return own.waiting ? tr('You are waiting for stage {stage}', { stage: t.stage }) : tr('You joined stage {stage}', { stage: t.stage });
+  if (own === undefined) return null;
+  if (t.state === 'between_stages' && t.started_at !== null) return tr('You played');
+  return own.waiting ? tr('You are waiting for a place') : tr('You joined');
 }
 
 /** currentHref is the address of a tournament's page here, or of the list of them. */

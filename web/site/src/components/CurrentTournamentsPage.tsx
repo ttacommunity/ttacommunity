@@ -11,10 +11,10 @@ import { count } from '@ttac/shared/numbers';
 import { useEffect, useState } from 'react';
 import { seemsSignedIn } from '../lib/account';
 import { catalogueHref } from '../lib/catalogue-view';
-import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, PLAYER_COLUMNS, playersText } from '../lib/current-tournaments';
+import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, placesShown, PLAYER_COLUMNS, playersText, seasonText, statusText } from '../lib/current-tournaments';
 import { withSession } from '../lib/features';
 import { monthName } from '../lib/leaderboard-view';
-import { stateLabel, stateTone } from '../lib/progress';
+import { stateTone } from '../lib/progress';
 import FeaturePage from './FeaturePage';
 import { useMyPlayer } from './FindMe';
 import Message from './Message';
@@ -94,7 +94,7 @@ function CurrentList({ apiUrl, fetchFn }: { apiUrl: string; fetchFn: typeof fetc
   );
 }
 
-/** CurrentTable lists tournaments, each leading to its players, with how many wait for a place or, with states, where CGE says each stands; those in mine are marked as the reader's. */
+/** CurrentTable lists tournaments, each leading to its players, with how many wait for a place or, with states, where each stands; those in mine are marked as the reader's. */
 function CurrentTable({ list, mine, label, empty, states = false }: { list: CurrentTournament[]; mine: MyCurrentTournaments | null; label: string; empty: string; states?: boolean }) {
   if (list.length === 0) return <Message form="inline">{empty}</Message>;
   return (
@@ -106,7 +106,6 @@ function CurrentTable({ list, mine, label, empty, states = false }: { list: Curr
             <th scope="col">{tr('Tournament')}</th>
             <th scope="col" className={alignClass('end')}>{tr('Players')}</th>
             {!states && <th scope="col" className={alignClass('end')}>{tr('Waiting')}</th>}
-            <th scope="col" className={alignClass('end')}>{tr('Stage')}</th>
             {states && <th scope="col">{tr('Status')}</th>}
             <th scope="col">CGE</th>
           </tr>
@@ -118,14 +117,14 @@ function CurrentTable({ list, mine, label, empty, states = false }: { list: Curr
               <tr key={t.cge_tournament} className={place === null ? undefined : 'row-chosen'}>
                 <td>
                   <a href={currentHref(t.cge_tournament)}>{t.name}</a>
+                  <div className="cell-muted">{seasonText(t)}</div>
                   {place !== null && <div>{place}</div>}
                 </td>
                 <td className={`${alignClass('end')} cell-nowrap`}>{playersText(t)}</td>
                 {!states && <td className={alignClass('end')}>{t.waiting === null ? '—' : count(t.waiting)}</td>}
-                <td className={alignClass('end')}>{t.stage ?? '—'}</td>
                 {states && (
                   <td className="cell-nowrap">
-                    <span className={statusClass(stateTone(t.state))}>{stateLabel(t.state)}</span>
+                    <span className={statusClass(stateTone(t.state))}>{statusText(t)}</span>
                   </td>
                 )}
                 <td className="cell-nowrap">
@@ -164,23 +163,19 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
       <PageHeader
         back={{ href: currentHref(), label: tr('Current tournaments') }}
         title={t.name}
+        outside={[{ href: cgeHref(t.cge_tournament), label: 'CGE' }]}
         subtitle={
           <>
-            {t.slug !== null && (
-              <>
-                <a href={catalogueHref(t.slug)}>{tr('Champions, seasons and games')}</a> ·{' '}
-              </>
-            )}
-            <a href={cgeHref(t.cge_tournament)}>{tr("On CGE's tournaments website")}</a>
+            {t.slug !== null && <a href={catalogueHref(t.slug)}>{tr('Champions, seasons and games')}</a>}
             {place !== null && <div>{place}</div>}
           </>
         }
       >
         <div className="detail-meta-grid">
           <MetricGrid compact>
-            <MetricCard label={tr('Status')} value={t.state === 'preparing' ? tr('Taking players') : stateLabel(t.state)} tone="gold" words />
-            {t.stage !== null && <MetricCard label={tr('Stage')} value={count(t.stage)} tone="gold" />}
-            {t.joined !== null && <MetricCard label={t.places === null ? tr('Joined') : tr('Joined / places')} value={playersText(t)} tone="gold" />}
+            <MetricCard label={tr('Status')} value={statusText(t)} tone="gold" words />
+            {t.stage !== null && <MetricCard label={tr('Season')} value={seasonText(t)} tone="gold" words />}
+            {t.joined !== null && <MetricCard label={placesShown(t) === null ? tr('Joined') : tr('Joined / places')} value={playersText(t)} tone="gold" />}
             {t.waiting !== null && t.waiting > 0 && <MetricCard label={tr('Waiting')} value={count(t.waiting)} tone="gold" />}
             {t.started_at !== null && <MetricCard label={tr('Started')} value={formatDate(t.started_at, zone)} tone="gold" words />}
           </MetricGrid>

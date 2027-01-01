@@ -536,6 +536,10 @@ const rows = [
         <PageHeader tag="Annual sample" emblem="🏆" title="Sample tournament" subtitle="A tournament's header carries its tagline at the top right, and its icon as an emblem beside the title." />
       </DesignSection>
 
+      <DesignSection title="Page header with a button to another website" onPage>
+        <PageHeader title="Sample tournament" subtitle="Its page on CGE's tournaments website is one button away, at the top right." outside={[{ href: 'https://account.czechgames.com/tournaments', label: 'CGE' }]} />
+      </DesignSection>
+
       <DesignSection title="Home header" onPage>
         <p slot="about">The home page's own header, the one page header that is not the page header below; the live figures go in its slot.</p>
         <HomeHeader />

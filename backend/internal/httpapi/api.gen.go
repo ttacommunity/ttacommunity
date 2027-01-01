@@ -5481,6 +5481,24 @@ type CreatedGroup struct {
 	Slug string `json:"slug"`
 }
 
+// CurrentSeason The season here that stage is, or is part of. Null when we hold none for it, or its tournament is not shown
+type CurrentSeason struct {
+	// Label The season's label, as the catalogue has it ("32", "2026")
+	Label string `json:"label"`
+
+	// Only Whether it is the only season the tournament has had
+	Only bool `json:"only"`
+
+	// SeasonName What the tournament calls a season
+	SeasonName string `json:"season_name"`
+
+	// Stage The stage's label in the season. Empty when it is the season's only or main one
+	Stage string `json:"stage"`
+
+	// StagesAreSeasons Whether the stages CGE lists for the tournament are seasons here, as a league's are
+	StagesAreSeasons bool `json:"stages_are_seasons"`
+}
+
 // CurrentTournament defines model for CurrentTournament.
 type CurrentTournament struct {
 	// AskedAt When CGE's API was last asked of it
@@ -5499,10 +5517,13 @@ type CurrentTournament struct {
 	// Places How many players it takes. Null for no limit, or when CGE did not say
 	Places *int `json:"places"`
 
+	// Season The season here that stage is, or is part of. Null when we hold none for it, or its tournament is not shown
+	Season *CurrentSeason `json:"season"`
+
 	// Slug The tournament here it belongs to. Null for none
 	Slug *string `json:"slug"`
 
-	// Stage The number of its latest stage taking players or played. Null for none
+	// Stage The number of the stage it is at: its latest taking players or played, not one CGE lists with nobody in it yet. Null for none
 	Stage *int `json:"stage"`
 
 	// StartedAt When that stage started. Null until it has, or when CGE does not say

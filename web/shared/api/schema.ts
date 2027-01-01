@@ -1665,7 +1665,8 @@ export interface paths {
         /**
          * The tournaments on CGE's tournaments website that are not over
          * @description Those taking players, those under way and those between two stages, by
-         *     name, as last read from CGE's API. A feature admin can hide: 404 while
+         *     name, as last read from CGE's API. One whose next stage has not opened,
+         *     or takes only those who got through, is between stages. A feature admin can hide: 404 while
          *     it is hidden from the caller.
          */
         get: operations["getCurrentTournaments"];
@@ -1949,7 +1950,7 @@ export interface paths {
         };
         /**
          * Which of the current tournaments the signed-in player is in
-         * @description Those of `/v1/current-tournaments` whose latest stage they joined or
+         * @description Those of `/v1/current-tournaments` whose stage shown there they joined or
          *     wait for a place in, by the CGE account they sign in with or that of
          *     the player they are linked to. Part of the same feature: 404 while it
          *     is hidden from them. Never cached.
@@ -6162,8 +6163,9 @@ export interface components {
             state: components["schemas"]["CgeTournamentState"];
             /** @description The tournament here it belongs to. Null for none */
             slug: string | null;
-            /** @description The number of its latest stage taking players or played. Null for none */
+            /** @description The number of the stage it is at: its latest taking players or played, not one CGE lists with nobody in it yet. Null for none */
             stage: number | null;
+            season: components["schemas"]["CurrentSeason"];
             /** @description How many joined that stage. Null when its players were not read */
             joined: number | null;
             /** @description How many wait for a place in it. Null when its players were not read */
@@ -6186,6 +6188,19 @@ export interface components {
              */
             asked_at: string;
         };
+        /** @description The season here that stage is, or is part of. Null when we hold none for it, or its tournament is not shown */
+        CurrentSeason: {
+            /** @description The season's label, as the catalogue has it ("32", "2026") */
+            label: string;
+            /** @description What the tournament calls a season */
+            season_name: string;
+            /** @description The stage's label in the season. Empty when it is the season's only or main one */
+            stage: string;
+            /** @description Whether it is the only season the tournament has had */
+            only: boolean;
+            /** @description Whether the stages CGE lists for the tournament are seasons here, as a league's are */
+            stages_are_seasons: boolean;
+        } | null;
         MyCurrentTournaments: {
             /** @description Whether a CGE account or a player of theirs is known, without which none can be found */
             linked: boolean;
