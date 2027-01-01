@@ -1,4 +1,4 @@
-"where","english","note","automatic","correction","checked","comments"
+﻿"where","english","note","automatic","correction","checked","comments"
 "Several pages","Copy the share code {code}","","Copier le code de partage {code}","","yes",""
 "Several pages","Copy the replay code {code}","","Copier le code de replay {code}","","yes",""
 "Several pages","Copy the game code {code}","","Copier le code de partie {code}","","yes",""
@@ -988,6 +988,7 @@
 "Player's achievements","Choose a tournament to see each time they played in it, or <1>see every result</1>.","","Choisissez un tournoi pour voir chacune de ses participations, ou <1>voir tous les résultats</1>.","","",""
 "Player results","{name} - Tournament Results | Through the Ages","","{name} - Résultats en tournoi | Through the Ages","","",""
 "Player results","Search for a player to see their tournament results.","","Cherchez un joueur pour voir ses résultats en tournoi.","","",""
+"Player results","My results","","Mes résultats","","",""
 "Player results","No results in these tournaments.","","Aucun résultat dans ces tournois.","","",""
 "Player's achievements","The player's tournaments, with their best result in each","","Les tournois du joueur, avec son meilleur résultat dans chacun","","",""
 "Player's achievements","How many seasons, years or rounds of it they played in. Choose the tournament to see each one.","","Le nombre de saisons, d'années ou de tours joués. Choisissez le tournoi pour voir chacun.","","",""

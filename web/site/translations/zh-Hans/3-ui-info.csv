@@ -1,4 +1,4 @@
-"where","english","note","automatic","correction","checked","comments"
+﻿"where","english","note","automatic","correction","checked","comments"
 "Several pages","Copy the share code {code}","","复制分享码 {code}","","",""
 "Several pages","Copy the replay code {code}","","复制回放码 {code}","","",""
 "Several pages","Copy the game code {code}","","复制对局代码 {code}","","",""
@@ -988,6 +988,7 @@
 "Player's achievements","Choose a tournament to see each time they played in it, or <1>see every result</1>.","","选择一项锦标赛可查看该玩家的每次参赛，或<1>查看全部成绩</1>。","","",""
 "Player results","{name} - Tournament Results | Through the Ages","","{name} - 锦标赛成绩 | Through the Ages","","",""
 "Player results","Search for a player to see their tournament results.","","搜索玩家以查看其锦标赛成绩。","","",""
+"Player results","My results","","我的成绩","","",""
 "Player results","No results in these tournaments.","","在这些锦标赛中没有成绩。","","",""
 "Player's achievements","The player's tournaments, with their best result in each","","该玩家参加的锦标赛及各项最佳成绩","","",""
 "Player's achievements","How many seasons, years or rounds of it they played in. Choose the tournament to see each one.","","该玩家参加过的赛季、年份或轮次数量。选择锦标赛可逐一查看。","","",""

@@ -1,4 +1,4 @@
-"where","english","note"
+﻿"where","english","note"
 "Several pages","Copy the share code {code}",""
 "Several pages","Copy the replay code {code}",""
 "Several pages","Copy the game code {code}",""
@@ -1080,6 +1080,7 @@
 "Player's achievements","Choose a tournament to see each time they played in it, or <1>see every result</1>.",""
 "Player results","{name} - Tournament Results | Through the Ages",""
 "Player results","Search for a player to see their tournament results.",""
+"Player results","My results","Button that shows the signed-in player their own tournament results"
 "Player results","No results in these tournaments.",""
 "Player's achievements","The player's tournaments, with their best result in each",""
 "Player's achievements","How many seasons, years or rounds of it they played in. Choose the tournament to see each one.",""
