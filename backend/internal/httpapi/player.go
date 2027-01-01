@@ -149,8 +149,12 @@ func (s *server) GetPlayerMatches(ctx context.Context, req GetPlayerMatchesReque
 		return GetPlayerMatches400JSONResponse{badRequestBody(msg)}, nil
 	}
 
+	cards := featureShown(ctx, "game-cards")
 	var cardID string
 	if req.Params.Card != nil && strings.TrimSpace(*req.Params.Card) != "" {
+		if !cards {
+			return GetPlayerMatches404JSONResponse{notFound404("not found")}, nil
+		}
 		cardID = strings.TrimSpace(*req.Params.Card)
 		if _, ok := ttacards.Lookup(cardID); !ok {
 			return GetPlayerMatches400JSONResponse{badRequestBody("unknown card")}, nil
@@ -199,10 +203,12 @@ func (s *server) GetPlayerMatches(ctx context.Context, req GetPlayerMatchesReque
 		month := m.Date.Format("2006-01")
 		byScore := slices.Clone(m.Seats)
 		slices.SortStableFunc(byScore, func(a, b store.Seat) int { return compareDesc(a.Score, b.Score) })
-		logged := m.CardsLogged
 		pm := PlayerMatch{
 			MatchId: m.ID, Tournament: m.Tournament, Place: gamePlace(m.Place), Date: openapi_types.Date{Time: m.Date},
-			PlayerCount: m.PlayerCount, ReplayCode: m.ReplayCode, Placement: 1, Rated: m.Rated, CardsLogged: &logged, Seats: make([]Seat, 0, len(m.Seats)),
+			PlayerCount: m.PlayerCount, ReplayCode: m.ReplayCode, Placement: 1, Rated: m.Rated, Seats: make([]Seat, 0, len(m.Seats)),
+		}
+		if cards {
+			pm.CardsLogged = &m.CardsLogged
 		}
 		for i, seat := range byScore {
 			if seat.Name == name {

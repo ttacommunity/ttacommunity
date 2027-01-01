@@ -62,8 +62,9 @@ func (r *RatingsReader) CardSprites(ctx context.Context) ([]CardSprite, error) {
 	return out, nil
 }
 
-// SaveCardSprites validates and stores confirmed sprite signatures, keeping at most maxSpritesPerCard per card.
-func (s *PlayerStore) SaveCardSprites(ctx context.Context, accountID int64, items []CardSpriteInput) (int, error) {
+// SaveCardSprites validates and stores confirmed sprite signatures for the admin signed in with session, keeping at
+// most maxSpritesPerCard per card. The database's add_card_sprite refuses anyone but an admin (ErrNotAdmin).
+func (s *PlayerStore) SaveCardSprites(ctx context.Context, session []byte, at time.Time, items []CardSpriteInput) (int, error) {
 	if len(items) == 0 {
 		return 0, nil
 	}
@@ -90,70 +91,38 @@ func (s *PlayerStore) SaveCardSprites(ctx context.Context, accountID int64, item
 		}
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("starting card sprites tx: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
-	var actor *int64
-	if accountID > 0 {
-		actor = &accountID
-	}
 	saved := 0
 	for _, item := range items {
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO card_sprites (card_id, kind, signature, thumbnail, created_by)
-			VALUES ($1, $2, $3, $4, $5)`,
-			item.CardID, string(item.Kind), item.Signature, item.Thumbnail, actor); err != nil {
-			return 0, fmt.Errorf("inserting sprite for %s: %w", item.CardID, err)
-		}
-		if _, err := tx.Exec(ctx, `
-			DELETE FROM card_sprites
-			WHERE card_id = $1 AND kind = $2
-			  AND sprite_id NOT IN (
-			      SELECT sprite_id FROM card_sprites
-			      WHERE card_id = $1 AND kind = $2
-			      ORDER BY sprite_id DESC
-			      LIMIT $3
-			  )`, item.CardID, string(item.Kind), maxSpritesPerCard); err != nil {
-			return 0, fmt.Errorf("pruning sprites for %s: %w", item.CardID, err)
+		if _, err := s.pool.Exec(ctx, `SELECT add_card_sprite($1, $2, $3, $4, $5, $6, $7)`,
+			session, at, item.CardID, string(item.Kind), item.Signature, item.Thumbnail, maxSpritesPerCard); err != nil {
+			return saved, cardWriteError("saving a sprite for "+item.CardID, ErrNotAdmin, err)
 		}
 		saved++
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("committing card sprites: %w", err)
 	}
 	return saved, nil
 }
 
-// UpdateCardSprite reassigns a learned sprite to another canonical card ID.
-func (s *PlayerStore) UpdateCardSprite(ctx context.Context, spriteID int64, cardID string) (CardSprite, error) {
+// UpdateCardSprite reassigns a learned sprite to another card from admin; an unknown sprite is ErrSpriteNotFound.
+func (a *AdminStore) UpdateCardSprite(ctx context.Context, spriteID int64, cardID string) (CardSprite, error) {
 	c, ok := ttacards.Lookup(cardID)
 	if !ok {
 		return CardSprite{}, fmt.Errorf("%w: unknown card %q", ErrBadGameCards, cardID)
 	}
-	var out CardSprite
-	var kind string
-	err := s.pool.QueryRow(ctx, `
-		UPDATE card_sprites
-		SET card_id = $2, kind = $3
-		WHERE sprite_id = $1
-		RETURNING sprite_id, card_id, kind, signature, thumbnail, created_at`,
-		spriteID, c.ID, string(c.Kind)).
-		Scan(&out.SpriteID, &out.CardID, &kind, &out.Signature, &out.Thumbnail, &out.CreatedAt)
+	out, err := scanSprite(a.pool.QueryRow(ctx, `
+		UPDATE card_sprites SET card_id = $2, kind = $3 WHERE sprite_id = $1
+		RETURNING sprite_id, card_id, kind, signature, thumbnail, created_at`, spriteID, c.ID, string(c.Kind)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CardSprite{}, ErrSpriteNotFound
 	}
 	if err != nil {
-		return CardSprite{}, fmt.Errorf("updating sprite %d: %w", spriteID, err)
+		return CardSprite{}, fmt.Errorf("moving sprite %d: %w", spriteID, err)
 	}
-	out.Kind = ttacards.Kind(kind)
 	return out, nil
 }
 
-// DeleteCardSprite removes a learned sprite by ID.
-func (s *PlayerStore) DeleteCardSprite(ctx context.Context, spriteID int64) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM card_sprites WHERE sprite_id = $1`, spriteID)
+// DeleteCardSprite removes a learned sprite from admin; an unknown sprite is ErrSpriteNotFound.
+func (a *AdminStore) DeleteCardSprite(ctx context.Context, spriteID int64) error {
+	tag, err := a.pool.Exec(ctx, `DELETE FROM card_sprites WHERE sprite_id = $1`, spriteID)
 	if err != nil {
 		return fmt.Errorf("deleting sprite %d: %w", spriteID, err)
 	}
@@ -161,4 +130,13 @@ func (s *PlayerStore) DeleteCardSprite(ctx context.Context, spriteID int64) erro
 		return ErrSpriteNotFound
 	}
 	return nil
+}
+
+// scanSprite reads one sprite row: sprite_id, card_id, kind, signature, thumbnail, created_at.
+func scanSprite(row pgx.Row) (CardSprite, error) {
+	var out CardSprite
+	var kind string
+	err := row.Scan(&out.SpriteID, &out.CardID, &kind, &out.Signature, &out.Thumbnail, &out.CreatedAt)
+	out.Kind = ttacards.Kind(kind)
+	return out, err
 }

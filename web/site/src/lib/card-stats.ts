@@ -186,3 +186,19 @@ export function sortCardStats(cards: readonly CardStat[], key: CardSortKey, desc
   });
   return copy;
 }
+
+/** The part of a signed-in player's account that says whose games they may log cards for. */
+export type CardLogger = { admin_role?: string | null; member?: { player: string } | null } | null;
+
+/** logsCardsOf says whether me may log the cards of the games of the player named player: an admin's for anyone, a player's for their own. */
+export function logsCardsOf(me: CardLogger, player: string): boolean {
+  if (me === null) return false;
+  if (me.admin_role === 'admin') return true;
+  const own = me.member?.player ?? '';
+  return own !== '' && own.toLowerCase() === player.toLowerCase();
+}
+
+/** logsCardsIn says whether me may log the cards of a game seating players: an admin's for any game, a player's for one they sat in. */
+export function logsCardsIn(me: CardLogger, players: string[]): boolean {
+  return me?.admin_role === 'admin' || players.some((p) => logsCardsOf(me, p));
+}

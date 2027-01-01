@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import CopyCode from '@ttac/shared/CopyCode';
 import { ColumnNote } from '@ttac/shared/Tip';
 import { cardDetail, type CardDetail } from '@ttac/shared/ratings';
+import FeaturePage from './FeaturePage';
 import Panel from './Panel';
+import Panels from './Panels';
 import ScrollTable from './ScrollTable';
 import {
   buildCardDetailHref,
@@ -135,6 +137,10 @@ function setUrlParam(name: string, value: string) {
 }
 
 export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?: TtaCard }) {
+  return <FeaturePage apiUrl={apiUrl} feature="game-cards">{(fetchFn) => <CardDetailView apiUrl={apiUrl} fetchFn={fetchFn} card={card} />}</FeaturePage>;
+}
+
+function CardDetailView({ apiUrl, fetchFn, card }: { apiUrl: string; fetchFn: typeof fetch; card?: TtaCard }) {
   const isComboMode = card === undefined;
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     card ? [card.id, ...initialWithParam(card.id)] : initialComboCardsParam(),
@@ -184,7 +190,7 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
       seat: seat ? (Number(seat) as 1 | 2 | 3 | 4) : undefined,
       rated,
       page,
-    })
+    }, fetchFn)
       .then((res) => {
         if (cancelled) return;
         setData(res);
@@ -198,7 +204,7 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, primaryId, withIds, player, format, time, series, year, tier, matchup, seat, rated, page]);
+  }, [apiUrl, fetchFn, primaryId, withIds, player, format, time, series, year, tier, matchup, seat, rated, page]);
 
   const resetPage = () => {
     setPage(1);
@@ -308,7 +314,7 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
       : selectedCards.map((c) => c.name).join(' + ');
 
   return (
-    <div className="cdp-wrap">
+    <Panels>
       <div>
         <a href={buildCardsOverviewHref(activeFilters)} className="cdp-back">
           ← All Card Statistics
@@ -493,11 +499,11 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
                 value={playerInput}
                 onChange={(e) => setPlayerInput(e.target.value)}
               />
-              <button type="submit" className="btn-antique btn-compact">
+              <button type="submit" className="btn-antique">
                 Apply
               </button>
               {player && (
-                <button type="button" className="btn-antique btn-compact" onClick={() => applyPlayer('')}>
+                <button type="button" className="btn-quiet" onClick={() => applyPlayer('')}>
                   Clear
                 </button>
               )}
@@ -819,6 +825,6 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?
           </div>
         )}
       </Panel>
-    </div>
+    </Panels>
   );
 }

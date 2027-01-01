@@ -23,7 +23,7 @@ const tr = translatorFor(languageOf(Astro.currentLocale).code);
       subtitle={tr('Complete mathematical documentation of the Rating Models, multiplayer adjustments, and leaderboard mechanics.')}
     />
 
-    <FaqTabs client:visible label={tr('FAQ topics')} topics={sections.map((s) => ({ tab: s.tab, label: tr(s.label) }))}>
+    <FaqTabs client:visible apiUrl={PUBLIC_API_URL} label={tr('FAQ topics')} topics={sections.map((s) => ({ tab: s.tab, label: tr(s.label), feature: s.feature }))}>
       {sections.map(({ tab, Content }, i) => (
         <div slot={`tab${i}`} class="faq-section" data-faq-tab={tab}>
           <Panels>

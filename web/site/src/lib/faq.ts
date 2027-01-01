@@ -49,3 +49,8 @@ export function faqFigures(rows: readonly CalibrationRow[], activity: Activity |
   if (years) out['run.years'] = `${years[0]}–${years[1]}`;
   return out;
 }
+
+/** shownTopics is each topic with its slot's number, leaving out those of a feature the visitor does not see. */
+export function shownTopics<T extends { feature?: string }>(topics: readonly T[], shown: ReadonlySet<string>): { topic: T; slot: number }[] {
+  return topics.flatMap((topic, slot) => (topic.feature === undefined || shown.has(topic.feature) ? [{ topic, slot }] : []));
+}

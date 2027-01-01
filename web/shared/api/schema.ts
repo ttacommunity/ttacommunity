@@ -1940,7 +1940,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Save shared leader and wonder logs for a played game */
+        /** Save shared leader and wonder logs for a played game (an admin, or a player of the game) */
         put: operations["putMyGameCards"];
         post?: never;
         delete?: never;
@@ -1958,7 +1958,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only) */
+        /** Parse an Online Game Results screenshot into leader and wonder IDs per seat (the server's own Gemini key for admins only; a player sends theirs as api_key) */
         post: operations["postMyGameCardsParse"];
         delete?: never;
         options?: never;
@@ -1973,8 +1973,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all learned leader and wonder sprites with thumbnails (admin only) */
-        get: operations["getMyCardSprites"];
+        get?: never;
         put?: never;
         /** Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only) */
         post: operations["postMyCardSprites"];
@@ -1982,24 +1981,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/v1/me/cards/sprites/{sprite_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete a learned card sprite (admin only) */
-        delete: operations["deleteMyCardSprite"];
-        options?: never;
-        head?: never;
-        /** Reassign a learned sprite to another canonical card ID (admin only) */
-        patch: operations["patchMyCardSprite"];
         trace?: never;
     };
     "/v1/me/stats": {
@@ -9016,7 +8997,7 @@ export interface components {
             rating_delta: number | null;
             /** @description Whether the run rated the game */
             rated: boolean;
-            /** @description Whether leaders or wonders have been logged for this game */
+            /** @description Whether leaders or wonders have been logged for this game; only while the feature game-cards is shown to the caller */
             cards_logged?: boolean;
             /** @description Seat order */
             seats: components["schemas"]["Seat"][];
@@ -12223,11 +12204,6 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
-        CardSpritesListResponse: {
-            sprites: components["schemas"]["CardSpriteItem"][];
-            learned_leaders: number;
-            learned_wonders: number;
-        };
         BakedCardSpriteItem: {
             card_id: string;
             /** @enum {string} */
@@ -12934,7 +12910,7 @@ export interface operations {
                 unrated?: components["parameters"]["Unrated"];
                 /** @description The games the run rated (true by default; set false with unrated=true for unrated only) */
                 rated?: components["parameters"]["Rated"];
-                /** @description Filter to games where this player held the given canonical leader or wonder id. */
+                /** @description Filter to games where this player held the given canonical leader or wonder id. Not found while the feature game-cards is hidden from the caller. */
                 card?: string;
                 page?: number;
             };
@@ -15051,29 +15027,6 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
-    getMyCardSprites: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Learned sprites and progress counts */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardSpritesListResponse"];
-                };
-            };
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
     postMyCardSprites: {
         parameters: {
             query?: never;
@@ -15100,64 +15053,6 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["SignedOut"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteMyCardSprite: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sprite_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Updated sprite counts */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeleteCardSpriteResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    patchMyCardSprite: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sprite_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateCardSpriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated sprite and counts */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateCardSpriteResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
         };
     };
     getMyStats: {

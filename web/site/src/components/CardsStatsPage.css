@@ -1,8 +1,3 @@
-.csp-wrap {
-  display: grid;
-  gap: 1.25rem;
-}
-
 .csp-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
@@ -13,17 +8,25 @@
 .csp-field {
   display: grid;
   gap: 0.25rem;
+  min-width: 0;
   font-size: 0.85rem;
   color: var(--text-muted);
+}
+
+/* A select is as wide as its longest choice unless its column sets the width. */
+.csp-field > select {
+  width: 100%;
 }
 
 .csp-player-row {
   display: flex;
   gap: 0.35rem;
   align-items: center;
+  min-width: 0;
 }
 
 .csp-player-row .input-antique {
+  width: 100%;
   min-width: 0;
   flex: 1;
 }

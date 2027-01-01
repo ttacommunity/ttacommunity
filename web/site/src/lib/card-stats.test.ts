@@ -12,6 +12,8 @@ import {
   formatScore,
   formatScoreDelta,
   formatWinRate,
+  logsCardsIn,
+  logsCardsOf,
   payloadFromDrafts,
   sortCardStats,
   toggleWonder,
@@ -103,5 +105,31 @@ describe('card stats formatting and sorting', () => {
     );
     expect(buildCardDetailHref('moses', { rated: 'all', time: 'all' })).toBe('/ratings/cards/moses/');
     expect(buildCardsOverviewHref({ player: 'DANeo', time: 'rest' })).toBe('/ratings/cards/?player=DANeo&time=rest');
+  });
+});
+
+describe('who logs cards', () => {
+  const admin = { admin_role: 'admin', member: null };
+  const organiser = { admin_role: 'organiser', member: { player: 'Organiser' } };
+  const ann = { admin_role: null, member: { player: 'Ann' } };
+  const unplayed = { admin_role: null, member: { player: '' } };
+  it.each([
+    ['an admin, anyone\'s games', admin, 'Bob', true],
+    ['a player, their own games', ann, 'Ann', true],
+    ['a player, their own games in other casing', ann, 'ANN', true],
+    ['a player, someone else\'s games', ann, 'Bob', false],
+    ['an organiser, someone else\'s games', organiser, 'Bob', false],
+    ['a player with no rated games', unplayed, '', false],
+    ['nobody signed in', null, 'Ann', false],
+  ] as const)('logsCardsOf: %s', (_, me, player, want) => {
+    expect(logsCardsOf(me, player)).toBe(want);
+  });
+  it.each([
+    ['an admin, a game they did not play', admin, ['Bob', 'Cid'], true],
+    ['a player, a game they sat in', ann, ['Bob', 'Ann'], true],
+    ['a player, a game they did not play', ann, ['Bob', 'Cid'], false],
+    ['nobody signed in', null, ['Ann'], false],
+  ] as const)('logsCardsIn: %s', (_, me, players, want) => {
+    expect(logsCardsIn(me, [...players])).toBe(want);
   });
 });

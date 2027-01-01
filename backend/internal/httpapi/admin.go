@@ -205,6 +205,8 @@ type DataAdmin interface {
 	// ExportZip writes every input table, as the load job's export, as a zip to w.
 	ExportZip(ctx context.Context, w io.Writer) error
 	ImportGameCards(ctx context.Context, games []store.ImportGameCardsInput, dryRun, overwrite bool) (store.GameCardsImportResult, error)
+	UpdateCardSprite(ctx context.Context, spriteID int64, cardID string) (store.CardSprite, error)
+	DeleteCardSprite(ctx context.Context, spriteID int64) error
 }
 
 // BadgeAdmin is the badges and the players' titles set by hand.

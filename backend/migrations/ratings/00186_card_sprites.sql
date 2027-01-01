@@ -11,9 +11,9 @@ CREATE TABLE public.card_sprites (
 
 CREATE INDEX card_sprites_kind_card_idx ON public.card_sprites (kind, card_id);
 
-GRANT SELECT ON TABLE public.card_sprites TO ratings_read, ratings_backup, ratings_player;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.card_sprites TO ratings_admin, ratings_player;
-GRANT USAGE, SELECT ON SEQUENCE public.card_sprites_sprite_id_seq TO ratings_admin, ratings_player;
+GRANT SELECT ON TABLE public.card_sprites TO ratings_read, ratings_backup;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.card_sprites TO ratings_admin;
+GRANT USAGE, SELECT ON SEQUENCE public.card_sprites_sprite_id_seq TO ratings_admin;
 
 -- +goose Down
 DROP TABLE public.card_sprites;

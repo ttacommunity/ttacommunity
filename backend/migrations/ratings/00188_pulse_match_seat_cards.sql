@@ -14,7 +14,7 @@ CREATE INDEX pulse_match_seat_cards_leaders_gin ON public.pulse_match_seat_cards
 CREATE INDEX pulse_match_seat_cards_wonders_gin ON public.pulse_match_seat_cards USING gin (wonders);
 
 GRANT SELECT ON TABLE public.pulse_match_seat_cards TO ratings_read, ratings_backup;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.pulse_match_seat_cards TO ratings_admin, ratings_player;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.pulse_match_seat_cards TO ratings_admin;
 
 -- +goose Down
 DROP TABLE public.pulse_match_seat_cards;

@@ -18,7 +18,7 @@ import (
 // CardParser extracts leaders and wonders per seat from an end-screen screenshot.
 type CardParser interface {
 	Configured() bool
-	ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []cardvision.SeatPlayer, sprites []store.CardSprite) (cardvision.ParseResult, error)
+	ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride string, serverKey bool, mimeType string, imageBytes []byte, seats []cardvision.SeatPlayer, sprites []store.CardSprite) (cardvision.ParseResult, error)
 }
 
 func (s *server) GetGameCards(ctx context.Context, req GetGameCardsRequestObject) (GetGameCardsResponseObject, error) {
@@ -381,12 +381,8 @@ func (s *server) GetCardDetail(ctx context.Context, req GetCardDetailRequestObje
 }
 
 func (s *server) PutMyGameCards(ctx context.Context, req PutMyGameCardsRequestObject) (PutMyGameCardsResponseObject, error) {
-	l, err := accountFrom(ctx)
-	if err != nil {
+	if _, err := accountFrom(ctx); err != nil {
 		return nil, err
-	}
-	if l.AdminRole != store.RoleAdmin {
-		return PutMyGameCards403JSONResponse{forbidden("logging game cards is currently limited to admins")}, nil
 	}
 	if req.GameId < 1 {
 		return PutMyGameCards400JSONResponse{badRequestBody("bad parameter: game_id")}, nil
@@ -394,21 +390,16 @@ func (s *server) PutMyGameCards(ctx context.Context, req PutMyGameCardsRequestOb
 	if req.Body == nil {
 		return PutMyGameCards400JSONResponse{badRequestBody("missing request body")}, nil
 	}
-	var playerID int64
-	if l.Member != nil {
-		playerID = l.Member.PlayerID
-	}
-	isAdmin := l.AdminRole == store.RoleAdmin
 	seats := make([]store.SeatCardsInput, len(req.Body.Seats))
 	for i, sc := range req.Body.Seats {
 		seats[i] = store.SeatCardsInput{Seat: sc.Seat, Leaders: sc.Leaders, Wonders: sc.Wonders}
 	}
-	err = s.signIns.SaveGameCards(ctx, l.ID, playerID, isAdmin, req.GameId, seats)
+	err := s.signIns.SaveGameCards(ctx, sessionOf(ctx), s.now(), req.GameId, seats)
 	switch {
 	case errors.Is(err, store.ErrGameNotFound):
 		return PutMyGameCards404JSONResponse{notFound404("no such played game")}, nil
-	case errors.Is(err, store.ErrNotParticipant):
-		return PutMyGameCards403JSONResponse{forbidden("only game participants or admins can log cards for this game")}, nil
+	case errors.Is(err, store.ErrNotYourGame):
+		return PutMyGameCards403JSONResponse{forbidden("only an admin or a player of this game logs its cards")}, nil
 	case errors.Is(err, store.ErrBadGameCards):
 		return PutMyGameCards400JSONResponse{badRequestBody(err.Error())}, nil
 	case err != nil:
@@ -422,9 +413,6 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if err != nil {
 		return nil, err
 	}
-	if l.AdminRole != store.RoleAdmin {
-		return PostMyGameCardsParse403JSONResponse{forbidden("screenshot parsing is currently limited to admins")}, nil
-	}
 	if req.GameId < 1 {
 		return PostMyGameCardsParse400JSONResponse{badRequestBody("bad parameter: game_id")}, nil
 	}
@@ -432,7 +420,7 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 		return PostMyGameCardsParse400JSONResponse{badRequestBody("missing screenshot data")}, nil
 	}
 	var apiKeyOverride string
-	if req.Body.ApiKey != nil && l.AdminRole == store.RoleAdmin {
+	if req.Body.ApiKey != nil {
 		apiKeyOverride = *req.Body.ApiKey
 	}
 	if s.cardParser == nil {
@@ -462,11 +450,13 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := s.cardParser.ParseScreenshotWithSprites(ctx, apiKeyOverride, string(req.Body.MimeType), imageBytes, seatPlayers, sprites)
+	parsed, err := s.cardParser.ParseScreenshotWithSprites(ctx, apiKeyOverride, l.AdminRole == store.RoleAdmin, string(req.Body.MimeType), imageBytes, seatPlayers, sprites)
 	var upErr *cardvision.UpstreamError
 	switch {
 	case errors.Is(err, cardvision.ErrNotConfigured):
 		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured — enter your Gemini API key in Account settings or set CARDS_GEMINI_API_KEY on the server")}, nil
+	case errors.Is(err, cardvision.ErrNeedsOwnKey):
+		return PostMyGameCardsParse400JSONResponse{badRequestBody("the card pictures did not match this screenshot: add your Gemini API key in Account settings to read it")}, nil
 	case errors.Is(err, cardvision.ErrBadImage):
 		return PostMyGameCardsParse400JSONResponse{badRequestBody(err.Error())}, nil
 	case errors.As(err, &upErr):
@@ -506,39 +496,6 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	}, nil
 }
 
-func (s *server) GetMyCardSprites(ctx context.Context, _ GetMyCardSpritesRequestObject) (GetMyCardSpritesResponseObject, error) {
-	l, err := accountFrom(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if l.AdminRole != store.RoleAdmin {
-		return GetMyCardSprites403JSONResponse{forbidden("viewing card sprites is limited to admins")}, nil
-	}
-	sprites, err := s.ratings.CardSprites(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]CardSpriteItem, len(sprites))
-	for i, sp := range sprites {
-		items[i] = CardSpriteItem{
-			SpriteId:  sp.SpriteID,
-			CardId:    sp.CardID,
-			Kind:      CardSpriteItemKind(sp.Kind),
-			Thumbnail: sp.Thumbnail,
-			CreatedAt: sp.CreatedAt,
-		}
-	}
-	learnedL, learnedW := cardvision.CountLearnedSprites(sprites)
-	return GetMyCardSprites200JSONResponse{
-		Body: CardSpritesListResponse{
-			Sprites:        items,
-			LearnedLeaders: learnedL,
-			LearnedWonders: learnedW,
-		},
-		Headers: GetMyCardSprites200ResponseHeaders{CacheControl: cacheNone},
-	}, nil
-}
-
 func (s *server) PostMyCardSprites(ctx context.Context, req PostMyCardSpritesRequestObject) (PostMyCardSpritesResponseObject, error) {
 	l, err := accountFrom(ctx)
 	if err != nil {
@@ -563,7 +520,7 @@ func (s *server) PostMyCardSprites(ctx context.Context, req PostMyCardSpritesReq
 			Thumbnail: thumb,
 		}
 	}
-	saved, err := s.signIns.SaveCardSprites(ctx, l.ID, items)
+	saved, err := s.signIns.SaveCardSprites(ctx, sessionOf(ctx), s.now(), items)
 	if errors.Is(err, store.ErrBadGameCards) {
 		return PostMyCardSprites400JSONResponse{badRequestBody(err.Error())}, nil
 	}
@@ -582,82 +539,6 @@ func (s *server) PostMyCardSprites(ctx context.Context, req PostMyCardSpritesReq
 			LearnedWonders: learnedW,
 		},
 		Headers: PostMyCardSprites200ResponseHeaders{CacheControl: cacheNone},
-	}, nil
-}
-
-func (s *server) PatchMyCardSprite(ctx context.Context, req PatchMyCardSpriteRequestObject) (PatchMyCardSpriteResponseObject, error) {
-	l, err := accountFrom(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if l.AdminRole != store.RoleAdmin {
-		return PatchMyCardSprite403JSONResponse{forbidden("editing card sprites is limited to admins")}, nil
-	}
-	if req.SpriteId < 1 {
-		return PatchMyCardSprite400JSONResponse{badRequestBody("bad parameter: sprite_id")}, nil
-	}
-	if req.Body == nil || req.Body.CardId == "" {
-		return PatchMyCardSprite400JSONResponse{badRequestBody("missing card_id")}, nil
-	}
-	updated, err := s.signIns.UpdateCardSprite(ctx, req.SpriteId, req.Body.CardId)
-	switch {
-	case errors.Is(err, store.ErrSpriteNotFound):
-		return PatchMyCardSprite404JSONResponse{notFound404("no such card sprite")}, nil
-	case errors.Is(err, store.ErrBadGameCards):
-		return PatchMyCardSprite400JSONResponse{badRequestBody(err.Error())}, nil
-	case err != nil:
-		return nil, err
-	}
-	sprites, err := s.ratings.CardSprites(ctx)
-	if err != nil {
-		return nil, err
-	}
-	learnedL, learnedW := cardvision.CountLearnedSprites(sprites)
-	return PatchMyCardSprite200JSONResponse{
-		Body: UpdateCardSpriteResponse{
-			Sprite: CardSpriteItem{
-				SpriteId:  updated.SpriteID,
-				CardId:    updated.CardID,
-				Kind:      CardSpriteItemKind(updated.Kind),
-				Thumbnail: updated.Thumbnail,
-				CreatedAt: updated.CreatedAt,
-			},
-			LearnedLeaders: learnedL,
-			LearnedWonders: learnedW,
-		},
-		Headers: PatchMyCardSprite200ResponseHeaders{CacheControl: cacheNone},
-	}, nil
-}
-
-func (s *server) DeleteMyCardSprite(ctx context.Context, req DeleteMyCardSpriteRequestObject) (DeleteMyCardSpriteResponseObject, error) {
-	l, err := accountFrom(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if l.AdminRole != store.RoleAdmin {
-		return DeleteMyCardSprite403JSONResponse{forbidden("deleting card sprites is limited to admins")}, nil
-	}
-	if req.SpriteId < 1 {
-		return DeleteMyCardSprite400JSONResponse{badRequestBody("bad parameter: sprite_id")}, nil
-	}
-	err = s.signIns.DeleteCardSprite(ctx, req.SpriteId)
-	if errors.Is(err, store.ErrSpriteNotFound) {
-		return DeleteMyCardSprite404JSONResponse{notFound404("no such card sprite")}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	sprites, err := s.ratings.CardSprites(ctx)
-	if err != nil {
-		return nil, err
-	}
-	learnedL, learnedW := cardvision.CountLearnedSprites(sprites)
-	return DeleteMyCardSprite200JSONResponse{
-		Body: DeleteCardSpriteResponse{
-			LearnedLeaders: learnedL,
-			LearnedWonders: learnedW,
-		},
-		Headers: DeleteMyCardSprite200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
 }
 
@@ -714,7 +595,7 @@ func (s *server) PatchAdminCardSprite(ctx context.Context, req PatchAdminCardSpr
 	if req.Body == nil || req.Body.CardId == "" {
 		return PatchAdminCardSprite400JSONResponse{badRequestBody("missing card_id")}, nil
 	}
-	updated, err := s.signIns.UpdateCardSprite(ctx, req.SpriteId, req.Body.CardId)
+	updated, err := s.admins.UpdateCardSprite(ctx, req.SpriteId, req.Body.CardId)
 	switch {
 	case errors.Is(err, store.ErrSpriteNotFound):
 		return PatchAdminCardSprite404JSONResponse{notFound404("no such card sprite")}, nil
@@ -753,7 +634,7 @@ func (s *server) DeleteAdminCardSprite(ctx context.Context, req DeleteAdminCardS
 	if req.SpriteId < 1 {
 		return DeleteAdminCardSprite400JSONResponse{badRequestBody("bad parameter: sprite_id")}, nil
 	}
-	err := s.signIns.DeleteCardSprite(ctx, req.SpriteId)
+	err := s.admins.DeleteCardSprite(ctx, req.SpriteId)
 	if errors.Is(err, store.ErrSpriteNotFound) {
 		return DeleteAdminCardSprite404JSONResponse{notFound404("no such card sprite")}, nil
 	}
@@ -894,4 +775,10 @@ func (s *server) PostAdminGameCardsImport(ctx context.Context, req PostAdminGame
 		},
 		Headers: PostAdminGameCardsImport200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
+}
+
+// sessionOf returns the hash of the request's player session, nil when it has none.
+func sessionOf(ctx context.Context) []byte {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	return hash
 }

@@ -34,6 +34,8 @@ var fallbackModels = []string{
 var (
 	// ErrNotConfigured is returned when no Gemini API key is set.
 	ErrNotConfigured = errors.New("screenshot parsing is not configured")
+	// ErrNeedsOwnKey means reading the screenshot needs Gemini, and the caller sent no key of their own.
+	ErrNeedsOwnKey = errors.New("reading this screenshot needs your own Gemini API key")
 	// ErrBadImage is returned when the image type or size is unsupported.
 	ErrBadImage = errors.New("invalid screenshot")
 	// ErrUpstream is returned when Gemini rejects the request (e.g. bad API key or quota).
@@ -97,7 +99,8 @@ func (p *Parser) Configured() bool {
 // ParseScreenshotWithSprites matches leader and wonder icons locally against the embedded 80-card sprite library
 // merged with any admin-learned sprites from the database (instant, zero AI tokens, no API key needed).
 // Only falls back to Gemini Vision if pill detection fails and an API key is configured.
-func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []SeatPlayer, extra []store.CardSprite) (ParseResult, error) {
+// serverKey says whether the server's own key may stand in when apiKeyOverride is empty; without it that is ErrNeedsOwnKey.
+func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride string, serverKey bool, mimeType string, imageBytes []byte, seats []SeatPlayer, extra []store.CardSprite) (ParseResult, error) {
 	switch mimeType {
 	case "image/png", "image/jpeg", "image/webp":
 	default:
@@ -112,6 +115,9 @@ func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride,
 	}
 
 	key := strings.TrimSpace(apiKeyOverride)
+	if key == "" && !serverKey {
+		return ParseResult{}, ErrNeedsOwnKey
+	}
 	if key == "" && p != nil {
 		key = p.apiKey
 	}

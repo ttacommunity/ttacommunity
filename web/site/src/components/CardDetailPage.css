@@ -1,8 +1,3 @@
-.cdp-wrap {
-  display: grid;
-  gap: 1.25rem;
-}
-
 .cdp-back {
   display: inline-flex;
   align-items: center;

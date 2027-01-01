@@ -5912,13 +5912,6 @@ type CardSpriteItem struct {
 // CardSpriteItemKind defines model for CardSpriteItem.Kind.
 type CardSpriteItemKind string
 
-// CardSpritesListResponse defines model for CardSpritesListResponse.
-type CardSpritesListResponse struct {
-	LearnedLeaders int              `json:"learned_leaders"`
-	LearnedWonders int              `json:"learned_wonders"`
-	Sprites        []CardSpriteItem `json:"sprites"`
-}
-
 // CardStat defines model for CardStat.
 type CardStat struct {
 	Age               CardStatAge  `json:"age"`
@@ -9118,7 +9111,7 @@ type PlayerListFigures struct {
 
 // PlayerMatch defines model for PlayerMatch.
 type PlayerMatch struct {
-	// CardsLogged Whether leaders or wonders have been logged for this game
+	// CardsLogged Whether leaders or wonders have been logged for this game; only while the feature game-cards is shown to the caller
 	CardsLogged *bool              `json:"cards_logged,omitempty"`
 	Date        openapi_types.Date `json:"date"`
 	MatchId     int64              `json:"match_id"`
@@ -12148,7 +12141,7 @@ type GetPlayerMatchesParams struct {
 	// Rated The games the run rated (true by default; set false with unrated=true for unrated only)
 	Rated *Rated `form:"rated,omitempty" json:"rated,omitempty"`
 
-	// Card Filter to games where this player held the given canonical leader or wonder id.
+	// Card Filter to games where this player held the given canonical leader or wonder id. Not found while the feature game-cards is hidden from the caller.
 	Card *string `form:"card,omitempty" json:"card,omitempty"`
 	Page *int    `form:"page,omitempty" json:"page,omitempty"`
 }
@@ -12475,9 +12468,6 @@ type PostMyBlitzOpponentJSONRequestBody = BlitzOpponent
 
 // PostMyCardSpritesJSONRequestBody defines body for PostMyCardSprites for application/json ContentType.
 type PostMyCardSpritesJSONRequestBody = SaveCardSpritesRequest
-
-// PatchMyCardSpriteJSONRequestBody defines body for PatchMyCardSprite for application/json ContentType.
-type PatchMyCardSpriteJSONRequestBody = UpdateCardSpriteRequest
 
 // PostMyChallengeEntriesJSONRequestBody defines body for PostMyChallengeEntries for application/json ContentType.
 type PostMyChallengeEntriesJSONRequestBody = MyChallengeEntries
@@ -13213,18 +13203,9 @@ type ServerInterface interface {
 	// PostMyBlitzReady Say you are ready for your match's next game, made on CGE
 	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/ready)
 	PostMyBlitzReady(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId)
-	// GetMyCardSprites List all learned leader and wonder sprites with thumbnails (admin only)
-	// (GET /v1/me/cards/sprites)
-	GetMyCardSprites(w http.ResponseWriter, r *http.Request)
 	// PostMyCardSprites Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only)
 	// (POST /v1/me/cards/sprites)
 	PostMyCardSprites(w http.ResponseWriter, r *http.Request)
-	// DeleteMyCardSprite Delete a learned card sprite (admin only)
-	// (DELETE /v1/me/cards/sprites/{sprite_id})
-	DeleteMyCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64)
-	// PatchMyCardSprite Reassign a learned sprite to another canonical card ID (admin only)
-	// (PATCH /v1/me/cards/sprites/{sprite_id})
-	PatchMyCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64)
 	// PostMyChallengeEntries Submit your challenge dominations
 	// (POST /v1/me/challenges/entries)
 	PostMyChallengeEntries(w http.ResponseWriter, r *http.Request)
@@ -13243,10 +13224,10 @@ type ServerInterface interface {
 	// PostMyFeedback Send feedback or report a problem with the site
 	// (POST /v1/me/feedback)
 	PostMyFeedback(w http.ResponseWriter, r *http.Request)
-	// PutMyGameCards Save shared leader and wonder logs for a played game
+	// PutMyGameCards Save shared leader and wonder logs for a played game (an admin, or a player of the game)
 	// (PUT /v1/me/games/{game_id}/cards)
 	PutMyGameCards(w http.ResponseWriter, r *http.Request, gameId int64)
-	// PostMyGameCardsParse Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+	// PostMyGameCardsParse Parse an Online Game Results screenshot into leader and wonder IDs per seat (the server's own Gemini key for admins only; a player sends theirs as api_key)
 	// (POST /v1/me/games/{game_id}/cards/parse)
 	PostMyGameCardsParse(w http.ResponseWriter, r *http.Request, gameId int64)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
@@ -20317,77 +20298,11 @@ func (siw *ServerInterfaceWrapper) PostMyBlitzReady(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
-// GetMyCardSprites operation middleware
-func (siw *ServerInterfaceWrapper) GetMyCardSprites(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMyCardSprites(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // PostMyCardSprites operation middleware
 func (siw *ServerInterfaceWrapper) PostMyCardSprites(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostMyCardSprites(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DeleteMyCardSprite operation middleware
-func (siw *ServerInterfaceWrapper) DeleteMyCardSprite(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "sprite_id" -------------
-	var spriteId int64
-
-	err = runtime.BindStyledParameterWithOptions("simple", "sprite_id", r.PathValue("sprite_id"), &spriteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sprite_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteMyCardSprite(w, r, spriteId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PatchMyCardSprite operation middleware
-func (siw *ServerInterfaceWrapper) PatchMyCardSprite(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "sprite_id" -------------
-	var spriteId int64
-
-	err = runtime.BindStyledParameterWithOptions("simple", "sprite_id", r.PathValue("sprite_id"), &spriteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sprite_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PatchMyCardSprite(w, r, spriteId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24144,10 +24059,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/cards/{card_id}", wrapper.GetCardDetail)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/games/{game_id}/cards", wrapper.PutMyGameCards)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/games/{game_id}/cards/parse", wrapper.PostMyGameCardsParse)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cards/sprites", wrapper.GetMyCardSprites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/cards/sprites", wrapper.PostMyCardSprites)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/cards/sprites/{sprite_id}", wrapper.DeleteMyCardSprite)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/cards/sprites/{sprite_id}", wrapper.PatchMyCardSprite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/stats", wrapper.GetMyStats)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
@@ -45814,83 +45726,6 @@ func (response PostMyBlitzReady409JSONResponse) VisitPostMyBlitzReadyResponse(w 
 	return err
 }
 
-type GetMyCardSpritesRequestObject struct {
-}
-
-type GetMyCardSpritesResponseObject interface {
-	VisitGetMyCardSpritesResponse(w http.ResponseWriter) error
-}
-
-type GetMyCardSprites200ResponseHeaders struct {
-	CacheControl string
-}
-
-type GetMyCardSprites200JSONResponse struct {
-	Body    CardSpritesListResponse
-	Headers GetMyCardSprites200ResponseHeaders
-}
-
-func (response GetMyCardSprites200JSONResponse) VisitGetMyCardSpritesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyCardSprites401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response GetMyCardSprites401JSONResponse) VisitGetMyCardSpritesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyCardSprites403JSONResponse struct{ ForbiddenJSONResponse }
-
-func (response GetMyCardSprites403JSONResponse) VisitGetMyCardSpritesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type PostMyCardSpritesRequestObject struct {
 	Body *PostMyCardSpritesJSONRequestBody
 }
@@ -45986,247 +45821,6 @@ func (response PostMyCardSprites403JSONResponse) VisitPostMyCardSpritesResponse(
 		w.Header().Set("Cache-Control", v)
 	}
 	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMyCardSpriteRequestObject struct {
-	SpriteId int64 `json:"sprite_id"`
-}
-
-type DeleteMyCardSpriteResponseObject interface {
-	VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error
-}
-
-type DeleteMyCardSprite200ResponseHeaders struct {
-	CacheControl string
-}
-
-type DeleteMyCardSprite200JSONResponse struct {
-	Body    DeleteCardSpriteResponse
-	Headers DeleteMyCardSprite200ResponseHeaders
-}
-
-func (response DeleteMyCardSprite200JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMyCardSprite400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response DeleteMyCardSprite400JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMyCardSprite401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response DeleteMyCardSprite401JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMyCardSprite403JSONResponse struct{ ForbiddenJSONResponse }
-
-func (response DeleteMyCardSprite403JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMyCardSprite404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response DeleteMyCardSprite404JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PatchMyCardSpriteRequestObject struct {
-	SpriteId int64 `json:"sprite_id"`
-	Body     *PatchMyCardSpriteJSONRequestBody
-}
-
-type PatchMyCardSpriteResponseObject interface {
-	VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error
-}
-
-type PatchMyCardSprite200ResponseHeaders struct {
-	CacheControl string
-}
-
-type PatchMyCardSprite200JSONResponse struct {
-	Body    UpdateCardSpriteResponse
-	Headers PatchMyCardSprite200ResponseHeaders
-}
-
-func (response PatchMyCardSprite200JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PatchMyCardSprite400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response PatchMyCardSprite400JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PatchMyCardSprite401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response PatchMyCardSprite401JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PatchMyCardSprite403JSONResponse struct{ ForbiddenJSONResponse }
-
-func (response PatchMyCardSprite403JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PatchMyCardSprite404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response PatchMyCardSprite404JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Cache-Control: %w", err)
-		}
-		w.Header().Set("Cache-Control", v)
-	}
-	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -54384,18 +53978,9 @@ type StrictServerInterface interface {
 	// PostMyBlitzReady Say you are ready for your match's next game, made on CGE
 	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/ready)
 	PostMyBlitzReady(ctx context.Context, request PostMyBlitzReadyRequestObject) (PostMyBlitzReadyResponseObject, error)
-	// GetMyCardSprites List all learned leader and wonder sprites with thumbnails (admin only)
-	// (GET /v1/me/cards/sprites)
-	GetMyCardSprites(ctx context.Context, request GetMyCardSpritesRequestObject) (GetMyCardSpritesResponseObject, error)
 	// PostMyCardSprites Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only)
 	// (POST /v1/me/cards/sprites)
 	PostMyCardSprites(ctx context.Context, request PostMyCardSpritesRequestObject) (PostMyCardSpritesResponseObject, error)
-	// DeleteMyCardSprite Delete a learned card sprite (admin only)
-	// (DELETE /v1/me/cards/sprites/{sprite_id})
-	DeleteMyCardSprite(ctx context.Context, request DeleteMyCardSpriteRequestObject) (DeleteMyCardSpriteResponseObject, error)
-	// PatchMyCardSprite Reassign a learned sprite to another canonical card ID (admin only)
-	// (PATCH /v1/me/cards/sprites/{sprite_id})
-	PatchMyCardSprite(ctx context.Context, request PatchMyCardSpriteRequestObject) (PatchMyCardSpriteResponseObject, error)
 	// PostMyChallengeEntries Submit your challenge dominations
 	// (POST /v1/me/challenges/entries)
 	PostMyChallengeEntries(ctx context.Context, request PostMyChallengeEntriesRequestObject) (PostMyChallengeEntriesResponseObject, error)
@@ -54414,10 +53999,10 @@ type StrictServerInterface interface {
 	// PostMyFeedback Send feedback or report a problem with the site
 	// (POST /v1/me/feedback)
 	PostMyFeedback(ctx context.Context, request PostMyFeedbackRequestObject) (PostMyFeedbackResponseObject, error)
-	// PutMyGameCards Save shared leader and wonder logs for a played game
+	// PutMyGameCards Save shared leader and wonder logs for a played game (an admin, or a player of the game)
 	// (PUT /v1/me/games/{game_id}/cards)
 	PutMyGameCards(ctx context.Context, request PutMyGameCardsRequestObject) (PutMyGameCardsResponseObject, error)
-	// PostMyGameCardsParse Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+	// PostMyGameCardsParse Parse an Online Game Results screenshot into leader and wonder IDs per seat (the server's own Gemini key for admins only; a player sends theirs as api_key)
 	// (POST /v1/me/games/{game_id}/cards/parse)
 	PostMyGameCardsParse(ctx context.Context, request PostMyGameCardsParseRequestObject) (PostMyGameCardsParseResponseObject, error)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
@@ -61132,30 +60717,6 @@ func (sh *strictHandler) PostMyBlitzReady(w http.ResponseWriter, r *http.Request
 	}
 }
 
-// GetMyCardSprites operation middleware
-func (sh *strictHandler) GetMyCardSprites(w http.ResponseWriter, r *http.Request) {
-	var request GetMyCardSpritesRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.GetMyCardSprites(ctx, request.(GetMyCardSpritesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetMyCardSprites")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetMyCardSpritesResponseObject); ok {
-		if err := validResponse.VisitGetMyCardSpritesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // PostMyCardSprites operation middleware
 func (sh *strictHandler) PostMyCardSprites(w http.ResponseWriter, r *http.Request) {
 	var request PostMyCardSpritesRequestObject
@@ -61180,65 +60741,6 @@ func (sh *strictHandler) PostMyCardSprites(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMyCardSpritesResponseObject); ok {
 		if err := validResponse.VisitPostMyCardSpritesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// DeleteMyCardSprite operation middleware
-func (sh *strictHandler) DeleteMyCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64) {
-	var request DeleteMyCardSpriteRequestObject
-
-	request.SpriteId = spriteId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.DeleteMyCardSprite(ctx, request.(DeleteMyCardSpriteRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "DeleteMyCardSprite")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(DeleteMyCardSpriteResponseObject); ok {
-		if err := validResponse.VisitDeleteMyCardSpriteResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PatchMyCardSprite operation middleware
-func (sh *strictHandler) PatchMyCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64) {
-	var request PatchMyCardSpriteRequestObject
-
-	request.SpriteId = spriteId
-
-	var body PatchMyCardSpriteJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.PatchMyCardSprite(ctx, request.(PatchMyCardSpriteRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PatchMyCardSprite")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PatchMyCardSpriteResponseObject); ok {
-		if err := validResponse.VisitPatchMyCardSpriteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

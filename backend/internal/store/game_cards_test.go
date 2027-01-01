@@ -6,108 +6,184 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestGameCardsSaveReadAndPermissions(t *testing.T) {
+// cardCaller signs in a new Discord account, in admin's list with role unless role is empty, and returns its session.
+func cardCaller(t *testing.T, pool *pgxpool.Pool, role string) []byte {
+	t.Helper()
+	token := "card-session-" + snowflake()
+	id := Identity{Provider: "discord", Subject: snowflake(), Username: unique("card_caller")}
+	addSignedIn(t, pool, id, token)
+	if role != "" {
+		exec(t, pool, "listing a card admin", `INSERT INTO admins (discord_id, name, role) VALUES ($1, $2, $3)`, id.Subject, id.Username, role)
+	}
+	return tokenHash(token)
+}
+
+// playedGame adds a played game with seats for new players and returns its id.
+func playedGame(t *testing.T, pool *pgxpool.Pool, seats int) int64 {
+	t.Helper()
+	ctx := context.Background()
+	var gameID int64
+	if err := pool.QueryRow(ctx, `
+		WITH b AS (INSERT INTO import_batches (source) VALUES ('load') RETURNING batch_id)
+		INSERT INTO games (batch_id, source_file, source_line, name, date, state, glicko_eligible)
+		SELECT batch_id, 'test', 1, $1, '2026-10-01', 'played', true FROM b RETURNING game_id`, unique("card game")).Scan(&gameID); err != nil {
+		t.Fatalf("adding a played game: %v", err)
+	}
+	for seat := 1; seat <= seats; seat++ {
+		name := unique("card_seat")
+		ensurePlayers(t, pool, name)
+		exec(t, pool, "adding a seat", `
+			INSERT INTO seats (game_id, seat, player_id, culture, place, outcome)
+			SELECT $1, $2, player_id, 100, $2, 'finished' FROM players WHERE name = $3`, gameID, seat, name)
+	}
+	return gameID
+}
+
+// logCards writes one seat's logged leaders and wonders straight into the table.
+func logCards(t *testing.T, pool *pgxpool.Pool, gameID int64, seat int, leaders, wonders []string) {
+	t.Helper()
+	exec(t, pool, "logging cards", `INSERT INTO game_seat_cards (game_id, seat, leaders, wonders) VALUES ($1, $2, $3, $4)`,
+		gameID, seat, leaders, wonders)
+}
+
+// seatedIn links the account of session to a new member for the player in seat 1 of game, banned or not.
+func seatedIn(t *testing.T, pool *pgxpool.Pool, session []byte, game int64, banned bool) {
+	t.Helper()
+	exec(t, pool, "linking a player of the game", `
+		WITH m AS (
+			INSERT INTO members (tta_name, player_id, banned, banned_at)
+			SELECT $3, player_id, $4, CASE WHEN $4 THEN now() END FROM seats WHERE game_id = $2 AND seat = 1 RETURNING member_id)
+		UPDATE accounts SET member_id = (SELECT member_id FROM m), linked_how = 'cge', linked_at = now()
+		WHERE account_id = (SELECT l.account_id FROM player_sessions s JOIN logins l USING (login_id) WHERE s.token_hash = $1)`,
+		session, game, unique("card_member"), banned)
+}
+
+func TestWhoseSessionWritesCards(t *testing.T) {
+	ctx := context.Background()
+	pool := shared(t)
+	p := NewPlayerStore(asPlayerLogin(t, pool))
+	sig := make([]float32, 32)
+	expired := signInAt.Add(SessionLife + time.Hour)
+	for _, tc := range []struct {
+		name       string
+		role       string
+		seated     bool
+		elsewhere  bool
+		banned     bool
+		at         time.Time
+		noToken    bool
+		wantSave   error
+		wantSprite error
+	}{
+		{name: "admin", role: RoleAdmin, at: signInAt},
+		{name: "organiser", role: RoleOrganiser, at: signInAt, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
+		{name: "player of the game", seated: true, at: signInAt, wantSprite: ErrNotAdmin},
+		{name: "banned player of the game", seated: true, banned: true, at: signInAt, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
+		{name: "player not in the game", elsewhere: true, at: signInAt, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
+		{name: "player of the game, session expired", seated: true, at: expired, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
+		{name: "admin, session expired", role: RoleAdmin, at: expired, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
+		{name: "no session", at: signInAt, noToken: true, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session := cardCaller(t, pool, tc.role)
+			game := playedGame(t, pool, 2)
+			if tc.seated {
+				seatedIn(t, pool, session, game, tc.banned)
+			}
+			if tc.elsewhere {
+				seatedIn(t, pool, session, playedGame(t, pool, 1), false)
+			}
+			if tc.noToken {
+				session = nil
+			}
+			err := p.SaveGameCards(ctx, session, tc.at, game, []SeatCardsInput{{Seat: 2, Leaders: []string{"moses"}}})
+			if !errors.Is(err, tc.wantSave) {
+				t.Errorf("SaveGameCards err = %v, want %v", err, tc.wantSave)
+			}
+			if _, err := p.SaveCardSprites(ctx, session, tc.at, []CardSpriteInput{{CardID: "boudica", Kind: "leader", Signature: sig}}); !errors.Is(err, tc.wantSprite) {
+				t.Errorf("SaveCardSprites err = %v, want %v", err, tc.wantSprite)
+			}
+		})
+	}
+}
+
+func TestThePlayerLoginCannotWriteTheCardTablesItself(t *testing.T) {
+	ctx := context.Background()
+	pool := shared(t)
+	player := asPlayerLogin(t, pool)
+	game := playedGame(t, pool, 1)
+	for _, tc := range []struct {
+		table, write string
+		args         []any
+	}{
+		{"game_seat_cards", `INSERT INTO game_seat_cards (game_id, seat, leaders) VALUES ($1, 1, '{moses}')`, []any{game}},
+		{"game_seat_cards", `DELETE FROM game_seat_cards WHERE game_id = $1`, []any{game}},
+		{"card_sprites", `INSERT INTO card_sprites (card_id, kind, signature) VALUES ('homer', 'leader', $1)`, []any{make([]float32, 32)}},
+		{"card_sprites", `DELETE FROM card_sprites WHERE sprite_id = $1`, []any{int64(1)}},
+		{"pulse_match_seat_cards", `DELETE FROM pulse_match_seat_cards WHERE match_id = $1`, []any{int64(1)}},
+	} {
+		t.Run(tc.table+" "+strings.Fields(tc.write)[0], func(t *testing.T) {
+			_, err := player.Exec(ctx, tc.write, tc.args...)
+			var pg *pgconn.PgError
+			if !errors.As(err, &pg) || pg.Code != "42501" {
+				t.Errorf("%s as ratings_player: err = %v, want permission denied (42501)", tc.write, err)
+			}
+		})
+	}
+}
+
+func TestAnAdminSavesAndClearsAGamesCards(t *testing.T) {
 	ctx := context.Background()
 	pool := shared(t)
 	r := NewRatingsReader(pool)
-	p := NewPlayerStore(pool)
+	p := NewPlayerStore(asPlayerLogin(t, pool))
+	admin := cardCaller(t, pool, RoleAdmin)
+	game := playedGame(t, pool, 2)
 
-	ensurePlayers(t, pool, "gc_ann", "gc_bob", "gc_outsider")
-	var annID, outsiderID int64
-	if err := pool.QueryRow(ctx, "SELECT player_id FROM players WHERE name = 'gc_ann'").Scan(&annID); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(ctx, "SELECT player_id FROM players WHERE name = 'gc_outsider'").Scan(&outsiderID); err != nil {
-		t.Fatal(err)
-	}
-
-	var batchID, gameID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO import_batches (source) VALUES ('load') RETURNING batch_id`).Scan(&batchID); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO games (batch_id, source_file, source_line, name, date, state, glicko_eligible)
-		VALUES ($1, 'test', 1, 'gc test game', '2026-10-01', 'played', true)
-		RETURNING game_id`, batchID).Scan(&gameID); err != nil {
-		t.Fatal(err)
-	}
-	exec(t, pool, "adding seats", `
-		INSERT INTO seats (game_id, seat, player_id, culture, place, outcome)
-		SELECT $1, s.seat, pl.player_id, s.culture, s.place, 'finished'
-		FROM (VALUES (1, 'gc_ann', 200.0, 1), (2, 'gc_bob', 150.0, 2)) AS s(seat, name, culture, place)
-		JOIN players pl ON pl.name = s.name`, gameID)
-
-	// Non-participant non-admin is refused.
-	err := p.SaveGameCards(ctx, 0, outsiderID, false, gameID, []SeatCardsInput{
-		{Seat: 1, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}},
-	})
-	if !errors.Is(err, ErrNotParticipant) {
-		t.Fatalf("outsider SaveGameCards err = %v, want ErrNotParticipant", err)
-	}
-
-	// Participant can save cards for all seats (share-enforced).
-	err = p.SaveGameCards(ctx, 0, annID, false, gameID, []SeatCardsInput{
+	if err := p.SaveGameCards(ctx, admin, signInAt, game, []SeatCardsInput{
 		{Seat: 1, Leaders: []string{"nelson_mandela", "moses"}, Wonders: []string{"eiffel_tower", "pyramids"}},
 		{Seat: 2, Leaders: []string{"julius_caesar"}, Wonders: []string{"colossus"}},
-	})
-	if err != nil {
-		t.Fatalf("participant SaveGameCards: %v", err)
+	}); err != nil {
+		t.Fatalf("SaveGameCards: %v", err)
 	}
-
-	got, err := r.GameCards(ctx, gameID)
+	got, err := r.GameCards(ctx, game)
 	if err != nil {
 		t.Fatalf("GameCards: %v", err)
 	}
-	if len(got.Seats) != 2 {
-		t.Fatalf("got %d seats, want 2", len(got.Seats))
+	if len(got.Seats) != 2 || !slices.Equal(got.Seats[0].Leaders, []string{"moses", "nelson_mandela"}) {
+		t.Fatalf("seats = %+v, want 2, seat 1 leading [moses nelson_mandela]", got.Seats)
 	}
-	if got.Seats[0].Leaders[0] != "moses" || got.Seats[0].Leaders[1] != "nelson_mandela" {
-		t.Fatalf("seat 1 leaders = %v, want sorted [moses nelson_mandela]", got.Seats[0].Leaders)
+	if err := p.SaveGameCards(ctx, admin, signInAt, game, []SeatCardsInput{{Seat: 2}}); err != nil {
+		t.Fatalf("SaveGameCards clearing seat 2: %v", err)
 	}
-	if got.Seats[1].Wonders[0] != "colossus" {
-		t.Fatalf("seat 2 wonders = %v, want [colossus]", got.Seats[1].Wonders)
-	}
-
-	// Admin can update even if not a participant.
-	err = p.SaveGameCards(ctx, 0, outsiderID, true, gameID, []SeatCardsInput{
-		{Seat: 2, Leaders: nil, Wonders: nil},
-	})
-	if err != nil {
-		t.Fatalf("admin SaveGameCards clear: %v", err)
-	}
-	got, err = r.GameCards(ctx, gameID)
-	if err != nil {
-		t.Fatalf("GameCards after clear: %v", err)
-	}
-	if len(got.Seats[1].Leaders) != 0 || len(got.Seats[1].Wonders) != 0 {
-		t.Fatalf("seat 2 after clear = %+v, want empty", got.Seats[1])
+	if got, _ := r.GameCards(ctx, game); len(got.Seats[1].Leaders) != 0 || len(got.Seats[1].Wonders) != 0 {
+		t.Fatalf("seat 2 after clearing = %+v, want empty", got.Seats[1])
 	}
 
-	// Verify ratings_player has the table grants SaveGameCards relies on in production.
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `SET LOCAL ROLE ratings_player`); err != nil {
-		t.Fatalf("SET LOCAL ROLE ratings_player: %v", err)
-	}
-	var pc int
-	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM seats ms WHERE ms.game_id = g.game_id) FROM games g WHERE g.game_id = $1 AND g.state = 'played'`, gameID).Scan(&pc); err != nil {
-		t.Fatalf("ratings_player reading games/seats: %v", err)
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO game_seat_cards (game_id, seat, leaders, wonders)
-		VALUES ($1, 2, ARRAY['homer'], ARRAY['colossus'])
-		ON CONFLICT (game_id, seat) DO UPDATE SET leaders = EXCLUDED.leaders`, gameID); err != nil {
-		t.Fatalf("ratings_player writing game_seat_cards: %v", err)
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM game_seat_cards WHERE game_id = $1 AND seat = 2`, gameID); err != nil {
-		t.Fatalf("ratings_player deleting game_seat_cards: %v", err)
+	for _, tc := range []struct {
+		name  string
+		game  int64
+		seats []SeatCardsInput
+		want  error
+	}{
+		{name: "a game not played", game: -1, seats: []SeatCardsInput{{Seat: 1, Leaders: []string{"moses"}}}, want: ErrGameNotFound},
+		{name: "a seat not in the game", game: game, seats: []SeatCardsInput{{Seat: 3, Leaders: []string{"moses"}}}, want: ErrBadGameCards},
+		{name: "an unknown card", game: game, seats: []SeatCardsInput{{Seat: 1, Leaders: []string{"nobody"}}}, want: ErrBadGameCards},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := p.SaveGameCards(ctx, admin, signInAt, tc.game, tc.seats); !errors.Is(err, tc.want) {
+				t.Errorf("SaveGameCards err = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 
@@ -115,7 +191,6 @@ func TestCardStatsNormalizedScoringAndFilters(t *testing.T) {
 	ctx := context.Background()
 	pool := shared(t)
 	r := NewRatingsReader(pool)
-	p := NewPlayerStore(pool)
 
 	ensurePlayers(t, pool, "cs_p1", "cs_p2", "cs_p3", "cs_p4")
 	var p1ID int64
@@ -139,12 +214,8 @@ func TestCardStatsNormalizedScoringAndFilters(t *testing.T) {
 		SELECT $1, s.seat, pl.player_id, s.culture, s.place, 'finished'
 		FROM (VALUES (1, 'cs_p1', 200.0, 1), (2, 'cs_p2', 150.0, 2)) AS s(seat, name, culture, place)
 		JOIN players pl ON pl.name = s.name`, g2ID)
-	if err := p.SaveGameCards(ctx, 0, p1ID, false, g2ID, []SeatCardsInput{
-		{Seat: 1, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}},
-		{Seat: 2, Leaders: []string{"homer"}},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	logCards(t, pool, g2ID, 1, []string{"moses"}, []string{"pyramids"})
+	logCards(t, pool, g2ID, 2, []string{"homer"}, []string{})
 
 	// 4P unrated game: cs_p1 finishes 2nd (score 2/3) with moses + pyramids.
 	if err := pool.QueryRow(ctx, `
@@ -158,11 +229,7 @@ func TestCardStatsNormalizedScoringAndFilters(t *testing.T) {
 		SELECT $1, s.seat, pl.player_id, s.culture, s.place, 'finished'
 		FROM (VALUES (1, 'cs_p2', 250.0, 1), (2, 'cs_p1', 200.0, 2), (3, 'cs_p3', 150.0, 3), (4, 'cs_p4', 100.0, 4)) AS s(seat, name, culture, place)
 		JOIN players pl ON pl.name = s.name`, g4ID)
-	if err := p.SaveGameCards(ctx, 0, p1ID, false, g4ID, []SeatCardsInput{
-		{Seat: 2, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	logCards(t, pool, g4ID, 2, []string{"moses"}, []string{"pyramids"})
 
 	// Filter to cs_p1 across all player counts: moses & pyramids appeared twice (1.0 and 2/3 => avg 5/6).
 	res, err := r.CardStats(ctx, CardStatsFilter{Player: "cs_p1"})
@@ -204,56 +271,46 @@ func TestCardStatsNormalizedScoringAndFilters(t *testing.T) {
 	}
 }
 
-func TestCardSpritesSaveReadAndRoleGrants(t *testing.T) {
+func TestAnAdminAddsASpriteFromTheSite(t *testing.T) {
 	ctx := context.Background()
 	pool := shared(t)
 	r := NewRatingsReader(pool)
-	p := NewPlayerStore(pool)
+	p := NewPlayerStore(asPlayerLogin(t, pool))
+	admin := cardCaller(t, pool, RoleAdmin)
 
 	sig := make([]float32, 32)
-	for i := range sig {
-		sig[i] = float32(i) / 32.0
-	}
+	sig[0] = float32(len(t.Name()))
 	thumb := "data:image/png;base64,iVBORw0KGgo="
-	n, err := p.SaveCardSprites(ctx, 0, []CardSpriteInput{
-		{CardID: "boudica", Kind: "leader", Signature: sig, Thumbnail: thumb},
-	})
-	if err != nil || n != 1 {
+	if n, err := p.SaveCardSprites(ctx, admin, signInAt, []CardSpriteInput{{CardID: "boudica", Kind: "leader", Signature: sig, Thumbnail: thumb}}); err != nil || n != 1 {
 		t.Fatalf("SaveCardSprites = (%d, %v), want (1, nil)", n, err)
 	}
 	got, err := r.CardSprites(ctx)
 	if err != nil {
 		t.Fatalf("CardSprites: %v", err)
 	}
-	var savedID int64
-	for _, sp := range got {
-		if sp.CardID == "boudica" && len(sp.Signature) == 32 && sp.Thumbnail == thumb {
-			savedID = sp.SpriteID
-			break
-		}
+	if !slices.ContainsFunc(got, func(sp CardSprite) bool {
+		return sp.CardID == "boudica" && sp.Thumbnail == thumb && sp.Signature[0] == sig[0]
+	}) {
+		t.Fatalf("the saved boudica sprite is not among CardSprites")
 	}
-	if savedID == 0 {
-		t.Fatalf("saved boudica sprite with thumbnail not returned by CardSprites")
-	}
-	updated, err := p.UpdateCardSprite(ctx, savedID, "homer")
-	if err != nil || updated.CardID != "homer" || updated.Thumbnail != thumb {
-		t.Fatalf("UpdateCardSprite = (%+v, %v), want card_id=homer", updated, err)
-	}
-	if err := p.DeleteCardSprite(ctx, savedID); err != nil {
-		t.Fatalf("DeleteCardSprite: %v", err)
-	}
+}
 
-	// Verify ratings_player can insert and read card_sprites in production.
-	tx, err := pool.Begin(ctx)
-	if err != nil {
+func TestAdminsLoginMovesAndRemovesASprite(t *testing.T) {
+	ctx := context.Background()
+	pool := shared(t)
+	a := NewAdminStore(asAdminLogin(t, pool))
+	var sprite int64
+	if err := pool.QueryRow(ctx, `INSERT INTO card_sprites (card_id, kind, signature) VALUES ('homer', 'leader', $1) RETURNING sprite_id`, make([]float32, 32)).Scan(&sprite); err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `SET LOCAL ROLE ratings_player`); err != nil {
-		t.Fatalf("SET LOCAL ROLE ratings_player: %v", err)
+	if moved, err := a.UpdateCardSprite(ctx, sprite, "pyramids"); err != nil || moved.CardID != "pyramids" || moved.Kind != "wonder" {
+		t.Fatalf("UpdateCardSprite = (%+v, %v), want the wonder pyramids", moved, err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO card_sprites (card_id, kind, signature) VALUES ('pyramids', 'wonder', $1)`, sig); err != nil {
-		t.Fatalf("ratings_player inserting card_sprites: %v", err)
+	if err := a.DeleteCardSprite(ctx, sprite); err != nil {
+		t.Fatalf("DeleteCardSprite: %v", err)
+	}
+	if err := a.DeleteCardSprite(ctx, sprite); !errors.Is(err, ErrSpriteNotFound) {
+		t.Fatalf("DeleteCardSprite again err = %v, want ErrSpriteNotFound", err)
 	}
 }
 
@@ -262,7 +319,6 @@ func TestImportGameCardsAndFilters(t *testing.T) {
 	pool := alone(t) // publishes a run of the community ranking, which locks out other tests' writes to games
 	r := NewRatingsReader(pool)
 	a := NewAdminStore(pool)
-	p := NewPlayerStore(pool)
 
 	ensurePlayers(t, pool, "igc_p1", "igc_p2", "igc_p3", "igc_p4")
 	var p1ID, p2ID, p3ID, p4ID int64
@@ -331,9 +387,7 @@ func TestImportGameCardsAndFilters(t *testing.T) {
 	exec(t, pool, "gExisting seats", `INSERT INTO seats (game_id, seat, player_id, culture, place, outcome) VALUES ($1, 1, $2, 200, 1, 'finished'), ($1, 2, $3, 180, 2, 'finished')`, gExistingID, p1ID, p2ID)
 
 	// Pre-log gExisting with homer on seat 1.
-	if err := p.SaveGameCards(ctx, 0, 0, true, gExistingID, []SeatCardsInput{{Seat: 1, Leaders: []string{"homer"}}}); err != nil {
-		t.Fatal(err)
-	}
+	logCards(t, pool, gExistingID, 1, []string{"homer"}, []string{})
 
 	seat1 := 1
 	input := []ImportGameCardsInput{

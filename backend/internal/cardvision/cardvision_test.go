@@ -167,3 +167,37 @@ func TestBakedSpritesComplete80Cards(t *testing.T) {
 		}
 	}
 }
+
+func TestTheServersKeyStandsInOnlyWhereAllowed(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ownKey    string
+		serverKey bool
+		wantKey   string
+		wantErr   error
+	}{
+		{name: "an admin with no key of their own", serverKey: true, wantKey: "server-key"},
+		{name: "a player with no key of their own", wantErr: ErrNeedsOwnKey},
+		{name: "a player with their own key", ownKey: "own-key", wantKey: "own-key"},
+		{name: "an admin with their own key", ownKey: "own-key", serverKey: true, wantKey: "own-key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotKey string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotKey = r.Header.Get("x-goog-api-key")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{\"seats\":[]}"}]}}]}`))
+			}))
+			defer srv.Close()
+			p := New("server-key", "")
+			p.baseURL = srv.URL
+			_, err := p.ParseScreenshotWithSprites(context.Background(), tc.ownKey, tc.serverKey, "image/png", []byte("not a screenshot"), nil, nil)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+			if gotKey != tc.wantKey {
+				t.Errorf("Gemini was called with key %q, want %q", gotKey, tc.wantKey)
+			}
+		})
+	}
+}

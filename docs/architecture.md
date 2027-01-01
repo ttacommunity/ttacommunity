@@ -268,14 +268,22 @@ feature, it does not keep it secret.
    feature only when `useFeature(apiUrl, '<key>')` is not null, and make its
    requests with the `fetchFn` that gives
 
-A field of the feature in an answer everyone gets is not hidden by any of
-this: the setting covers whole routes, and a public answer is cached for
-everyone alike. Leave it in when it tells nothing by itself, or give it a
-route of its own.
+5. A part of the feature on another feature's route, such as a field or a
+   filter, is hidden by its handler: list the route in the feature's
+   `Parts`, and have the handler leave the field out, and answer a filter
+   with 404, unless `featureShown(ctx, '<key>')`. While only admins see the
+   feature, an admin's answer is never cached and every answer varies by the
+   session cookie; the page asks with `useFeature`'s `fetchFn`
+6. Text in a content page (MDX) goes in `<div data-feature="<key>" hidden>`,
+   which the site's header shows to whoever sees the feature. It is hidden,
+   not refused: keep the feature's data out of it
+
+A new route of the feature goes in its `Routes` in the same pull request;
+a test lists every card route against `game-cards` as an example.
 
 **Once it stays**, set it On, then remove the setting in two pull requests:
-the site's part first (steps 2 to 4), then the entry in `All`. The other way
-round, the site hides the feature until its own deploy lands. Its row in
+the site's and the handlers' parts first (steps 2 to 6), then the entry in
+`All`. The other way round, the site hides the feature until its own deploy lands. Its row in
 `feature_settings` does nothing by then; never use the key for another
 feature, which would start with the old setting.
 

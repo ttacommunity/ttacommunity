@@ -3,10 +3,11 @@
 package features
 
 // Feature is one admin can hide: its key, which the site's menu and pages name it by, what admin calls it, what
-// it is, and the public and player routes ("GET /v1/…", as the API registers them) that go with it.
+// it is, the public and player routes ("GET /v1/…", as the API registers them) that go with it, and the routes of
+// other features that carry a part of it, which their handler leaves out unless the caller sees it.
 type Feature struct {
 	Key, Name, About string
-	Routes           []string
+	Routes, Parts    []string
 }
 
 // Setting is who a feature is shown to.
@@ -23,4 +24,8 @@ const (
 var All = []Feature{
 	{Key: "current-tournaments", Name: "Current tournaments", About: "The tournaments taking players and those under way, with who plays in each",
 		Routes: []string{"GET /v1/current-tournaments", "GET /v1/current-tournaments/{cge_tournament}", "GET /v1/me/current-tournaments"}},
+	{Key: "game-cards", Name: "Leaders & Wonders", About: "The leaders and wonders logged for each game, their statistics and a page per card, and reading them from a screenshot",
+		Routes: []string{"GET /v1/cards/stats", "GET /v1/cards/{card_id}", "GET /v1/games/{game_id}/cards", "PUT /v1/me/games/{game_id}/cards",
+			"POST /v1/me/games/{game_id}/cards/parse", "POST /v1/me/cards/sprites"},
+		Parts: []string{"GET /v1/runs/{run}/players/{name}/matches"}},
 }

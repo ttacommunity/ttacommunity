@@ -1,4 +1,6 @@
 /** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, its tabs: the player's own stats; the news for them; notifications; TTA Pulse; the ways in, connecting a CGE account (which links them to their TTA username), the player's own country and zone and, linked, any ban, and signing out; the data we keep and deleting the account; help and feedback. A first sign-in lands here, with the way back to the page it started from. */
+import { saveGeminiKey, savedGeminiKey } from '../lib/gemini-key';
+import { useFeature } from './useFeature';
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
@@ -167,7 +169,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, notice, opening, 
           <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
           <Details apiUrl={apiUrl} me={me} back={back} refresh={refresh} />
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
-          {me.admin_role === 'admin' && <GeminiKeySetting />}
+          <GeminiKeySetting apiUrl={apiUrl} />
           <SignOut apiUrl={apiUrl} />
         </Panel>
       ),
@@ -608,28 +610,15 @@ async function leave(end: () => Promise<Done>, to: string, problem: (message: st
   window.location.assign(to);
 }
 
-/** GeminiKeySetting stores an optional browser-local Gemini API key for admin screenshot parsing. */
-function GeminiKeySetting() {
-  const STORAGE_KEY = 'ttac_gemini_api_key';
-  const [key, setKey] = useState(() => {
-    try {
-      return window.localStorage.getItem(STORAGE_KEY) ?? '';
-    } catch {
-      return '';
-    }
-  });
+/** GeminiKeySetting keeps a player's own Gemini API key in this browser for reading game screenshots, while they see the game cards. */
+function GeminiKeySetting({ apiUrl }: { apiUrl: string }) {
+  const cards = useFeature(apiUrl, 'game-cards');
+  const [key, setKey] = useState(() => savedGeminiKey());
   const [saved, setSaved] = useState(false);
 
-  const save = () => {
-    try {
-      if (key.trim()) window.localStorage.setItem(STORAGE_KEY, key.trim());
-      else window.localStorage.removeItem(STORAGE_KEY);
-      setSaved(true);
-    } catch {
-      // ignore storage errors
-    }
-  };
+  const save = () => setSaved(saveGeminiKey(key));
 
+  if (cards === null) return null;
   return (
     <section className="account-section">
       <h3>Screenshot parser (Gemini API key)</h3>
@@ -660,12 +649,8 @@ function GeminiKeySetting() {
             className="btn-antique"
             onClick={() => {
               setKey('');
+              saveGeminiKey('');
               setSaved(false);
-              try {
-                window.localStorage.removeItem(STORAGE_KEY);
-              } catch {
-                // ignore storage errors
-              }
             }}
           >
             Clear

@@ -131,6 +131,10 @@ Both private to the `ttacommunity` organisation; ask a maintainer for access.
   it (a `SECURITY DEFINER` function, a CHECK), it does; Go and the browser
   pass the input through and show the answer. Never the same regex in Go,
   SQL and TypeScript
+- **A large new feature can ship hidden** behind a setting in admin's
+  Features tab, the API refusing its routes, not only the site hiding them:
+  `docs/architecture.md`, "Features we can hide", says how. Its new routes
+  and fields go behind the setting in the same pull request
 - **A new section copies the site's patterns, not its old home's.** Before
   writing a download, a search or a page's meta tags, find how a sibling
   page does it (the leaderboard's CSV, the Members tab's search) and do

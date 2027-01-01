@@ -10,8 +10,9 @@ import {
   type DetectedIcon,
   type GameCards,
 } from '@ttac/shared/ratings';
-import { fetchMe } from '../lib/account';
-import { draftFromSeats, payloadFromDrafts, toggleWonder, type SeatDraft } from '../lib/card-stats';
+import { fetchMe, type Me } from '../lib/account';
+import { draftFromSeats, logsCardsIn, payloadFromDrafts, toggleWonder, type SeatDraft } from '../lib/card-stats';
+import { savedGeminiKey } from '../lib/gemini-key';
 import { AGES, cardById, cardsFor, TTA_CARDS } from '../lib/tta-cards';
 import './GameCardsSheet.css';
 
@@ -24,23 +25,28 @@ interface IconDraft {
 
 interface Props {
   apiUrl: string;
+  /** The fetch the game's cards are asked for with, as useFeature gives it. */
+  fetchFn: typeof fetch;
   gameId: number;
   opener: HTMLElement;
   onClose: () => void;
   onSaved?: (hasCards: boolean) => void;
 }
 
-export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSaved }: Props) {
+export default function GameCardsSheet({ apiUrl, fetchFn, gameId, opener, onClose, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [game, setGame] = useState<GameCards | null>(null);
   const [drafts, setDrafts] = useState<SeatDraft[]>([]);
   const [iconDrafts, setIconDrafts] = useState<IconDraft[]>([]);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const isAdmin = me?.admin_role === 'admin';
+  const canLog = game !== null && logsCardsIn(me, game.seats.map((seat) => seat.player));
 
   useEffect(() => {
     let cancelled = false;
@@ -48,12 +54,12 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
     setError(null);
     fetchMe(apiUrl)
       .then((me) => {
-        if (!cancelled) setIsAdmin(me?.admin_role === 'admin');
+        if (!cancelled) setMe(me);
       })
       .catch(() => {
-        if (!cancelled) setIsAdmin(false);
+        if (!cancelled) setMe(null);
       });
-    gameCards(apiUrl, gameId)
+    gameCards(apiUrl, gameId, fetchFn)
       .then((g) => {
         if (cancelled) return;
         setGame(g);
@@ -68,7 +74,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, gameId]);
+  }, [apiUrl, fetchFn, gameId]);
 
   const setLeader = (seat: number, age: (typeof AGES)[number], id: string) => {
     setStatusMsg(null);
@@ -150,7 +156,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
       for (let i = 0; i < bytes.length; i += 0x8000) {
         bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       }
-      const res = await parseGameCards(apiUrl, gameId, file.type, btoa(bin));
+      const res = await parseGameCards(apiUrl, gameId, file.type, btoa(bin), savedGeminiKey() || undefined);
       const merged = game.seats.map((s) => {
         const hit = res.seats.find((x) => x.seat === s.seat);
         return hit ? { ...s, leaders: hit.leaders, wonders: hit.wonders } : s;
@@ -172,7 +178,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
   };
 
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
-    if (!isAdmin) return;
+    if (!canLog) return;
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
@@ -204,7 +210,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
           thumbnail: d.icon.thumbnail,
         }));
       let learnedCount = 0;
-      if (toLearn.length > 0) {
+      if (isAdmin && toLearn.length > 0) {
         const learned = await saveCardSprites(apiUrl, toLearn);
         learnedCount = learned.saved;
       }
@@ -236,7 +242,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
           <button type="button" className="btn-antique" onClick={() => dialog.current?.close()}>
             Close
           </button>
-          {game !== null && isAdmin && (
+          {game !== null && canLog && (
             <button type="button" className="btn-antique btn-primary" disabled={saving} onClick={onSave}>
               {saving ? 'Saving…' : 'Save cards'}
             </button>
@@ -245,12 +251,12 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
       }
     >
       <div className="sheet-body gcs-body" onPaste={onPaste}>
-        {game && isAdmin && (
+        {game && canLog && (
           <div className="gcs-paste-bar">
             <span className="gcs-muted">
               {parsing
                 ? 'Reading screenshot…'
-                : 'Admin only: Ctrl+V an Online Game Results screenshot here to auto-fill leaders and wonders.'}
+                : 'Ctrl+V an Online Game Results screenshot here to auto-fill leaders and wonders.'}
             </span>
             <label className="btn-antique btn-compact gcs-upload">
               Choose image
@@ -292,7 +298,9 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
                     return (
                       <div className="gcs-detected">
                         <span className="gcs-wonder-age-label">
-                          Detected from screenshot (correct any mismatch to teach the parser on Save)
+                          {isAdmin
+                            ? 'Detected from screenshot (correct any mismatch to teach the parser on Save)'
+                            : 'Detected from screenshot (correct any mismatch before you save)'}
                         </span>
                         <div className="gcs-detected-grid">
                           {seatIcons.map((item) => {
@@ -314,15 +322,17 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
                                     <span className="gcs-icon-badge">
                                       {item.icon.kind === 'leader' ? 'Leader' : 'Wonder'} · {pct}%
                                     </span>
-                                    <label className="gcs-learn-check">
-                                      <input
-                                        type="checkbox"
-                                        checked={item.learn}
-                                        disabled={item.cardId === '' || item.icon.signature.length === 0}
-                                        onChange={() => toggleIconLearn(item.key)}
-                                      />
-                                      Learn
-                                    </label>
+                                    {isAdmin && (
+                                      <label className="gcs-learn-check">
+                                        <input
+                                          type="checkbox"
+                                          checked={item.learn}
+                                          disabled={item.cardId === '' || item.icon.signature.length === 0}
+                                          onChange={() => toggleIconLearn(item.key)}
+                                        />
+                                        Learn
+                                      </label>
+                                    )}
                                   </div>
                                 </div>
                                 <select

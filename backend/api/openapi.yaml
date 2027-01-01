@@ -348,7 +348,7 @@ paths:
         - name: card
           in: query
           required: false
-          description: Filter to games where this player held the given canonical leader or wonder id.
+          description: Filter to games where this player held the given canonical leader or wonder id. Not found while the feature game-cards is hidden from the caller.
           schema:
             type: string
         - name: page
@@ -2886,7 +2886,7 @@ paths:
     put:
       operationId: putMyGameCards
       tags: [players]
-      summary: Save shared leader and wonder logs for a played game
+      summary: Save shared leader and wonder logs for a played game (an admin, or a player of the game)
       parameters:
         - name: game_id
           in: path
@@ -2916,7 +2916,7 @@ paths:
     post:
       operationId: postMyGameCardsParse
       tags: [players]
-      summary: Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+      summary: Parse an Online Game Results screenshot into leader and wonder IDs per seat (the server's own Gemini key for admins only; a player sends theirs as api_key)
       parameters:
         - name: game_id
           in: path
@@ -2952,24 +2952,6 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
   /v1/me/cards/sprites:
-    get:
-      operationId: getMyCardSprites
-      tags: [players]
-      summary: List all learned leader and wonder sprites with thumbnails (admin only)
-      responses:
-        "200":
-          description: Learned sprites and progress counts
-          headers:
-            Cache-Control:
-              $ref: "#/components/headers/CacheControl"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CardSpritesListResponse"
-        "401":
-          $ref: "#/components/responses/SignedOut"
-        "403":
-          $ref: "#/components/responses/Forbidden"
     post:
       operationId: postMyCardSprites
       tags: [players]
@@ -2996,73 +2978,6 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/Forbidden"
-  /v1/me/cards/sprites/{sprite_id}:
-    patch:
-      operationId: patchMyCardSprite
-      tags: [players]
-      summary: Reassign a learned sprite to another canonical card ID (admin only)
-      parameters:
-        - name: sprite_id
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateCardSpriteRequest"
-      responses:
-        "200":
-          description: Updated sprite and counts
-          headers:
-            Cache-Control:
-              $ref: "#/components/headers/CacheControl"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UpdateCardSpriteResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/SignedOut"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-    delete:
-      operationId: deleteMyCardSprite
-      tags: [players]
-      summary: Delete a learned card sprite (admin only)
-      parameters:
-        - name: sprite_id
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-      responses:
-        "200":
-          description: Updated sprite counts
-          headers:
-            Cache-Control:
-              $ref: "#/components/headers/CacheControl"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeleteCardSpriteResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/SignedOut"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
   /v1/me/stats:
     get:
       operationId: getMyStats
@@ -14935,7 +14850,7 @@ components:
           description: Whether the run rated the game
           type: boolean
         cards_logged:
-          description: Whether leaders or wonders have been logged for this game
+          description: Whether leaders or wonders have been logged for this game; only while the feature game-cards is shown to the caller
           type: boolean
         seats:
           description: Seat order
@@ -20902,19 +20817,6 @@ components:
         created_at:
           type: string
           format: date-time
-    CardSpritesListResponse:
-      type: object
-      additionalProperties: false
-      required: [sprites, learned_leaders, learned_wonders]
-      properties:
-        sprites:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardSpriteItem"
-        learned_leaders:
-          type: integer
-        learned_wonders:
-          type: integer
     BakedCardSpriteItem:
       type: object
       additionalProperties: false

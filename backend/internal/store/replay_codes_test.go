@@ -14,7 +14,6 @@ func TestAdminReplayCodesFilters(t *testing.T) {
 	ctx := context.Background()
 	pool := shared(t)
 	r := NewRatingsReader(pool)
-	p := NewPlayerStore(pool)
 
 	ensurePlayers(t, pool, "rc_p1", "rc_p2", "rc_p3", "rc_p4")
 	var p1ID, p2ID, p3ID, p4ID int64
@@ -83,9 +82,7 @@ func TestAdminReplayCodesFilters(t *testing.T) {
 	addGame("rc no code", "", "2026-10-01", "played", true, leagueGroup, p1ID, p2ID)
 	addGame("rc unplayed", "RCCODEUP", "2026-10-02", "never_played", true, leagueGroup, p1ID, p2ID)
 
-	if err := p.SaveGameCards(ctx, 0, 0, true, loggedID, []SeatCardsInput{{Seat: 1, Leaders: []string{"homer"}}}); err != nil {
-		t.Fatal(err)
-	}
+	logCards(t, pool, loggedID, 1, []string{"homer"}, []string{})
 
 	from := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC)

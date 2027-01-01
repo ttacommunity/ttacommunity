@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import SortHeader from '@ttac/shared/SortHeader';
-import { ColumnNote } from '@ttac/shared/Tip';
 import { cardStats, type CardStat, type CardStats } from '@ttac/shared/ratings';
+import FeaturePage from './FeaturePage';
 import Panel from './Panel';
+import Panels from './Panels';
 import ScrollTable from './ScrollTable';
 import {
   buildCardDetailHref,
@@ -104,6 +105,10 @@ function setUrlParam(name: string, value: string) {
 }
 
 export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
+  return <FeaturePage apiUrl={apiUrl} feature="game-cards">{(fetchFn) => <CardsStats apiUrl={apiUrl} fetchFn={fetchFn} />}</FeaturePage>;
+}
+
+function CardsStats({ apiUrl, fetchFn }: { apiUrl: string; fetchFn: typeof fetch }) {
   const [playerInput, setPlayerInput] = useState(() => initialParam('player'));
   const [player, setPlayer] = useState(() => initialParam('player'));
   const [format, setFormat] = useState<FormatFilter>(initialFormatParam);
@@ -139,7 +144,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
       rated,
       kind: kind || undefined,
       age: age || undefined,
-    })
+    }, fetchFn)
       .then((res) => {
         if (cancelled) return;
         setData(res);
@@ -153,7 +158,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, player, format, series, year, tier, matchup, time, seat, rated, kind, age]);
+  }, [apiUrl, fetchFn, player, format, series, year, tier, matchup, time, seat, rated, kind, age]);
 
   const sorted = useMemo<CardStat[]>(() => {
     if (!data) return [];
@@ -228,7 +233,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
   const baseline = data?.baseline;
 
   return (
-    <div className="csp-wrap">
+    <Panels>
       <PageHeader
         title={player ? `Leaders & Wonders — ${player}` : 'Leaders & Wonders'}
         icon="🃏"
@@ -267,11 +272,11 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
                 value={playerInput}
                 onChange={(e) => setPlayerInput(e.target.value)}
               />
-              <button type="submit" className="btn-antique btn-compact">
+              <button type="submit" className="btn-antique">
                 Apply
               </button>
               {player && (
-                <button type="button" className="btn-antique btn-compact" onClick={() => applyPlayer('')}>
+                <button type="button" className="btn-quiet" onClick={() => applyPlayer('')}>
                   Clear
                 </button>
               )}
@@ -447,20 +452,20 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
                 <SortHeader col="win_rate" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
                   Win %
                 </SortHeader>
-                <SortHeader col="win_rate_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
-                  Win % Δ <ColumnNote note={WIN_DELTA_NOTE} />
+                <SortHeader col="win_rate_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort} hint={WIN_DELTA_NOTE}>
+                  Win % Δ
                 </SortHeader>
                 <SortHeader col="avg_score" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
                   Avg Score
                 </SortHeader>
-                <SortHeader col="avg_score_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
-                  Score Δ <ColumnNote note={SCORE_DELTA_NOTE} />
+                <SortHeader col="avg_score_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort} hint={SCORE_DELTA_NOTE}>
+                  Score Δ
                 </SortHeader>
-                <SortHeader col="glicko_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
-                  Glicko Δ <ColumnNote note={GLICKO_DELTA_NOTE} />
+                <SortHeader col="glicko_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort} hint={GLICKO_DELTA_NOTE}>
+                  Glicko Δ
                 </SortHeader>
-                <SortHeader col="card_elo" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
-                  Card Elo <ColumnNote note={CARD_ELO_NOTE} />
+                <SortHeader col="card_elo" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort} hint={CARD_ELO_NOTE}>
+                  Card Elo
                 </SortHeader>
               </tr>
             </thead>
@@ -540,6 +545,6 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
           </table>
         </ScrollTable>
       </Panel>
-    </div>
+    </Panels>
   );
 }

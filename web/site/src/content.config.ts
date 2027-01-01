@@ -19,6 +19,8 @@ const faq = defineCollection({
     tab: z.string(),
     label: z.string(),
     order: z.number(),
+    /** The key of the feature the tab belongs to, when admin can hide it. */
+    feature: z.string().optional(),
   }),
 });
 

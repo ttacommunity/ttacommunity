@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"ttacommunity/backend/internal/pulse"
 	"ttacommunity/backend/internal/ratingdelta"
@@ -112,8 +114,8 @@ func isPulseSeriesSlug(s string) bool {
 var (
 	// ErrGameNotFound is returned when a game does not exist or is not played.
 	ErrGameNotFound = errors.New("no such played game")
-	// ErrNotParticipant is returned when a non-admin tries to log cards for a game they did not play in.
-	ErrNotParticipant = errors.New("you were not a participant in this game")
+	// ErrNotYourGame is returned when someone neither an admin nor a player of the game tries to log its cards.
+	ErrNotYourGame = errors.New("only an admin or a player of the game logs its cards")
 	// ErrBadGameCards is returned when a seat or card selection is invalid.
 	ErrBadGameCards = errors.New("invalid game cards")
 )
@@ -314,51 +316,22 @@ func (r *RatingsReader) GameCards(ctx context.Context, gameID int64) (GameCards,
 	return out, nil
 }
 
-// SaveGameCards validates and saves leaders and wonders for one or more seats of a played game.
-// A non-admin must be a participant in the game; all logged seats are shared on the game.
-func (s *PlayerStore) SaveGameCards(ctx context.Context, accountID, playerID int64, isAdmin bool, gameID int64, seats []SeatCardsInput) error {
-	var playerCount int
-	err := s.pool.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM seats ms WHERE ms.game_id = g.game_id)
-		FROM games g WHERE g.game_id = $1 AND g.state = 'played'`, gameID).
-		Scan(&playerCount)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrGameNotFound
+// SaveGameCards logs the leaders and wonders of a played game's seats for the account signed in with session, an empty
+// seat clearing its log. Only the database's save_game_cards writes them, and it refuses anyone but an admin or a
+// player of the game (ErrNotYourGame), a game not played (ErrGameNotFound) and a seat not in it (ErrBadGameCards).
+func (s *PlayerStore) SaveGameCards(ctx context.Context, session []byte, at time.Time, gameID int64, seats []SeatCardsInput) error {
+	type seatCards struct {
+		Seat    int      `json:"seat"`
+		Leaders []string `json:"leaders"`
+		Wonders []string `json:"wonders"`
 	}
-	if err != nil {
-		return fmt.Errorf("checking game %d: %w", gameID, err)
-	}
-	if !isAdmin {
-		if playerID == 0 {
-			return ErrNotParticipant
-		}
-		var inGame bool
-		err := s.pool.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM seats WHERE game_id = $1 AND player_id = $2)`, gameID, playerID).
-			Scan(&inGame)
-		if err != nil {
-			return fmt.Errorf("checking game %d participation: %w", gameID, err)
-		}
-		if !inGame {
-			return ErrNotParticipant
-		}
-	}
-
-	type validated struct {
-		seat    int
-		leaders []string
-		wonders []string
-	}
-	seenSeats := map[int]bool{}
-	clean := make([]validated, 0, len(seats))
+	seen := map[int]bool{}
+	clean := make([]seatCards, 0, len(seats))
 	for _, in := range seats {
-		if in.Seat < 1 || in.Seat > playerCount {
-			return fmt.Errorf("%w: seat %d is outside 1..%d", ErrBadGameCards, in.Seat, playerCount)
-		}
-		if seenSeats[in.Seat] {
+		if seen[in.Seat] {
 			return fmt.Errorf("%w: duplicate seat %d", ErrBadGameCards, in.Seat)
 		}
-		seenSeats[in.Seat] = true
+		seen[in.Seat] = true
 		leaders, err := ttacards.ValidateLeaders(in.Leaders)
 		if err != nil {
 			return fmt.Errorf("%w: seat %d: %w", ErrBadGameCards, in.Seat, err)
@@ -367,41 +340,33 @@ func (s *PlayerStore) SaveGameCards(ctx context.Context, accountID, playerID int
 		if err != nil {
 			return fmt.Errorf("%w: seat %d: %w", ErrBadGameCards, in.Seat, err)
 		}
-		clean = append(clean, validated{seat: in.Seat, leaders: leaders, wonders: wonders})
+		clean = append(clean, seatCards{Seat: in.Seat, Leaders: append([]string{}, leaders...), Wonders: append([]string{}, wonders...)})
 	}
-
-	tx, err := s.pool.Begin(ctx)
+	cards, err := json.Marshal(clean)
 	if err != nil {
-		return fmt.Errorf("starting game %d cards tx: %w", gameID, err)
+		return fmt.Errorf("encoding game %d cards: %w", gameID, err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
-	var actor *int64
-	if accountID > 0 {
-		actor = &accountID
-	}
-	for _, item := range clean {
-		if len(item.leaders) == 0 && len(item.wonders) == 0 {
-			if _, err := tx.Exec(ctx, `DELETE FROM game_seat_cards WHERE game_id = $1 AND seat = $2`, gameID, item.seat); err != nil {
-				return fmt.Errorf("clearing game %d seat %d cards: %w", gameID, item.seat, err)
-			}
-			continue
-		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO game_seat_cards (game_id, seat, leaders, wonders, updated_by, updated_at)
-			VALUES ($1, $2, $3, $4, $5, now())
-			ON CONFLICT (game_id, seat) DO UPDATE
-			SET leaders = EXCLUDED.leaders,
-			    wonders = EXCLUDED.wonders,
-			    updated_by = EXCLUDED.updated_by,
-			    updated_at = now()`,
-			gameID, item.seat, item.leaders, item.wonders, actor); err != nil {
-			return fmt.Errorf("saving game %d seat %d cards: %w", gameID, item.seat, err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("committing game %d cards: %w", gameID, err)
+	if _, err := s.pool.Exec(ctx, `SELECT save_game_cards($1, $2, $3, $4)`, session, at, gameID, cards); err != nil {
+		return cardWriteError(fmt.Sprintf("saving game %d cards", gameID), ErrNotYourGame, err)
 	}
 	return nil
+}
+
+// cardWriteError turns a card function's refusal into the store's error for it, refused for a caller it turns away,
+// and wraps anything else with what.
+func cardWriteError(what string, refused, err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		switch pg.Code {
+		case "42501":
+			return refused
+		case "P0002":
+			return ErrGameNotFound
+		case "22023":
+			return fmt.Errorf("%w: %s", ErrBadGameCards, pg.Message)
+		}
+	}
+	return fmt.Errorf("%s: %w", what, err)
 }
 
 type cardStatsSeatRow struct {
@@ -1179,17 +1144,25 @@ func (r *RatingsReader) loadCardStatsData(ctx context.Context, f CardStatsFilter
 				                unnest($3::int[]) AS player_count,
 				                unnest($4::text[])::date AS month_start
 			) u
-			JOIN LATERAL (
+			-- The format's own rating before the month, else the all-formats one: two index lookups.
+			LEFT JOIN LATERAL (
 				SELECT rating, rd
 				FROM rating_history
-				WHERE run_id = $1
-				  AND model_type = 'glicko2_daneo'
-				  AND player_id = u.player_id
-				  AND period_date < u.month_start
-				  AND player_count IN (u.player_count, 0)
-				ORDER BY (player_count = u.player_count) DESC, period_date DESC
+				WHERE run_id = $1 AND model_type = 'glicko2_daneo' AND player_id = u.player_id
+				  AND player_count = u.player_count AND period_date < u.month_start
+				ORDER BY period_date DESC
 				LIMIT 1
-			) h ON true`, runID, qPlayerIDs, qCounts, qMonths)
+			) own ON true
+			LEFT JOIN LATERAL (
+				SELECT rating, rd
+				FROM rating_history
+				WHERE own.rating IS NULL AND run_id = $1 AND model_type = 'glicko2_daneo' AND player_id = u.player_id
+				  AND player_count = 0 AND period_date < u.month_start
+				ORDER BY period_date DESC
+				LIMIT 1
+			) every ON true
+			CROSS JOIN LATERAL (SELECT coalesce(own.rating, every.rating) AS rating, coalesce(own.rd, every.rd) AS rd) h
+			WHERE h.rating IS NOT NULL`, runID, qPlayerIDs, qCounts, qMonths)
 		if err != nil {
 			return loadedCardStatsData{}, fmt.Errorf("loading historical Glicko-D ratings for card stats: %w", err)
 		}
