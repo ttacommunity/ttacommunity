@@ -10,11 +10,11 @@ import { formatDate, formatInstant, viewerZone } from '@ttac/shared/time';
 import { count } from '@ttac/shared/numbers';
 import { useEffect, useRef, useState } from 'react';
 import { seemsSignedIn } from '../lib/account';
-import { catalogueHref } from '../lib/catalogue-view';
 import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, placesShown, PLAYER_COLUMNS, playersText, seasonText, statusText } from '../lib/current-tournaments';
 import { withSession } from '../lib/features';
 import { monthName } from '../lib/leaderboard-view';
 import { stateTone } from '../lib/progress';
+import CatalogueButton from './CatalogueButton';
 import FeaturePage from './FeaturePage';
 import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
 import Message from './Message';
@@ -173,13 +173,9 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
         back={{ href: currentHref(), label: tr('Current tournaments') }}
         title={t.name}
         outside={[{ href: cgeHref(t.cge_tournament), label: 'CGE' }]}
-        subtitle={
-          <>
-            {t.slug !== null && <a href={catalogueHref(t.slug)}>{tr('Champions, seasons and games')}</a>}
-            {place !== null && <div>{place}</div>}
-          </>
-        }
+        subtitle={place ?? undefined}
       >
+        {t.slug !== null && <CatalogueButton slug={t.slug} />}
         <div className="detail-meta-grid">
           <MetricGrid compact>
             <MetricCard label={tr('Status')} value={statusText(t)} tone="gold" words />
