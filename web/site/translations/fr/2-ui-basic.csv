@@ -1545,6 +1545,7 @@
 "Current tournaments","Joined","How many players joined","Inscrits","","",""
 "Current tournaments","Joined / places","How many players joined, out of how many places","Inscrits / places","","",""
 "Current tournaments","Waiting for a place","A heading: players waiting for a free place","En attente d'une place","","",""
+"Current tournaments","Your status","Column heading: whether the signed-in player joined, waits for a place, played or went out","Votre statut","","",""
 "Tournaments and Hall of Fame","Chip counts","","Décompte des jetons","","",""
 "Tournaments and Hall of Fame","Chips","","Jetons","","",""
 "Tournaments and Hall of Fame","In play","","En jeu","","",""

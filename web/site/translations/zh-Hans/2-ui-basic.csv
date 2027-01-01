@@ -1545,6 +1545,7 @@
 "Current tournaments","Joined","How many players joined","已报名","","",""
 "Current tournaments","Joined / places","How many players joined, out of how many places","已报名 / 名额","","",""
 "Current tournaments","Waiting for a place","A heading: players waiting for a free place","等待名额","","",""
+"Current tournaments","Your status","Column heading: whether the signed-in player joined, waits for a place, played or went out","你的状态","","",""
 "Tournaments and Hall of Fame","Chip counts","","筹码统计","","",""
 "Tournaments and Hall of Fame","Chips","","筹码","","",""
 "Tournaments and Hall of Fame","In play","","在局筹码","","",""

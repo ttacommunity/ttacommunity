@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CurrentTournament, MyCurrentTournaments } from '@ttac/shared/ratings';
-import { cgeTournamentParam, currentParts, myGroupHref, myPlaceText, playersText, seasonText, statusText } from './current-tournaments';
+import { cgeTournamentParam, currentHref, currentParts, myGroupHref, myPlace, playersNamed, playersText, seasonText, statusText } from './current-tournaments';
 
 const NOW = new Date('2031-03-31T12:00:00Z');
 
@@ -58,8 +58,13 @@ describe('playersText', () => {
 describe('cgeTournamentParam', () => {
   it.each([
     ['?t=5982', 5982],
+    ['?t=poker-cup-6051', 6051],
+    ['?t=french-open-2026-even-games-5894', 5894],
+    ['?t=an-older-name-6051', 6051],
     ['', null],
     ['?t=worlds', null],
+    ['?t=australian-open-0', null],
+    ['?t=poker-cup6051', null],
     ['?t=0', null],
     ['?t=1.5', null],
   ])('reads %s', (search, want) => {
@@ -67,7 +72,35 @@ describe('cgeTournamentParam', () => {
   });
 });
 
-describe('myPlaceText', () => {
+describe('currentHref', () => {
+  it.each([
+    ['Poker Cup', 'poker-cup-7'],
+    ['French Open 2026 (even games)', 'french-open-2026-even-games-7'],
+    ['  Coupe d’Été & friends! ', 'coupe-d-ete-friends-7'],
+    ['锦标赛', '7'],
+  ])('names %s in its address, which still reads as its id', (name, want) => {
+    const href = currentHref({ cge_tournament: 7, name });
+    expect(href).toBe(`/tournaments/current/?t=${want}`);
+    expect(cgeTournamentParam(new URL(href, 'https://example.org').searchParams)).toBe(7);
+  });
+  it('is the list for no tournament', () => {
+    expect(currentHref()).toBe('/tournaments/current/');
+  });
+});
+
+describe('playersNamed', () => {
+  const players = ['Wren', 'Finch', 'Goldfinch'].map((name) => ({ name }));
+  it.each([
+    ['', ['Wren', 'Finch', 'Goldfinch']],
+    [' ', ['Wren', 'Finch', 'Goldfinch']],
+    [' FINCH ', ['Finch', 'Goldfinch']],
+    ['owl', []],
+  ])('finds "%s"', (search, want) => {
+    expect(playersNamed(players, search).map((p) => p.name)).toEqual(want);
+  });
+});
+
+describe('myPlace', () => {
   const mine = {
     linked: true,
     tournaments: [
@@ -77,15 +110,15 @@ describe('myPlaceText', () => {
     ],
   };
   it.each([
-    { name: 'joined', t: cup('A', { cge_tournament: 1, stage: 3 }), who: mine, want: 'You joined' },
-    { name: 'waiting', t: cup('A', { cge_tournament: 2, stage: 1 }), who: mine, want: 'You are waiting for a place' },
-    { name: 'the last stage of one between stages, which they played', t: cup('A', { cge_tournament: 1, stage: 3, state: 'between_stages', started_at: '2031-03-01T00:00:00Z' }), who: mine, want: 'You played' },
-    { name: 'through to the next round of one between stages', t: cup('A', { cge_tournament: 1, stage: 4, state: 'between_stages' }), who: mine, want: 'You joined' },
-    { name: 'eliminated from a knockout still going on', t: cup('A', { cge_tournament: 3, stage: 4, state: 'between_stages' }), who: mine, want: 'Eliminated in Stage 2' },
+    { name: 'joined', t: cup('A', { cge_tournament: 1, stage: 3 }), who: mine, want: { text: 'You joined', tone: 'good' } },
+    { name: 'waiting', t: cup('A', { cge_tournament: 2, stage: 1 }), who: mine, want: { text: 'Waiting for a place', tone: 'gold' } },
+    { name: 'the last stage of one between stages, which they played', t: cup('A', { cge_tournament: 1, stage: 3, state: 'between_stages', started_at: '2031-03-01T00:00:00Z' }), who: mine, want: { text: 'You played', tone: 'muted' } },
+    { name: 'through to the next round of one between stages', t: cup('A', { cge_tournament: 1, stage: 4, state: 'between_stages' }), who: mine, want: { text: 'You joined', tone: 'good' } },
+    { name: 'eliminated from a knockout still going on', t: cup('A', { cge_tournament: 3, stage: 4, state: 'between_stages' }), who: mine, want: { text: 'Eliminated in Stage 2', tone: 'muted' } },
     { name: 'in neither', t: cup('A', { cge_tournament: 4 }), who: mine, want: null },
     { name: 'nobody signed in', t: cup('A', { cge_tournament: 1 }), who: null, want: null },
   ])('$name', ({ t, who, want }) => {
-    expect(myPlaceText(t, who)).toBe(want);
+    expect(myPlace(t, who)).toEqual(want);
   });
 });
 
