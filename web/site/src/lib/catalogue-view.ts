@@ -12,6 +12,12 @@ export function catalogueHref(slug?: string): string {
   return slug === undefined ? '/tournaments/' : `/tournaments/?t=${encodeURIComponent(slug)}`;
 }
 
+/** cgeButtons are a tournament's header buttons to CGE's website: the pages of its latest season that has any, seasons given oldest first, numbered when there are several. */
+export function cgeButtons(seasons: readonly Pick<CatalogueSeason, 'cge_pages'>[]): { href: string; label: string }[] {
+  const pages = seasons.findLast((s) => s.cge_pages.length > 0)?.cge_pages ?? [];
+  return pages.map((href, i) => ({ href, label: pages.length > 1 ? `CGE ${i + 1}` : 'CGE' }));
+}
+
 /** tournamentGameHref returns the address of a tournament's page with its games narrowed to where one game sits, that game singled out. */
 export function tournamentGameHref(g: { tournament: string; season: string; stage: string; group: string; match_id: number }): string {
   const q = new URLSearchParams({ t: g.tournament, season: g.season, stage: g.stage, group: g.group, game: String(g.match_id) });

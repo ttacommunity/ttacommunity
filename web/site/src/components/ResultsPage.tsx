@@ -11,6 +11,7 @@ import { compareHref } from '../lib/compare';
 import { DEFAULT_VIEW } from '../lib/leaderboard-view';
 import { recall } from '../lib/remembered';
 import { beatenText, parseResultsView, resultsParams, resultTotals, type ResultsView } from '../lib/results';
+import { useMyPlayer } from './FindMe';
 import Message from './Message';
 import Panel from './Panel';
 import Panels from './Panels';
@@ -34,6 +35,7 @@ const ADDRESS: Address<ResultsView> = {
 export default function ResultsPage({ apiUrl }: { apiUrl: string }) {
   const { view, go } = useAddressView(ADDRESS);
   const { player, tournaments } = view;
+  const me = useMyPlayer(apiUrl);
   const [searching, setSearching] = useState(false);
   const everyone = usePlayerSearch(apiUrl, searching || player === '').map((p) => p.name);
   const load = usePlayersResults(apiUrl, player === '' ? [] : [player]);
@@ -55,18 +57,25 @@ export default function ResultsPage({ apiUrl }: { apiUrl: string }) {
       <Panels>
         <ViewBar
           actions={
-            player === '' ? (
-              <PlayerPicker inline clearOnSearch players={everyone} value="" onFocus={() => setSearching(true)} onPick={(name) => name !== '' && go({ ...view, player: name })} />
-            ) : (
-              <>
-                <a href={compareHref({ players: [player], tournaments, tab: 'over-time' })} className="btn-antique">
-                  <span aria-hidden="true">📈</span> {tr('Chart over time')} »
-                </a>
-                <a href={compareHref({ players: [player], tournaments })} className="btn-antique">
-                  <span aria-hidden="true">⚖️</span> {tr('Compare with others')} »
-                </a>
-              </>
-            )
+            <>
+              {me !== null && me !== player && (
+                <button type="button" className="btn-antique" onClick={() => go({ ...view, player: me })}>
+                  {tr('My results')}
+                </button>
+              )}
+              {player === '' ? (
+                <PlayerPicker inline clearOnSearch players={everyone} value="" onFocus={() => setSearching(true)} onPick={(name) => name !== '' && go({ ...view, player: name })} />
+              ) : (
+                <>
+                  <a href={compareHref({ players: [player], tournaments, tab: 'over-time' })} className="btn-antique">
+                    <span aria-hidden="true">📈</span> {tr('Chart over time')} »
+                  </a>
+                  <a href={compareHref({ players: [player], tournaments })} className="btn-antique">
+                    <span aria-hidden="true">⚖️</span> {tr('Compare with others')} »
+                  </a>
+                </>
+              )}
+            </>
           }
           chosen={
             player === '' && tournaments.length === 0 ? undefined : (

@@ -2,12 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { sortRows } from '@ttac/shared/sort';
 import { count } from '@ttac/shared/numbers';
 import type { CatalogueGame, CatalogueSeason } from '@ttac/shared/ratings';
-import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, latestPodium, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, placeShared, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
+import { catalogueGameRow, catalogueHref, cgeButtons, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, latestPodium, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, placeShared, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
 
 describe('catalogueHref', () => {
   it('links the list, or one tournament', () => {
     expect(catalogueHref()).toBe('/tournaments/');
     expect(catalogueHref('french_open')).toBe('/tournaments/?t=french_open');
+  });
+});
+
+describe('cgeButtons', () => {
+  const season = (...cge_pages: string[]) => ({ cge_pages });
+  it.each([
+    { name: 'the latest season with a page', seasons: [season('a'), season('b'), season()], want: [{ href: 'b', label: 'CGE' }] },
+    { name: 'numbered when it has several', seasons: [season('a'), season('b', 'c')], want: [{ href: 'b', label: 'CGE 1' }, { href: 'c', label: 'CGE 2' }] },
+    { name: 'none', seasons: [season()], want: [] },
+  ])('$name', ({ seasons, want }) => {
+    expect(cgeButtons(seasons)).toEqual(want);
   });
 });
 

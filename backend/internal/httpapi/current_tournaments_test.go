@@ -52,7 +52,7 @@ func (f *fakeRatings) CurrentTournamentsOf(_ context.Context, player int64, cgeI
 		own = append(own, store.OwnCurrentTournament{CGETournament: 7, Waiting: true})
 	}
 	if player == 5 {
-		own = append(own, store.OwnCurrentTournament{CGETournament: 8})
+		own = append(own, store.OwnCurrentTournament{CGETournament: 8, EliminatedIn: "Stage 2"})
 	}
 	return own, nil
 }
@@ -72,8 +72,8 @@ func TestMyCurrentTournamentsAreTheSignedInPlayersAlone(t *testing.T) {
 		status  int
 		want    string
 	}{
-		{"signs in with CGE", &store.Account{ID: 1}, http.StatusOK, `{"linked":true,"tournaments":[{"cge_tournament":7,"waiting":true}]}`},
-		{"linked to a player", &store.Account{ID: 2, Member: &store.LinkedMember{PlayerID: 5}}, http.StatusOK, `{"linked":true,"tournaments":[{"cge_tournament":8,"waiting":false}]}`},
+		{"signs in with CGE", &store.Account{ID: 1}, http.StatusOK, `{"linked":true,"tournaments":[{"cge_tournament":7,"eliminated_in":null,"waiting":true}]}`},
+		{"linked to a player", &store.Account{ID: 2, Member: &store.LinkedMember{PlayerID: 5}}, http.StatusOK, `{"linked":true,"tournaments":[{"cge_tournament":8,"eliminated_in":"Stage 2","waiting":false}]}`},
 		{"neither", &store.Account{ID: 2}, http.StatusOK, `{"linked":false,"tournaments":[]}`},
 		{"signed out", nil, http.StatusUnauthorized, ""},
 	} {

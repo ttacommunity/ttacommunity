@@ -8,15 +8,15 @@ import { statusClass } from '@ttac/shared/status';
 import { browserStorage } from '@ttac/shared/storage';
 import { formatDate, formatInstant, viewerZone } from '@ttac/shared/time';
 import { count } from '@ttac/shared/numbers';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { seemsSignedIn } from '../lib/account';
 import { catalogueHref } from '../lib/catalogue-view';
-import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, PLAYER_COLUMNS, playersText } from '../lib/current-tournaments';
+import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, placesShown, PLAYER_COLUMNS, playersText, seasonText, statusText } from '../lib/current-tournaments';
 import { withSession } from '../lib/features';
 import { monthName } from '../lib/leaderboard-view';
-import { stateLabel, stateTone } from '../lib/progress';
+import { stateTone } from '../lib/progress';
 import FeaturePage from './FeaturePage';
-import { useMyPlayer } from './FindMe';
+import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
 import Message from './Message';
 import MetricCard, { MetricGrid } from './MetricCard';
 import Panel from './Panel';
@@ -94,7 +94,7 @@ function CurrentList({ apiUrl, fetchFn }: { apiUrl: string; fetchFn: typeof fetc
   );
 }
 
-/** CurrentTable lists tournaments, each leading to its players, with how many wait for a place or, with states, where CGE says each stands; those in mine are marked as the reader's. */
+/** CurrentTable lists tournaments, each leading to its players, with how many wait for a place or, with states, where each stands; those in mine are marked as the reader's. */
 function CurrentTable({ list, mine, label, empty, states = false }: { list: CurrentTournament[]; mine: MyCurrentTournaments | null; label: string; empty: string; states?: boolean }) {
   if (list.length === 0) return <Message form="inline">{empty}</Message>;
   return (
@@ -106,7 +106,6 @@ function CurrentTable({ list, mine, label, empty, states = false }: { list: Curr
             <th scope="col">{tr('Tournament')}</th>
             <th scope="col" className={alignClass('end')}>{tr('Players')}</th>
             {!states && <th scope="col" className={alignClass('end')}>{tr('Waiting')}</th>}
-            <th scope="col" className={alignClass('end')}>{tr('Stage')}</th>
             {states && <th scope="col">{tr('Status')}</th>}
             <th scope="col">CGE</th>
           </tr>
@@ -118,14 +117,14 @@ function CurrentTable({ list, mine, label, empty, states = false }: { list: Curr
               <tr key={t.cge_tournament} className={place === null ? undefined : 'row-chosen'}>
                 <td>
                   <a href={currentHref(t.cge_tournament)}>{t.name}</a>
+                  <div className="cell-muted">{seasonText(t)}</div>
                   {place !== null && <div>{place}</div>}
                 </td>
                 <td className={`${alignClass('end')} cell-nowrap`}>{playersText(t)}</td>
                 {!states && <td className={alignClass('end')}>{t.waiting === null ? '—' : count(t.waiting)}</td>}
-                <td className={alignClass('end')}>{t.stage ?? '—'}</td>
                 {states && (
                   <td className="cell-nowrap">
-                    <span className={statusClass(stateTone(t.state))}>{stateLabel(t.state)}</span>
+                    <span className={statusClass(stateTone(t.state))}>{statusText(t)}</span>
                   </td>
                 )}
                 <td className="cell-nowrap">
@@ -146,6 +145,8 @@ function CurrentTable({ list, mine, label, empty, states = false }: { list: Curr
 function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeof fetch; id: number }) {
   const mine = useMine(apiUrl);
   const me = useMyPlayer(apiUrl);
+  const { row, find } = useOwnRow();
+  const [asks, setAsks] = useState(0);
   const load = useFound(String(id), () => currentTournament(apiUrl, id, fetchFn));
   if (load.kind === 'missing') {
     return (
@@ -158,29 +159,32 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
   const { tournament: t, ratings_month: month, players } = load.data;
   const zone = viewerZone();
   const waiting = players.filter((p) => p.waiting);
+  const eliminated = players.filter((p) => p.eliminated_in !== null);
   const place = myPlaceText(t, mine);
+  const listed = players.some((p) => p.known && p.name === me);
+  const own: Own = { name: me, row, asks };
+  const findMe = () => {
+    setAsks(asks + 1);
+    if (listed) find();
+  };
   return (
     <>
       <PageHeader
         back={{ href: currentHref(), label: tr('Current tournaments') }}
         title={t.name}
+        outside={[{ href: cgeHref(t.cge_tournament), label: 'CGE' }]}
         subtitle={
           <>
-            {t.slug !== null && (
-              <>
-                <a href={catalogueHref(t.slug)}>{tr('Champions, seasons and games')}</a> ·{' '}
-              </>
-            )}
-            <a href={cgeHref(t.cge_tournament)}>{tr("On CGE's tournaments website")}</a>
+            {t.slug !== null && <a href={catalogueHref(t.slug)}>{tr('Champions, seasons and games')}</a>}
             {place !== null && <div>{place}</div>}
           </>
         }
       >
         <div className="detail-meta-grid">
           <MetricGrid compact>
-            <MetricCard label={tr('Status')} value={t.state === 'preparing' ? tr('Taking players') : stateLabel(t.state)} tone="gold" words />
-            {t.stage !== null && <MetricCard label={tr('Stage')} value={count(t.stage)} tone="gold" />}
-            {t.joined !== null && <MetricCard label={t.places === null ? tr('Joined') : tr('Joined / places')} value={playersText(t)} tone="gold" />}
+            <MetricCard label={tr('Status')} value={statusText(t)} tone="gold" words />
+            {t.stage !== null && <MetricCard label={tr('Season')} value={seasonText(t)} tone="gold" words />}
+            {t.joined !== null && <MetricCard label={placesShown(t) === null ? tr('Joined') : tr('Joined / places')} value={playersText(t)} tone="gold" />}
             {t.waiting !== null && t.waiting > 0 && <MetricCard label={tr('Waiting')} value={count(t.waiting)} tone="gold" />}
             {t.started_at !== null && <MetricCard label={tr('Started')} value={formatDate(t.started_at, zone)} tone="gold" words />}
           </MetricGrid>
@@ -195,16 +199,25 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
               {tr("As CGE's tournaments website had it on {time}.", { time: formatInstant(t.asked_at, zone) })}
             </>
           }
+          aside={players.length > 0 && <FindMe player={me} onFind={findMe} note={asks > 0 && !listed ? tr('You are not in this tournament.') : undefined} />}
         >
           {t.joined === null ? (
             <Message form="inline">{tr("This stage's players have not been read from CGE.")}</Message>
           ) : (
-            <PlayersTable players={players.filter((p) => !p.waiting)} me={me} />
+            <PlayersTable players={players.filter((p) => !p.waiting && p.eliminated_in === null)} own={own} />
           )}
         </Panel>
         {waiting.length > 0 && (
           <Panel title={tr('Waiting for a place')} subtitle={tr('In the order they get a free place.')}>
-            <PlayersTable players={waiting} me={me} waiting />
+            <PlayersTable players={waiting} own={own} of="waiting" />
+          </Panel>
+        )}
+        {eliminated.length > 0 && (
+          <Panel
+            title={tr('Eliminated')}
+            subtitle={t.state === 'between_stages' && t.started_at === null ? tr('Players who went out in the last stage are added once the next one starts.') : undefined}
+          >
+            <PlayersTable players={eliminated} own={own} of="eliminated" />
           </Panel>
         )}
       </Panels>
@@ -212,11 +225,26 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
   );
 }
 
-/** PlayersTable lists players with their monthly rank and ratings, in the order given until a column is chosen; me is the reader's own name, whose row is marked. */
-function PlayersTable({ players, me, waiting = false }: { players: CurrentTournamentPlayer[]; me: string | null; waiting?: boolean }) {
-  const [rows, sort, onSort] = useSort(players, PLAYER_COLUMNS, waiting ? null : { col: 'rank', desc: false });
-  const [page, pager] = usePaged(rows, `${sort?.col}-${sort?.desc}`, 'players');
-  const label = waiting ? tr('Waiting for a place') : tr('Players');
+/** Own is the reader's own player (null for none), the ref for their row, and how many times they asked to be taken to it. */
+interface Own {
+  name: string | null;
+  row: RowRef;
+  asks: number;
+}
+
+/** PlayersTable lists players with their monthly rank and ratings, in the order given until a column is chosen; the reader's own row is marked, and its page shown when they ask for it. */
+function PlayersTable({ players, own, of = 'playing' }: { players: CurrentTournamentPlayer[]; own: Own; of?: 'playing' | 'waiting' | 'eliminated' }) {
+  const [rows, sort, onSort] = useSort(players, PLAYER_COLUMNS, of === 'playing' ? { col: 'rank', desc: false } : null);
+  const [page, pager, goTo] = usePaged(rows, `${sort?.col}-${sort?.desc}`, 'players');
+  const isOwn = (p: CurrentTournamentPlayer) => p.known && p.name === own.name;
+  const ownAt = rows.findIndex(isOwn);
+  const answered = useRef(own.asks);
+  useEffect(() => {
+    if (answered.current === own.asks) return;
+    answered.current = own.asks;
+    if (ownAt >= 0) goTo(ownAt);
+  }, [own.asks, ownAt, goTo]);
+  const label = { playing: tr('Players'), waiting: tr('Waiting for a place'), eliminated: tr('Eliminated') }[of];
   if (players.length === 0) return <Message form="inline">{tr('Nobody has joined yet.')}</Message>;
   return (
     <>
@@ -229,15 +257,17 @@ function PlayersTable({ players, me, waiting = false }: { players: CurrentTourna
               <SortHeader col="player" sort={sort} onSort={onSort}>{tr('Player')}</SortHeader>
               <SortHeader col="c_rating" sort={sort} onSort={onSort} align="end">{tr('C-Rating')}</SortHeader>
               <SortHeader col="rating" sort={sort} onSort={onSort} align="end">{tr('Rating')}</SortHeader>
+              {of === 'eliminated' && <th scope="col">{tr('Eliminated in')}</th>}
             </tr>
           </thead>
           <tbody>
             {page.map((p) => (
-              <tr key={p.name} className={p.known && p.name === me ? 'row-chosen' : undefined}>
+              <tr key={p.name} ref={isOwn(p) ? own.row : undefined} className={isOwn(p) ? 'row-chosen' : undefined}>
                 <td className={alignClass('end')}>{p.list === null ? '—' : count(p.list.rank)}</td>
                 <td>{p.known ? <PlayerLink name={p.name} /> : p.name}</td>
                 <td className={alignClass('end')}>{p.list === null ? '—' : Math.round(p.list.c_rating)}</td>
                 <td className={alignClass('end')}>{p.list === null ? '—' : Math.round(p.list.rating)}</td>
+                {of === 'eliminated' && <td className="cell-nowrap">{p.eliminated_in}</td>}
               </tr>
             ))}
           </tbody>
