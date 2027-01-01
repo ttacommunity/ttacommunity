@@ -15,6 +15,15 @@ import Panel from '../../components/Panel';
   <h3>Can I see who else is in the queue?</h3>
   <p>No. Queue participants are kept hidden to keep matchmaking fair and prevent opponent dodging or sniping.</p>
 
+  <h3 id="queue-priority">Why wasn&apos;t I matched even though I joined earlier — why isn&apos;t it first-come, first-served?</h3>
+  <p>Because Pulse aims for the <strong>fairest possible games</strong> rather than a strict waiting line. It helps to think of Pulse as <strong>scheduled timeslots you sign up for</strong> instead of a traditional queue: everyone who confirms Ready joins the same pool, and at launch the matchmaker builds the most balanced matchups it can from that pool (alongside mode preferences and avoiding immediate rematches).</p>
+  <p>At the same time, waiting for a game <em>is</em> rewarded through three layers of priority:</p>
+  <ul>
+    <li><strong>Within a slot (sign-up time):</strong> When possible matches are roughly equally fair — including early in a season before players are calibrated — players who signed up earlier get priority.</li>
+    <li><strong>Quiet slots with no game (gradual priority):</strong> If you confirmed Ready for a slot where no match could form, each consecutive unmatched slot builds gradual priority toward the next slot (roughly one-third of full sit-out priority per cycle, up to full priority after 3 cycles). It clears once you get a game, or if you step away for more than a couple of slots.</li>
+    <li><strong>Sitting out while other games launch (full priority):</strong> If an odd-numbered pool leaves you out while other matches start, you immediately receive full priority the next time someone has to sit out (valid for 48 hours).</li>
+  </ul>
+
   <h3>Will I keep getting paired against the same opponent, or sit out repeatedly?</h3>
   <p>No. In <code>1v1</code> and <code>2v2</code>, the matchmaker softly steers away from immediate rematches when other opponents are available — the nudge fades over time and as you play other games, and if only two players are queued you will still play. If an odd-numbered queue leaves you out of a slot while other games launch, you get priority the next time someone has to sit out.</p>
 </Panel>
@@ -48,6 +57,9 @@ import Panel from '../../components/Panel';
 
   <h3>Are 2v2 games included in the Overall standings?</h3>
   <p>No. <strong>2v2 is tracked separately</strong> on its own rating ladder (Individual and Fixed Pairs) and never counts toward your Overall Pulse rating or stats. Only free-for-all modes (<code>1v1</code>, <code>3p</code>, and <code>4p</code>) count toward Overall.</p>
+
+  <h3>What should I do if my opponent times out?</h3>
+  <p>When a player times out in the TTA app, CGE replaces them with an AI and keeps the game running until it finishes. In Pulse, a timed-out player always places last (and in <code>2v2</code>, their team forfeits), behind anyone who finishes or resigns. Once your opponent has timed out in <code>1v1</code> — or an opponent has timed out in <code>2v2</code> — you can <strong>resign immediately</strong> (or finish the game against the AI) and you will still be awarded the win. In <code>3p</code> and <code>4p</code>, keep playing against the remaining human opponents as normal. Whatever the mode, <strong>do not let your own clock run out</strong>: CGE does not record the order of timeouts, so a second timeout turns the match into a double timeout instead of a win.</p>
 
   <p>Looking for schedule, rating, or 2v2 details? See the <a href="/pulse/info/">Rules &amp; Rating Guide</a>, or head back to the <a href="/pulse/">TTA Pulse lobby</a>.</p>
 </Panel>

@@ -736,7 +736,10 @@ export default function PulsePage({ apiUrl }: Props) {
                     </div>
                     {inlineSitout !== null && (
                       <div className="pulse-sitout-aside" aria-live="polite">
-                        <Note title={inlineSitout.title}>{inlineSitout.body}</Note>
+                        <Note title={inlineSitout.title}>
+                          {inlineSitout.body}{' '}
+                          <a href="/pulse/faq/#queue-priority">{tr('How priority works')}</a>
+                        </Note>
                       </div>
                     )}
                   </div>

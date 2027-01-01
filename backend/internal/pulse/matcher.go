@@ -16,6 +16,10 @@ const (
 	rematchSoftPenalty      = 150.0            // rating-equivalent cost when rematch override triggers
 	sealedSeparationPenalty = 350.0            // below sitoutPriorityBonus (500) and strandPenalty (1000)
 	sitoutPriorityBonus     = 500.0            // per missed slot, below strandPenalty (1000)
+	emptySlotStepBonus      = 167.0            // ~1/3 of sitoutPriorityBonus per consecutive empty ready slot
+	emptySlotMaxBonus       = 500.0            // caps at one full sit-out priority after 3 consecutive empty slots
+	queueWaitMaxBonus       = 50.0             // max rating-equivalent priority for waiting longer in the queue
+	queueWaitScaleMinutes   = 15.0             // wait-time lead reaching ~63% of queueWaitMaxBonus (~37 pts at 20 min)
 )
 
 // PairKey identifies an unordered pair of members for rematch-avoidance history.
@@ -63,6 +67,8 @@ func DefaultConfig() Config {
 // Modes are Preferred (tier 0) and FallbackModes are Fallback (tier 1).
 // PartnerIDs lists up to 6 preferred 2v2 partners, members too, in priority order.
 // Priority counts recent slots where this member was ready and left unmatched while games launched.
+// EmptySlots counts consecutive recent ready slots where no games launched at all.
+// JoinedAt records when this member joined the queue (preserved across auto-requeue carry-over).
 type Entry struct {
 	MemberID      int64
 	Name          string
@@ -72,6 +78,8 @@ type Entry struct {
 	FallbackModes []PreferenceMode
 	PartnerIDs    []int64
 	Priority      int
+	EmptySlots    int
+	JoinedAt      time.Time
 }
 
 // SeatedPlayer is one participant placed into a proposed match.
@@ -144,10 +152,11 @@ func rescueWithFFAFallback(entries []Entry, base Result, cfg Config, rng *rand.R
 		{Match4p, Mode4p, 4},
 	}
 	seed1, seed2 := rng.Uint64(), rng.Uint64()
+	latest := latestJoinedAt(entries)
 	best := base
 	bestFallbackSeats := math.MaxInt
 	bestMixPenalty := math.Inf(1)
-	bestSpread := math.Inf(1)
+	bestScore := math.Inf(1)
 
 	for _, sp := range specs {
 		eligible := filterByMode(entries, sp.mode)
@@ -157,7 +166,7 @@ func rescueWithFFAFallback(entries []Entry, base Result, cfg Config, rng *rand.R
 		if !slices.ContainsFunc(eligible, func(e Entry) bool { return modeTier(e, sp.mode) == 1 }) {
 			continue
 		}
-		slices.SortFunc(eligible, func(a, b Entry) int { return cmp.Compare(a.Rating, b.Rating) })
+		slices.SortFunc(eligible, compareByRatingThenWait)
 		for i := 0; i <= len(eligible)-sp.size; i++ {
 			win := eligible[i : i+sp.size]
 			fbSeats := 0
@@ -186,17 +195,22 @@ func rescueWithFFAFallback(entries []Entry, base Result, cfg Config, rng *rand.R
 			}
 			mixPenalty := groupSealedMixPenalty(win, cfg.SeparateCalibrated)
 			spread := win[len(win)-1].Rating - win[0].Rating
+			var unmatchedWait float64
+			for _, u := range rem.Unmatched {
+				unmatchedWait += entryWaitBonus(u, latest)
+			}
+			score := spread + unmatchedWait
 			better := len(rem.Unmatched) < len(best.Unmatched) ||
 				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats < bestFallbackSeats) ||
 				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && mixPenalty < bestMixPenalty) ||
-				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && mixPenalty == bestMixPenalty && spread < bestSpread)
+				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && mixPenalty == bestMixPenalty && score < bestScore)
 			if better {
 				prop := buildFFA(sp.match, win, subRNG)
 				matches := append([]MatchProposal{prop}, rem.Matches...)
 				best = Result{Matches: matches, Unmatched: rem.Unmatched}
 				bestFallbackSeats = fbSeats
 				bestMixPenalty = mixPenalty
-				bestSpread = spread
+				bestScore = score
 			}
 		}
 	}
@@ -317,8 +331,23 @@ func findMutualFixedPairs(entries []Entry, byID map[int64]Entry) (priority, defe
 			deferred = append(deferred, u)
 		}
 	}
-	slices.SortFunc(priority, func(x, y teamUnit) int { return cmp.Compare(x.avg, y.avg) })
-	slices.SortFunc(deferred, func(x, y teamUnit) int { return cmp.Compare(x.avg, y.avg) })
+	compareTeam := func(x, y teamUnit) int {
+		if c := cmp.Compare(x.avg, y.avg); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(teamPriorityBonus(y), teamPriorityBonus(x)); c != 0 {
+			return c
+		}
+		if c := compareJoinedAt(latestPairJoin(x), latestPairJoin(y)); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(x.a.MemberID, y.a.MemberID); c != 0 {
+			return c
+		}
+		return cmp.Compare(x.b.MemberID, y.b.MemberID)
+	}
+	slices.SortFunc(priority, compareTeam)
+	slices.SortFunc(deferred, compareTeam)
 	return priority, deferred
 }
 
@@ -396,13 +425,83 @@ func teamRematchPenalty(t1, t2 teamUnit, avoid map[PairKey]bool) float64 {
 	return float64(hits) * (rematchSoftPenalty / 4)
 }
 
+func entryPriorityBonus(e Entry) float64 {
+	return float64(max(0, e.Priority))*sitoutPriorityBonus + min(float64(max(0, e.EmptySlots))*emptySlotStepBonus, emptySlotMaxBonus)
+}
+
 func teamPriorityBonus(t teamUnit) float64 {
-	return float64(max(0, t.a.Priority)+max(0, t.b.Priority)) * sitoutPriorityBonus
+	return entryPriorityBonus(t.a) + entryPriorityBonus(t.b)
+}
+
+func compareJoinedAt(a, b time.Time) int {
+	switch {
+	case a.IsZero() && b.IsZero():
+		return 0
+	case a.IsZero():
+		return 1
+	case b.IsZero():
+		return -1
+	default:
+		return a.Compare(b)
+	}
+}
+
+func compareByRatingThenWait(a, b Entry) int {
+	if c := cmp.Compare(a.Rating, b.Rating); c != 0 {
+		return c
+	}
+	if c := compareJoinedAt(a.JoinedAt, b.JoinedAt); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.MemberID, b.MemberID)
+}
+
+func latestJoinedAt(entries []Entry) time.Time {
+	var latest time.Time
+	for _, e := range entries {
+		if !e.JoinedAt.IsZero() && (latest.IsZero() || e.JoinedAt.After(latest)) {
+			latest = e.JoinedAt
+		}
+	}
+	return latest
+}
+
+func latestPairJoin(t teamUnit) time.Time {
+	if t.a.JoinedAt.IsZero() {
+		return t.b.JoinedAt
+	}
+	if t.b.JoinedAt.IsZero() || t.a.JoinedAt.After(t.b.JoinedAt) {
+		return t.a.JoinedAt
+	}
+	return t.b.JoinedAt
+}
+
+func entryWaitBonus(e Entry, latest time.Time) float64 {
+	if latest.IsZero() || e.JoinedAt.IsZero() {
+		return 0
+	}
+	lead := latest.Sub(e.JoinedAt).Minutes()
+	if lead <= 0 {
+		return 0
+	}
+	return queueWaitMaxBonus * (1 - math.Exp(-lead/queueWaitScaleMinutes))
+}
+
+func teamWaitBonus(t teamUnit, latest time.Time) float64 {
+	return (entryWaitBonus(t.a, latest) + entryWaitBonus(t.b, latest)) / 2
 }
 
 func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, avoid map[PairKey]bool, separate bool, policy SeatingPolicy, rng *rand.Rand) []MatchProposal {
 	var out []MatchProposal
-	// First pair fixed teams against each other by closest average rating, rematch penalty, sealed separation and sit-out priority.
+	var latest time.Time
+	for _, t := range fixed {
+		for _, e := range [2]Entry{t.a, t.b} {
+			if !e.JoinedAt.IsZero() && (latest.IsZero() || e.JoinedAt.After(latest)) {
+				latest = e.JoinedAt
+			}
+		}
+	}
+	// First pair fixed teams against each other by closest average rating, rematch penalty, sealed separation, sit-out priority and wait time.
 	for i := 0; i < len(fixed); i++ {
 		if used[fixed[i].a.MemberID] || used[fixed[i].b.MemberID] {
 			continue
@@ -413,7 +512,7 @@ func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, avoid m
 			if used[fixed[j].a.MemberID] || used[fixed[j].b.MemberID] {
 				continue
 			}
-			cost := math.Abs(fixed[i].avg-fixed[j].avg) + teamRematchPenalty(fixed[i], fixed[j], avoid) + teamSealedMixPenalty(fixed[i], fixed[j], separate) - teamPriorityBonus(fixed[j])
+			cost := math.Abs(fixed[i].avg-fixed[j].avg) + teamRematchPenalty(fixed[i], fixed[j], avoid) + teamSealedMixPenalty(fixed[i], fixed[j], separate) - teamPriorityBonus(fixed[j]) - teamWaitBonus(fixed[j], latest)
 			if cost < bestCost {
 				bestCost = cost
 				bestJ = j
@@ -446,6 +545,7 @@ func pickRandomTeam(all []Entry, used map[int64]bool, fixed teamUnit, avoid map[
 	if len(cand) < 2 {
 		return teamUnit{}, false
 	}
+	latest := latestJoinedAt(cand)
 	bestScore := math.Inf(1)
 	var best teamUnit
 	for i := 0; i < len(cand); i++ {
@@ -454,7 +554,7 @@ func pickRandomTeam(all []Entry, used map[int64]bool, fixed teamUnit, avoid map[
 			team := teamUnit{a: cand[i], b: cand[j], isFixed: false, avg: avg}
 			score := math.Abs(avg-fixed.avg) + 0.25*math.Abs(cand[i].Rating-cand[j].Rating) +
 				float64(modeRank(cand[i], Mode2v2Random)+modeRank(cand[j], Mode2v2Random))*50 +
-				teamRematchPenalty(fixed, team, avoid) + teamSealedMixPenalty(fixed, team, separate) - teamPriorityBonus(team)
+				teamRematchPenalty(fixed, team, avoid) + teamSealedMixPenalty(fixed, team, separate) - teamPriorityBonus(team) - teamWaitBonus(team, latest)
 			if score < bestScore {
 				bestScore = score
 				best = team
@@ -573,14 +673,10 @@ func blockCost(win []Entry, pref MatchMode, mode PreferenceMode, avoid map[PairK
 // and both calibrated and uncalibrated players are present, it also tries partitioning by (Calibrated, Rating)
 // so interleaved ratings cleanly separate when the separation penalty outweighs rating spread.
 func partitionEligible(eligible []Entry, pref MatchMode, mode PreferenceMode, size int, avoid map[PairKey]bool, separate bool, rng *rand.Rand) [][]Entry {
+	latest := latestJoinedAt(eligible)
 	byRating := append([]Entry(nil), eligible...)
-	slices.SortFunc(byRating, func(a, b Entry) int {
-		if c := cmp.Compare(a.Rating, b.Rating); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.MemberID, b.MemberID)
-	})
-	groups, bestCost := partitionSorted(byRating, pref, mode, size, avoid, separate, rng)
+	slices.SortFunc(byRating, compareByRatingThenWait)
+	groups, bestCost := partitionSorted(byRating, pref, mode, size, avoid, separate, latest, rng)
 	if separate && hasMixedCalibration(eligible) {
 		byCal := append([]Entry(nil), eligible...)
 		slices.SortFunc(byCal, func(a, b Entry) int {
@@ -590,12 +686,9 @@ func partitionEligible(eligible []Entry, pref MatchMode, mode PreferenceMode, si
 				}
 				return 1
 			}
-			if c := cmp.Compare(a.Rating, b.Rating); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.MemberID, b.MemberID)
+			return compareByRatingThenWait(a, b)
 		})
-		calGroups, calCost := partitionSorted(byCal, pref, mode, size, avoid, separate, rng)
+		calGroups, calCost := partitionSorted(byCal, pref, mode, size, avoid, separate, latest, rng)
 		if calCost < bestCost {
 			return calGroups
 		}
@@ -616,7 +709,7 @@ func hasMixedCalibration(entries []Entry) bool {
 	return false
 }
 
-func partitionSorted(sorted []Entry, pref MatchMode, mode PreferenceMode, size int, avoid map[PairKey]bool, separate bool, rng *rand.Rand) ([][]Entry, float64) {
+func partitionSorted(sorted []Entry, pref MatchMode, mode PreferenceMode, size int, avoid map[PairKey]bool, separate bool, latest time.Time, rng *rand.Rand) ([][]Entry, float64) {
 	n := len(sorted)
 	rem := n % size
 	stride := rem + 1
@@ -645,7 +738,7 @@ func partitionSorted(sorted []Entry, pref MatchMode, mode PreferenceMode, size i
 	}
 
 	skipCost := func(pos int) float64 {
-		return float64(max(0, sorted[pos].Priority)) * sitoutPriorityBonus
+		return entryPriorityBonus(sorted[pos]) + entryWaitBonus(sorted[pos], latest)
 	}
 
 	for pos := n - 1; pos >= 0; pos-- {
@@ -657,21 +750,33 @@ func partitionSorted(sorted []Entry, pref MatchMode, mode PreferenceMode, size i
 				win := sorted[pos : pos+size]
 				consider(pos, skipped, pos+size, skipped, blockCost(win, pref, mode, avoid, separate)+rng.Float64()*1e-3, [][]Entry{win})
 			}
-			if size == 2 && len(avoid) > 0 {
-				if pos+4 <= n {
-					swaps := [][2][]Entry{
-						{{sorted[pos], sorted[pos+2]}, {sorted[pos+1], sorted[pos+3]}},
-						{{sorted[pos], sorted[pos+3]}, {sorted[pos+1], sorted[pos+2]}},
+			// Allow skipping k interior entries inside a group window so wait time, priority, or rematch avoidance can bridge them.
+			for k := 1; k <= rem-skipped && pos+size+k <= n; k++ {
+				span := pos + size + k
+				forInteriorSkips(pos+1, span-1, k, nil, func(skipIdxs []int) {
+					win := make([]Entry, 0, size)
+					var sCost float64
+					si := 0
+					for i := pos; i < span; i++ {
+						if si < len(skipIdxs) && skipIdxs[si] == i {
+							sCost += skipCost(i)
+							si++
+						} else {
+							win = append(win, sorted[i])
+						}
 					}
-					for _, sw := range swaps {
-						c := blockCost(sw[0], pref, mode, avoid, separate) + blockCost(sw[1], pref, mode, avoid, separate) + rng.Float64()*1e-3
-						consider(pos, skipped, pos+4, skipped, c, [][]Entry{sw[0], sw[1]})
-					}
+					c := sCost + blockCost(win, pref, mode, avoid, separate) + rng.Float64()*1e-3
+					consider(pos, skipped, span, skipped+k, c, [][]Entry{win})
+				})
+			}
+			if size == 2 && len(avoid) > 0 && pos+4 <= n {
+				swaps := [][2][]Entry{
+					{{sorted[pos], sorted[pos+2]}, {sorted[pos+1], sorted[pos+3]}},
+					{{sorted[pos], sorted[pos+3]}, {sorted[pos+1], sorted[pos+2]}},
 				}
-				if skipped < rem && pos+3 <= n {
-					pair := []Entry{sorted[pos], sorted[pos+2]}
-					c := skipCost(pos+1) + blockCost(pair, pref, mode, avoid, separate) + rng.Float64()*1e-3
-					consider(pos, skipped, pos+3, skipped+1, c, [][]Entry{pair})
+				for _, sw := range swaps {
+					c := blockCost(sw[0], pref, mode, avoid, separate) + blockCost(sw[1], pref, mode, avoid, separate) + rng.Float64()*1e-3
+					consider(pos, skipped, pos+4, skipped, c, [][]Entry{sw[0], sw[1]})
 				}
 			}
 		}
@@ -686,13 +791,23 @@ func partitionSorted(sorted []Entry, pref MatchMode, mode PreferenceMode, size i
 	return out, cost[idx(0, 0)]
 }
 
+func forInteriorSkips(lo, hi, k int, chosen []int, fn func([]int)) {
+	if k == 0 {
+		fn(chosen)
+		return
+	}
+	for i := lo; i <= hi-k; i++ {
+		forInteriorSkips(i+1, hi, k-1, append(chosen, i), fn)
+	}
+}
+
 func groupCost(group []Entry, mode PreferenceMode, leftover int, rematchPenalty float64) float64 {
 	var tierSum float64
-	var prioritySum int
+	var priorityBonus float64
 	lo, hi := group[0].Rating, group[0].Rating
 	for _, e := range group {
 		tierSum += float64(modeTier(e, mode))
-		prioritySum += max(0, e.Priority)
+		priorityBonus += entryPriorityBonus(e)
 		lo = min(lo, e.Rating)
 		hi = max(hi, e.Rating)
 	}
@@ -703,7 +818,7 @@ func groupCost(group []Entry, mode PreferenceMode, leftover int, rematchPenalty 
 	if leftover == 1 {
 		strandPenalty = 1000
 	}
-	return strandPenalty + avgTier*200 + spread + rematchPenalty - float64(prioritySum)*sitoutPriorityBonus
+	return strandPenalty + avgTier*200 + spread + rematchPenalty - priorityBonus
 }
 
 func splitIntoBalancedTeams(four []Entry, avoid map[PairKey]bool) (teamUnit, teamUnit) {

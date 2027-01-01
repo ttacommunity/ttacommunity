@@ -169,6 +169,8 @@ var keptColumns = map[string]string{
 	"pulse_sitout_priority.member_id":          "omitted: the member left unmatched, theirs",
 	"pulse_sitout_priority.missed_count":       "omitted: short-lived matchmaking priority counter cleared once matched",
 	"pulse_sitout_priority.last_missed_at":     "omitted: short-lived timestamp of last unmatched slot",
+	"pulse_sitout_priority.empty_count":        "omitted: short-lived consecutive empty-slot wait counter cleared once matched",
+	"pulse_sitout_priority.last_empty_at":      "omitted: short-lived timestamp of last ready slot where no game launched",
 	"pulse_cge_blocks.member_id":               "omitted: the member barred after CGE refused to launch their game, theirs",
 	"pulse_cge_blocks.reason":                  "shown: the CGE refusal code shown on the member's Pulse queue",
 	"pulse_cge_blocks.card_set":                "omitted: the season card set scope for the block",

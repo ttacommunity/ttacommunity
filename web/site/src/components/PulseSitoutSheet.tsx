@@ -50,6 +50,12 @@ export default function PulseSitoutSheet({ missedCount, opener, onClose }: Props
             parts={[(words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>]}
           />
         </p>
+        <p>
+          <Tr
+            text="Curious how slot matchmaking and priority work? <1>Read the FAQ</1>."
+            parts={[(words) => <a href="/pulse/faq/#queue-priority">{words}</a>]}
+          />
+        </p>
         <CheckOption
           label={tr("Don't show this message again")}
           help={tr('You will still keep your queue priority automatically.')}
