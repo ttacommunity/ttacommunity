@@ -2154,10 +2154,11 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change your own rating display preferences
-         * @description Saves the rating delta window and the number of decimal places shown on
-         *     ratings (deltas always stay at one decimal). A field left out stays as
-         *     it is; at least one is required. The Origin must be the site.
+         * Change your own display preferences
+         * @description Saves the rating delta window, the number of decimal places shown on
+         *     ratings (deltas always stay at one decimal) and the language the site
+         *     and what we send you are in. A field left out stays as it is; at least
+         *     one is required. The Origin must be the site.
          */
         patch: operations["patchMyPreferences"];
         trace?: never;
@@ -10634,6 +10635,8 @@ export interface components {
             rating_decimals: components["schemas"]["RatingDecimals"];
             /** @description Saved rating delta window for the leaderboard */
             rating_delta: components["schemas"]["RatingDeltaPreference"];
+            /** @description The language they chose for the site and for what we send them; null until they choose */
+            language: components["schemas"]["Language"] | null;
             member: components["schemas"]["MyMember"] | null;
             admin_role: components["schemas"]["Role"] | null;
             /** @description The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else */
@@ -10904,6 +10907,8 @@ export interface components {
             rating_decimals: components["schemas"]["RatingDecimals"];
             /** @description Saved rating delta window for the leaderboard */
             rating_delta: components["schemas"]["RatingDeltaPreference"];
+            /** @description The language they chose for the site and for what we send them; null until they choose */
+            language: components["schemas"]["Language"] | null;
         };
         /** @description A way into the account, with everything kept about it */
         MyDataLogin: {
@@ -11196,7 +11201,13 @@ export interface components {
         MyPreferencesChange: {
             rating_decimals?: components["schemas"]["RatingDecimals"];
             rating_delta?: components["schemas"]["RatingDeltaPreference"];
+            language?: components["schemas"]["Language"];
         };
+        /**
+         * @description A language the site is offered in
+         * @enum {string}
+         */
+        Language: "en" | "fr" | "zh-Hans";
         /** @description A player's account, as admin sees it */
         AdminAccount: {
             /** Format: int64 */
@@ -21690,6 +21701,7 @@ export const seedingDealValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const myDataFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["kind"]> = ["feedback", "problem"];
 export const myDataFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
 export const ratingDeltaPreferenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingDeltaPreference"]> = ["none", "last_update", "month", "quarter", "year"];
+export const languageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Language"]> = ["en", "fr", "zh-Hans"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];
 export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "pulse", "2p", "3p", "4p", "live", "series"];
 export const videoTaggingByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTagging"]["by"]> = ["tagger", "admin"];

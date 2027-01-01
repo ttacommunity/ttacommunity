@@ -41,7 +41,7 @@ import {
 
 const discord = { provider: 'discord' as const, username: 'player_one', display_name: '', email: '', owns_expansion: null };
 const email = { provider: 'email' as const, username: 'player@example.test', display_name: '', email: 'player@example.test', owns_expansion: null };
-const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, admin_role: null, features: [], country: null, zone: 'Unknown', cge_ready: true, rating_decimals: 0, rating_delta: 'none' };
+const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, admin_role: null, features: [], country: null, zone: 'Unknown', cge_ready: true, rating_decimals: 0, rating_delta: 'none', language: null };
 const byEmail: Me = { ...base, provider: 'email', username: 'player@example.test', logins: [email] };
 const microsoft = { provider: 'microsoft' as const, username: 'Player One', display_name: '', email: 'player@example.test', owns_expansion: null };
 const unnamed = { ...microsoft, username: 'Microsoft account', email: '' };

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,26 +138,28 @@ func (f *fakeSignIns) SetOwnDetails(_ context.Context, _ int64, country, zone *s
 	return nil
 }
 
-func (f *fakeSignIns) SetDisplayPreferences(_ context.Context, _ int64, decimals *int, delta *string) error {
-	if decimals == nil && delta == nil {
+func (f *fakeSignIns) SetDisplayPreferences(_ context.Context, _ int64, p store.DisplayPreferences) error {
+	if p.Decimals == nil && p.Delta == nil && p.Language == nil {
 		return store.ErrBadPreference
 	}
-	if decimals != nil && *decimals != 0 && *decimals != 1 {
+	if p.Decimals != nil && *p.Decimals != 0 && *p.Decimals != 1 {
 		return store.ErrBadPreference
 	}
-	if delta != nil {
-		switch *delta {
-		case "none", "last_update", "month", "quarter", "year":
-		default:
-			return store.ErrBadPreference
-		}
+	if p.Delta != nil && !slices.Contains([]string{"none", "last_update", "month", "quarter", "year"}, *p.Delta) {
+		return store.ErrBadPreference
+	}
+	if p.Language != nil && !slices.Contains([]string{"en", "fr", "zh-Hans"}, *p.Language) {
+		return store.ErrBadPreference
 	}
 	note := "prefs"
-	if decimals != nil {
-		note += fmt.Sprintf(" decimals=%d", *decimals)
+	if p.Decimals != nil {
+		note += fmt.Sprintf(" decimals=%d", *p.Decimals)
 	}
-	if delta != nil {
-		note += " delta=" + *delta
+	if p.Delta != nil {
+		note += " delta=" + *p.Delta
+	}
+	if p.Language != nil {
+		note += " language=" + *p.Language
 	}
 	f.notes = append(f.notes, note)
 	return nil
@@ -457,6 +460,8 @@ func TestSettingYourOwnPreferences(t *testing.T) {
 		{"empty body", `{}`, http.StatusBadRequest, ""},
 		{"invalid decimals", `{"rating_decimals":2}`, http.StatusBadRequest, ""},
 		{"invalid delta", `{"rating_delta":"decade"}`, http.StatusBadRequest, ""},
+		{"language only", `{"language":"zh-Hans"}`, http.StatusNoContent, "prefs language=zh-Hans"},
+		{"a language we do not offer", `{"language":"de"}`, http.StatusBadRequest, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -530,10 +535,22 @@ func TestMeShowsNoMemberOrRoleAsNull(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("GET /v1/me body %s: %v", rec.Body, err)
 	}
-	for _, k := range []string{"member", "admin_role"} {
+	for _, k := range []string{"member", "admin_role", "language"} {
 		if v, ok := got[k]; !ok || v != nil {
 			t.Errorf("%s = %v (present %v), want null", k, v, ok)
 		}
+	}
+}
+
+func TestMeCarriesTheLanguageChosen(t *testing.T) {
+	f := newFakeSignIns()
+	rec := playerDo(t, f, http.MethodGet, "/v1/me", siteOrigin, "", sessionFor(f, "token", store.Account{ID: 7, Provider: "discord", Language: "fr"}))
+	var got Me
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("GET /v1/me body %s: %v", rec.Body, err)
+	}
+	if got.Language == nil || *got.Language != Fr {
+		t.Errorf("language = %v, want fr", got.Language)
 	}
 }
 
