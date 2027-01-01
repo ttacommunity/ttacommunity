@@ -183,6 +183,8 @@ export const setBlitzThreadText = (slug: string, edition: string, text: Schemas[
 export const resetBlitzThreadText = (slug: string, edition: string) => to(`${blitz(slug, edition)}/thread-text`, 'DELETE');
 /** deleteBlitzRound removes a draft round. */
 export const deleteBlitzRound = (slug: string, edition: string, round: number) => to(`${blitz(slug, edition)}/rounds/${round}`, 'DELETE');
+/** swapBlitzOpponents gives each seed joining a stepladder's draft round the other's opponent. */
+export const swapBlitzOpponents = (slug: string, edition: string, round: number) => to(`${blitz(slug, edition)}/rounds/${round}/swap`, 'POST');
 /** recordBlitzGame records, or corrects, game number of a match. */
 export const recordBlitzGame = (slug: string, edition: string, round: number, match: number, number: number, game: Schemas['BlitzGameRecord']) =>
   to(`${blitz(slug, edition)}/rounds/${round}/matches/${match}/games/${number}`, 'PUT', game);

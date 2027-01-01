@@ -218,3 +218,28 @@ func propose(t *testing.T, b built, p *PlayerStore, token string, match int64) {
 		t.Fatalf("AnswerBlitzBestOf(%s, propose): %v", token, err)
 	}
 }
+
+func TestANewKnockoutRoundKeepsTheLastOnesGames(t *testing.T) {
+	for _, bestOf := range []int{1, 3} {
+		t.Run(digit(bestOf), func(t *testing.T) {
+			a, _, _, ids, _, matches, b := bestOfThree(t, bestOf)
+			ctx := context.Background()
+			for _, m := range matches {
+				if err := a.RecordBlitzRuling(ctx, b.slug, "2026", m, "a", "ruled"); err != nil {
+					t.Fatalf("RecordBlitzRuling: %v", err)
+				}
+			}
+			final, err := a.AddBlitzRound(ctx, b.slug, "2026", BlitzRound{Kind: "knockout", Seed: 3, Matches: []BlitzMatch{{A: ids[0], B: &ids[2], Slot: new(0), SeedA: new(1), SeedB: new(2)}}})
+			if err != nil {
+				t.Fatalf("AddBlitzRound(final): %v", err)
+			}
+			var got int
+			if err := a.pool.QueryRow(ctx, "SELECT best_of FROM blitz_rounds WHERE round_id = $1", final.ID).Scan(&got); err != nil {
+				t.Fatalf("reading the final's games: %v", err)
+			}
+			if got != bestOf {
+				t.Errorf("the final after a round of best_of %d: best_of = %d, want %d", bestOf, got, bestOf)
+			}
+		})
+	}
+}

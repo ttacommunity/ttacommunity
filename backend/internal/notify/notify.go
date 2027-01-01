@@ -490,7 +490,11 @@ func signUpsText(n store.Notification) (title, text string, users []string) {
 		format += "s"
 	}
 	if f.KnockoutSize > 0 {
-		format += ", then a knockout of the top " + strconv.Itoa(f.KnockoutSize)
+		finals := ", then a knockout of the top "
+		if f.Stepladder {
+			finals = ", then stepladder finals for the top "
+		}
+		format += finals + strconv.Itoa(f.KnockoutSize)
 	}
 	lines := []string{heading(title, n.Blitz.Link), "Format: " + format}
 	if c := n.Blitz.Closes; c != nil {

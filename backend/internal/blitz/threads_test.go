@@ -14,21 +14,27 @@ var deadline = time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 
 func TestRoundTitleNamesKnockoutStages(t *testing.T) {
 	tests := []struct {
-		name                      string
-		round, swiss, knockoutOf8 int
-		want                      string
+		name         string
+		round, swiss int
+		knockout     blitz.Knockout
+		want         string
 	}{
-		{"a Swiss round", 3, 8, 8, "Round 3"},
-		{"the knockout's first round of 8", 9, 8, 8, "Round 9 · Quarter-finals"},
-		{"the final", 11, 8, 8, "Round 11 · Final"},
-		{"a knockout of 16", 9, 8, 16, "Round 9 · Round of 16"},
-		{"no knockout", 9, 8, 0, "Round 9"},
-		{"past the final", 12, 8, 8, "Round 12"},
+		{"a Swiss round", 3, 8, blitz.Knockout{Size: 8}, "Round 3"},
+		{"the knockout's first round of 8", 9, 8, blitz.Knockout{Size: 8}, "Round 9 · Quarter-finals"},
+		{"the final", 11, 8, blitz.Knockout{Size: 8}, "Round 11 · Final"},
+		{"a knockout of 16", 9, 8, blitz.Knockout{Size: 16}, "Round 9 · Round of 16"},
+		{"no knockout", 9, 8, blitz.Knockout{}, "Round 9"},
+		{"past the final", 12, 8, blitz.Knockout{Size: 8}, "Round 12"},
+		{"a stepladder knockout's first round", 9, 8, blitz.Knockout{Size: 8, Stepladder: true}, "Round 9 · Knockout round 1"},
+		{"its second", 10, 8, blitz.Knockout{Size: 8, Stepladder: true}, "Round 10 · Knockout round 2"},
+		{"its semi-finals", 11, 8, blitz.Knockout{Size: 8, Stepladder: true}, "Round 11 · Semi-finals"},
+		{"its final", 12, 8, blitz.Knockout{Size: 8, Stepladder: true}, "Round 12 · Final"},
+		{"past its final", 13, 8, blitz.Knockout{Size: 8, Stepladder: true}, "Round 13"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := blitz.RoundTitle(tt.round, tt.swiss, tt.knockoutOf8); got != tt.want {
-				t.Errorf("RoundTitle(%d, %d, %d) = %q, want %q", tt.round, tt.swiss, tt.knockoutOf8, got, tt.want)
+			if got := blitz.RoundTitle(tt.round, tt.swiss, tt.knockout); got != tt.want {
+				t.Errorf("RoundTitle(%d, %d, %+v) = %q, want %q", tt.round, tt.swiss, tt.knockout, got, tt.want)
 			}
 		})
 	}

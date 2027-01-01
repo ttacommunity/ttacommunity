@@ -55,6 +55,7 @@ import AccountMenu from '@ttac/shared/AccountMenu';
 import GameSeats from '../components/GameSeats';
 import GameStateAside from '../components/GameStateAside';
 import ReadyBar from '../components/ReadyBar';
+import ChooseOpponent from '../components/ChooseOpponent';
 import AssetsTable from '../components/AssetsTable';
 import GameSeatFields from '@ttac/shared/GameSeatFields';
 import GameCodeSample from '../components/GameCodeSample';
@@ -499,6 +500,23 @@ const rows = [
             { seat: 1, player: 'Sample Player Two', mine: false, first: true },
             { seat: 2, player: 'Sample Player One', mine: true },
           ]}
+        />
+      </DesignSection>
+
+      <DesignSection title="Choice of opponent">
+        <p slot="about">A stepladder's seed choosing who they meet next, the one chosen pressed.</p>
+        <ChooseOpponent
+          busy={false}
+          onChoose={() => {}}
+          choice={{
+            match: 1,
+            by: { entrant: 3, name: 'Sample Player Three', seed: 3 },
+            options: [
+              { entrant: 8, name: 'Sample Player Eight', seed: 8 },
+              { entrant: 6, name: 'Sample Player Six', seed: 6 },
+            ],
+            chosen: 6,
+          }}
         />
       </DesignSection>
 

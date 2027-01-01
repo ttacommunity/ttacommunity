@@ -81,7 +81,7 @@ func Round(ed store.BlitzEdition, number int) (store.BlitzNews, bool) {
 		return store.BlitzNews{}, false
 	}
 	who := people(ed)
-	news := store.BlitzNews{Title: blitz.RoundTitle(r.Number, ed.Format.SwissRounds, ed.Format.KnockoutSize), Deadline: r.Deadline}
+	news := store.BlitzNews{Title: blitz.RoundTitle(r.Number, ed.Format.SwissRounds, ed.Format.Knockout()), Deadline: r.Deadline}
 	for _, m := range r.Matches {
 		switch {
 		case m.B == nil:
@@ -105,7 +105,7 @@ func Podium(ed store.BlitzEdition) ([]store.BlitzPlace, bool) {
 		return swissPodium(ed)
 	}
 	who := people(ed)
-	final := ed.Format.SwissRounds + blitz.KnockoutRounds(ed.Format.KnockoutSize)
+	final := ed.Format.SwissRounds + ed.Format.Knockout().Rounds()
 	r, ok := published(ed, final)
 	if !ok {
 		return nil, false
@@ -157,12 +157,13 @@ type Placing struct {
 }
 
 // Placings places an edition's entrants once its knockout's first round is published, nil before or without one.
-// A knockout player still in shares the places their round decides; a match's loser takes the bottom half of its
+// A knockout player still in shares the places their round decides, a stepladder's seed yet to join those of the round
+// they join in; a match's loser takes the lowest of its
 // round's places (3rd to 4th still playing when a third-place match follows); the final and the third-place match
 // place one each. Entrants who did not qualify keep their Swiss places, below the knockout's. Ordered by place, then
 // knockout seed, then Swiss standing.
 func Placings(ed store.BlitzEdition) []Placing {
-	size, swiss := ed.Format.KnockoutSize, ed.Format.SwissRounds
+	size, swiss, knockout := ed.Format.KnockoutSize, ed.Format.SwissRounds, ed.Format.Knockout()
 	first, ok := published(ed, swiss+1)
 	if size == 0 || !ok || first.Kind != "knockout" {
 		return nil
@@ -177,7 +178,7 @@ func Placings(ed store.BlitzEdition) []Placing {
 		}{{&m.A, m.SeedA}, {m.B, m.SeedB}} {
 			if s.id != nil && s.seed != nil {
 				seed[*s.id] = *s.seed
-				out = append(out, Placing{ID: *s.id, Seed: new(*s.seed), PlaceFrom: 1, PlaceTo: size, Playing: true})
+				out = append(out, Placing{ID: *s.id, Seed: new(*s.seed), PlaceFrom: 1, PlaceTo: knockout.In(knockout.Joins(*s.seed)), Playing: true})
 			}
 		}
 	}
@@ -190,12 +191,12 @@ func Placings(ed store.BlitzEdition) []Placing {
 			p.PlaceFrom, p.PlaceTo, p.Playing = from, to, playing
 		}
 	}
-	for k := 1; k <= blitz.KnockoutRounds(size); k++ {
+	for k := 1; k <= knockout.Rounds(); k++ {
 		r, ok := published(ed, swiss+k)
 		if !ok {
 			break
 		}
-		players := size >> (k - 1)
+		players, left := knockout.In(k), knockout.In(k+1)
 		for _, m := range r.Matches {
 			if m.B == nil {
 				continue
@@ -210,11 +211,11 @@ func Placings(ed store.BlitzEdition) []Placing {
 				set(winner, 1, 1, false)
 				set(loser, 2, 2, false)
 			case won:
-				set(winner, 1, players/2, true)
-				set(loser, players/2+1, players, players == 4 && ed.Format.ThirdPlace)
+				set(winner, 1, left, true)
+				set(loser, left+1, players, players == 4 && ed.Format.ThirdPlace)
 			case m.Result == "double_loss":
-				set(m.A, players/2+1, players, false)
-				set(*m.B, players/2+1, players, false)
+				set(m.A, left+1, players, false)
+				set(*m.B, left+1, players, false)
 			}
 		}
 	}
@@ -232,6 +233,66 @@ func Placings(ed store.BlitzEdition) []Placing {
 		return a.PlaceTo - b.PlaceTo
 	})
 	return out
+}
+
+// OpponentChoice is a stepladder's opponent choice: the seed who chooses (Match being the bye they sat the round out
+// with), the two winners they choose from, lowest seed first, and who they chose, 0 for nobody yet.
+type OpponentChoice struct {
+	Match   int64
+	By      blitz.Seeded
+	Options []blitz.Seeded
+	Chosen  int64
+}
+
+// Choice is the opponent choice open in an edition's latest round: once a stepladder's round has both its winners and
+// until the next round is paired, the higher of the two seeds joining next chooses between them. Nil when none is open.
+func Choice(ed store.BlitzEdition) *OpponentChoice {
+	if !ed.Format.Stepladder || len(ed.Rounds) == 0 {
+		return nil
+	}
+	r := ed.Rounds[len(ed.Rounds)-1]
+	if r.Kind != "knockout" || r.PublishedAt == nil || (ed.PairedRound != nil && *ed.PairedRound > r.Number) {
+		return nil
+	}
+	winners, rested, ok := Stepladder(r)
+	if !ok || len(winners) != 2 || len(rested) < 2 {
+		return nil
+	}
+	slices.SortFunc(winners, func(a, b blitz.Seeded) int { return b.Seed - a.Seed })
+	slices.SortFunc(rested, func(a, b blitz.Seeded) int { return a.Seed - b.Seed })
+	got := OpponentChoice{By: rested[len(rested)-2], Options: winners}
+	for _, m := range r.Matches {
+		if m.B == nil && m.A == got.By.ID {
+			got.Match = m.ID
+			if m.Chosen != nil && slices.ContainsFunc(winners, func(w blitz.Seeded) bool { return w.ID == *m.Chosen }) {
+				got.Chosen = *m.Chosen
+			}
+		}
+	}
+	return &got
+}
+
+// Stepladder returns a stepladder round's winners and the seeds sitting it out, and false while a match has no winner.
+func Stepladder(r store.BlitzRound) (winners, rested []blitz.Seeded, ok bool) {
+	for _, m := range r.Matches {
+		if m.B == nil {
+			rested = append(rested, blitz.Seeded{ID: m.A, Seed: *m.SeedA})
+			continue
+		}
+		w, _, won := decided(m)
+		if !won {
+			return nil, nil, false
+		}
+		if m.ThirdPlace {
+			continue
+		}
+		seed := *m.SeedA
+		if w == *m.B {
+			seed = *m.SeedB
+		}
+		winners = append(winners, blitz.Seeded{ID: w, Seed: seed})
+	}
+	return winners, rested, true
 }
 
 // decided returns a knockout match's winner and loser, and false while it has neither.
@@ -277,7 +338,7 @@ func Reminder(ed store.BlitzEdition, number int) (store.BlitzNews, bool) {
 		return store.BlitzNews{}, false
 	}
 	who := people(ed)
-	news := store.BlitzNews{Title: blitz.RoundTitle(r.Number, ed.Format.SwissRounds, ed.Format.KnockoutSize), Deadline: r.Deadline}
+	news := store.BlitzNews{Title: blitz.RoundTitle(r.Number, ed.Format.SwissRounds, ed.Format.Knockout()), Deadline: r.Deadline}
 	for _, m := range r.Matches {
 		switch {
 		case m.B == nil || m.Result != "":
@@ -307,7 +368,7 @@ func ThreadText(ed store.BlitzEdition) (blitz.ThreadText, bool) {
 func Threads(ed store.BlitzEdition, r store.BlitzRound) blitz.Threads {
 	who := people(ed)
 	text, _ := ThreadText(ed)
-	t := blitz.Threads{Round: blitz.RoundTitle(r.Number, ed.Format.SwissRounds, ed.Format.KnockoutSize), Text: text}
+	t := blitz.Threads{Round: blitz.RoundTitle(r.Number, ed.Format.SwissRounds, ed.Format.Knockout()), Text: text}
 	if r.Deadline != nil {
 		t.Deadline = *r.Deadline
 	}

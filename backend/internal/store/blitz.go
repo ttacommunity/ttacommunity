@@ -15,11 +15,18 @@ import (
 	"ttacommunity/backend/internal/blitz"
 )
 
-// BlitzFormat is how an edition runs: Swiss rounds, then a knockout of that many players (0 for none), and whether
-// the semi-finals' losers play for third (a knockout of 4 or more only).
+// BlitzFormat is how an edition runs: Swiss rounds, then a knockout of that many players (0 for none), whether
+// the semi-finals' losers play for third (a knockout of 4 or more only), and whether the knockout is a stepladder, its
+// top seeds joining in later rounds (a knockout of 8 only).
 type BlitzFormat struct {
 	SwissRounds, KnockoutSize int
 	ThirdPlace                bool
+	Stepladder                bool
+}
+
+// Knockout is the format's knockout.
+func (f BlitzFormat) Knockout() blitz.Knockout {
+	return blitz.Knockout{Size: f.KnockoutSize, Stepladder: f.Stepladder}
 }
 
 // DefaultBlitzFormat is an edition's format until admin sets one: the US Open's.
@@ -107,8 +114,9 @@ var ErrNoBlitzEdition = errors.New("no such edition of a blitz tournament")
 // ErrNoBlitzEntrant means no entrant of the edition has that id.
 var ErrNoBlitzEntrant = errors.New("no such entrant")
 
-// ErrBadBlitzFormat means Swiss rounds outside 1 to 30, or a knockout not of 0, 2, 4, 8, 16 or 32 players.
-var ErrBadBlitzFormat = errors.New("a blitz format is 1 to 30 Swiss rounds and a knockout of 0, 2, 4, 8, 16 or 32 players")
+// ErrBadBlitzFormat means Swiss rounds outside 1 to 30, or a knockout not of 0, 2, 4, 8, 16 or 32 players, or a
+// stepladder not of 8.
+var ErrBadBlitzFormat = errors.New("a blitz format is 1 to 30 Swiss rounds and a knockout of 0, 2, 4, 8, 16 or 32 players, and stepladder finals take the top 8")
 
 // ErrBlitzFormatLocked means the format cannot change once the knockout has a round.
 var ErrBlitzFormatLocked = errors.New("the format cannot change once the knockout has started")
@@ -167,7 +175,7 @@ func blitzChampion(ctx context.Context, tx pgx.Tx, edID int64) (*string, error) 
 func blitzEditionRows(ctx context.Context, db conn, public bool, slug, edition string) ([]BlitzEditionRow, error) {
 	fide := blitz.FIDEScoring
 	rows, err := db.Query(ctx, `
-		SELECT s.slug, s.name, t.label, coalesce(e.swiss_rounds, $4), coalesce(e.knockout_size, $5), coalesce(e.third_place, false),
+		SELECT s.slug, s.name, t.label, coalesce(e.swiss_rounds, $4), coalesce(e.knockout_size, $5), coalesce(e.third_place, false), coalesce(e.stepladder, false),
 		       coalesce(e.points_win, $6), coalesce(e.points_draw, $7), coalesce(e.points_loss, $8), coalesce(e.points_forfeit_win, $9),
 		       coalesce(e.points_forfeit_loss, $10), coalesce(e.points_bye, $11), coalesce(e.points_skip, $12),
 		       coalesce(e.pairing_first, $13), coalesce(e.pairing_later, $14), coalesce(e.pairing_first_order, $15),
@@ -191,7 +199,7 @@ func blitzEditionRows(ctx context.Context, db conn, public bool, slug, edition s
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (BlitzEditionRow, error) {
 		var r BlitzEditionRow
 		p := &r.Points
-		dest := []any{&r.Slug, &r.Name, &r.Edition, &r.Format.SwissRounds, &r.Format.KnockoutSize, &r.Format.ThirdPlace, &p.Win, &p.Draw, &p.Loss, &p.ForfeitWin,
+		dest := []any{&r.Slug, &r.Name, &r.Edition, &r.Format.SwissRounds, &r.Format.KnockoutSize, &r.Format.ThirdPlace, &r.Format.Stepladder, &p.Win, &p.Draw, &p.Loss, &p.ForfeitWin,
 			&p.ForfeitLoss, &p.Bye, &p.Skip, &r.Pairing.First, &r.Pairing.Later, &r.Pairing.FirstOrder, &r.Pairing.LaterOrder, &r.RanksFixedBy,
 			&r.Entrants, &r.Dropped, &r.Round, &r.PairedRound, &r.Champion, &r.Knockout, &r.Bracket, &r.Shown}
 		err := row.Scan(append(dest, r.SignUps.into()...)...)
@@ -324,12 +332,12 @@ func (a *AdminStore) SetBlitzFormat(ctx context.Context, slug, edition string, f
 	return a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, id int64) error {
 		var was BlitzFormat
 		var final bool
-		if err := tx.QueryRow(ctx, "SELECT swiss_rounds, knockout_size, third_place FROM blitz_editions WHERE tournament_id = $1 FOR UPDATE",
-			id).Scan(&was.SwissRounds, &was.KnockoutSize, &was.ThirdPlace); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT swiss_rounds, knockout_size, third_place, stepladder FROM blitz_editions WHERE tournament_id = $1 FOR UPDATE",
+			id).Scan(&was.SwissRounds, &was.KnockoutSize, &was.ThirdPlace, &was.Stepladder); err != nil {
 			return fmt.Errorf("setting %s %s's format: %w", slug, edition, err)
 		}
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM blitz_rounds WHERE tournament_id = $1 AND kind = 'knockout' AND number >= $2)`,
-			id, was.SwissRounds+blitz.KnockoutRounds(was.KnockoutSize)).Scan(&final); err != nil {
+			id, was.SwissRounds+was.Knockout().Rounds()).Scan(&final); err != nil {
 			return fmt.Errorf("setting %s %s's format: %w", slug, edition, err)
 		}
 		started, err := knockoutStarted(ctx, tx, id)
@@ -339,8 +347,8 @@ func (a *AdminStore) SetBlitzFormat(ctx context.Context, slug, edition string, f
 		if err := formatLock(was, f, started, final); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE blitz_editions SET swiss_rounds = $2, knockout_size = $3, third_place = $4 WHERE tournament_id = $1",
-			id, f.SwissRounds, f.KnockoutSize, f.ThirdPlace); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE blitz_editions SET swiss_rounds = $2, knockout_size = $3, third_place = $4, stepladder = $5 WHERE tournament_id = $1",
+			id, f.SwissRounds, f.KnockoutSize, f.ThirdPlace, f.Stepladder); err != nil {
 			return fmt.Errorf("setting %s %s's format: %w", slug, edition, err)
 		}
 		return nil
@@ -690,19 +698,19 @@ func (a *AdminStore) RemoveBlitzEntrant(ctx context.Context, slug, edition strin
 }
 
 // checkBlitzFormat refuses a format of fewer than 1 or more than 30 Swiss rounds, or a knockout of a size not 0
-// (none), 2, 4, 8, 16 or 32.
+// (none), 2, 4, 8, 16 or 32, or a stepladder of a size other than 8.
 func checkBlitzFormat(f BlitzFormat) error {
-	if f.SwissRounds < 1 || f.SwissRounds > 30 || !slices.Contains([]int{0, 2, 4, 8, 16, 32}, f.KnockoutSize) {
+	if f.SwissRounds < 1 || f.SwissRounds > 30 || !slices.Contains([]int{0, 2, 4, 8, 16, 32}, f.KnockoutSize) || (f.Stepladder && f.KnockoutSize != 8) {
 		return ErrBadBlitzFormat
 	}
 	return nil
 }
 
-// formatLock refuses changing was to f: the rounds or knockout size once the knockout started, the third place
+// formatLock refuses changing was to f: the rounds, knockout size or stepladder once the knockout started, the third place
 // match once the final is paired.
 func formatLock(was, f BlitzFormat, started, final bool) error {
 	switch {
-	case started && (f.SwissRounds != was.SwissRounds || f.KnockoutSize != was.KnockoutSize):
+	case started && (f.SwissRounds != was.SwissRounds || f.KnockoutSize != was.KnockoutSize || f.Stepladder != was.Stepladder):
 		return ErrBlitzFormatLocked
 	case final && f.ThirdPlace != was.ThirdPlace:
 		return ErrBlitzThirdPlaceLocked

@@ -31,6 +31,7 @@ import './Blitz.css';
 import Message from './Message';
 import { useFound, useKeptFound } from './useLoad';
 import PageHeader from '@ttac/shared/PageHeader';
+import HelpButton from './HelpButton';
 import Panel from './Panel';
 import PanelHeader from './PanelHeader';
 import Panels from './Panels';
@@ -173,7 +174,6 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
       </PageHeader>
       {howPaired !== null && <HowPairedDialog ed={ed} opener={howPaired.opener} at={howPaired.at} onClose={() => setHowPaired(null)} />}
       <Panels>
-        <YourBlitzGame apiUrl={apiUrl} slug={slug} edition={edition} onChanged={() => setAsked((n) => n + 1)} onSeen={setMine} />
         <SignUpBox apiUrl={apiUrl} tournament={slug} season={edition} signUps={ed.sign_ups} entered={ed.entrants.length} paired={ed.rounds.length > 0} onChanged={() => setAsked((n) => n + 1)} />
         {ed.rounds.length === 0 && ed.sign_ups.state === 'closed' && (
           <Panel id="blitz-not-started" title={tr('Pairing not started')}>
@@ -181,7 +181,21 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
           </Panel>
         )}
         {knockout.length > 0 && (
-          <Panel id="blitz-knockout" title={tr('Knockout')}>
+          <Panel
+            id="blitz-knockout"
+            title={tr('Knockout')}
+            aside={
+              <HelpButton label={tr('How the knockout works')} title={tr('Knockout')} id="blitz-knockout-help">
+                <p>
+                  {ed.format.stepladder
+                    ? tr('Seeds 5 to 8 play first, seeds 3 and 4 join in the second round, and seeds 1 and 2 in the semi-finals. The higher of the two joining chooses which winner to meet.')
+                    : tr('The best seed meets the worst, and the winners of neighbouring matches meet next, through to the final.')}
+                </p>
+                <p>{knockoutRule(knockout)}</p>
+                <p>{tr('Its games are under Pairings, with the Swiss rounds, and where everyone finished under Placings.')}</p>
+              </HelpButton>
+            }
+          >
             {ed.champion !== null && (
               <p className="blitz-champion">
                 {tr('Champion:')}{' '}
@@ -192,10 +206,9 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
               </p>
             )}
             <p className="blitz-intro">
-              {tr('The top {players} after the Swiss rounds, seeded by the standings: the best seed meets the worst, and the winners of neighbouring matches meet next, through to the final. {rule} Its games are under Pairings, with the Swiss rounds, and where everyone finished under Placings.', {
-                players: ed.format.knockout_size,
-                rule: knockoutRule(knockout),
-              })}
+              {ed.format.stepladder
+                ? tr('Stepladder finals for the top {players}, seeded by the Swiss standings.', { players: ed.format.knockout_size })
+                : tr('A knockout for the top {players}, seeded by the Swiss standings.', { players: ed.format.knockout_size })}
             </p>
             {ed.bracket && (
               <p className="blitz-intro">
@@ -204,6 +217,7 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
             )}
           </Panel>
         )}
+        <YourBlitzGame apiUrl={apiUrl} slug={slug} edition={edition} onChanged={() => setAsked((n) => n + 1)} onSeen={setMine} />
           <SubTabs name={tr('Placings, pairings, standings and players')} label={tr('Show')} tabs={views.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(views, hash) ?? openingView(ed.rounds, ed.champion)} onChoose={setHash} />
       </Panels>
     </>

@@ -258,7 +258,8 @@ var errNoKnockout = errors.New("cannot pair the knockout")
 
 // nextKnockout pairs the knockout's next round: the top of the Swiss standings, best seed against worst, when it
 // has none yet; else the winners of its latest round, neighbouring slots meeting, and for the final, when the format
-// has a third-place match, the semi-finals' losers in slot 1. Each match carries its slot and its players' seeds,
+// has a third-place match, the semi-finals' losers in slot 1. A stepladder's round brings in the next two seeds, by
+// the opponent chosen if one was, those still to join sitting it out as byes after the matches. Each match carries its slot and its players' seeds,
 // their places in the Swiss standings when the knockout began.
 func nextKnockout(ed store.BlitzEdition) ([]store.BlitzMatch, error) {
 	var last *store.BlitzRound
@@ -283,7 +284,11 @@ func nextKnockout(ed store.BlitzEdition) ([]store.BlitzMatch, error) {
 		if len(seeded) < size {
 			return nil, fmt.Errorf("%w: it takes the top %d, and %d players are still in", errNoKnockout, size, len(seeded))
 		}
-		pairs, err = blitz.FirstKnockout(seeded)
+		if ed.Format.Stepladder {
+			pairs, err = blitz.FirstStepladder(seeded)
+		} else {
+			pairs, err = blitz.FirstKnockout(seeded)
+		}
 	} else {
 		names := map[int64]string{}
 		for _, e := range ed.Entrants {
@@ -293,6 +298,10 @@ func nextKnockout(ed store.BlitzEdition) ([]store.BlitzMatch, error) {
 		var winners, losers []int64
 		var open []string
 		for _, m := range matches {
+			if m.B == nil {
+				seedOf[m.A] = *m.SeedA
+				continue
+			}
 			played := blitzview.Played(last.Number, m)
 			w, ok := blitz.Winner(played)
 			if !ok {
@@ -311,8 +320,19 @@ func nextKnockout(ed store.BlitzEdition) ([]store.BlitzMatch, error) {
 		if len(winners) == 1 {
 			return nil, store.ErrBlitzFinished
 		}
-		pairs, err = blitz.NextKnockout(winners)
-		if thirdPlace = len(winners) == 2 && ed.Format.ThirdPlace; thirdPlace {
+		left := len(winners)
+		if ed.Format.Stepladder {
+			won, rested, _ := blitzview.Stepladder(*last)
+			var pick int64
+			if c := blitzview.Choice(ed); c != nil {
+				pick = c.Chosen
+			}
+			pairs, err = blitz.NextStepladder(won, rested, pick)
+			left += len(rested)
+		} else {
+			pairs, err = blitz.NextKnockout(winners)
+		}
+		if thirdPlace = left == 2 && ed.Format.ThirdPlace; thirdPlace {
 			pairs = append(pairs, [2]int64{losers[0], losers[1]})
 		}
 	}
@@ -321,7 +341,10 @@ func nextKnockout(ed store.BlitzEdition) ([]store.BlitzMatch, error) {
 	}
 	out := make([]store.BlitzMatch, len(pairs))
 	for i, p := range pairs {
-		out[i] = store.BlitzMatch{A: p[0], B: new(p[1]), Slot: new(i), SeedA: new(seedOf[p[0]]), SeedB: new(seedOf[p[1]]), ThirdPlace: thirdPlace && i == 1}
+		out[i] = store.BlitzMatch{A: p[0], Slot: new(i), SeedA: new(seedOf[p[0]]), ThirdPlace: thirdPlace && i == 1}
+		if p[1] != 0 {
+			out[i].B, out[i].SeedB = new(p[1]), new(seedOf[p[1]])
+		}
 	}
 	return out, nil
 }

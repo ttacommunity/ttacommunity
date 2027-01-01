@@ -17,6 +17,9 @@ func TestCheckBlitzFormat(t *testing.T) {
 		{name: "no Swiss round", f: BlitzFormat{SwissRounds: 0}, want: ErrBadBlitzFormat},
 		{name: "too many Swiss rounds", f: BlitzFormat{SwissRounds: 31}, want: ErrBadBlitzFormat},
 		{name: "a knockout of six", f: BlitzFormat{SwissRounds: 5, KnockoutSize: 6}, want: ErrBadBlitzFormat},
+		{name: "a stepladder knockout of eight", f: BlitzFormat{SwissRounds: 5, KnockoutSize: 8, Stepladder: true}},
+		{name: "a stepladder knockout of sixteen", f: BlitzFormat{SwissRounds: 5, KnockoutSize: 16, Stepladder: true}, want: ErrBadBlitzFormat},
+		{name: "stepladder without a knockout", f: BlitzFormat{SwissRounds: 5, Stepladder: true}, want: ErrBadBlitzFormat},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -38,6 +41,7 @@ func TestFormatLock(t *testing.T) {
 		{name: "anything before the knockout", f: BlitzFormat{SwissRounds: 6, KnockoutSize: 4, ThirdPlace: true}},
 		{name: "more Swiss rounds once the knockout started", f: BlitzFormat{SwissRounds: 6, KnockoutSize: 8}, started: true, want: ErrBlitzFormatLocked},
 		{name: "another knockout size once it started", f: BlitzFormat{SwissRounds: 5, KnockoutSize: 4}, started: true, want: ErrBlitzFormatLocked},
+		{name: "stepladder once it started", f: BlitzFormat{SwissRounds: 5, KnockoutSize: 8, Stepladder: true}, started: true, want: ErrBlitzFormatLocked},
 		{name: "a third place match until the final", f: BlitzFormat{SwissRounds: 5, KnockoutSize: 8, ThirdPlace: true}, started: true},
 		{name: "a third place match once the final is paired", f: BlitzFormat{SwissRounds: 5, KnockoutSize: 8, ThirdPlace: true}, started: true, final: true, want: ErrBlitzThirdPlaceLocked},
 		{name: "the same format with the final paired", f: was, started: true, final: true},

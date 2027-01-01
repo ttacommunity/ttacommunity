@@ -19,19 +19,33 @@ const LATE = [
   { groups: 1, name: tr('Final'), short: 'F' },
 ];
 
+/** STEPLADDER_COLUMNS is a stepladder's columns: its qualifiers and four rounds. */
+const STEPLADDER_COLUMNS = 5;
+
+/** sitsOut says whether a round's group is a stepladder's seed sitting the round out, to join in a later one. */
+export function sitsOut(round: ViewRound, group: BracketGroup): boolean {
+  return round.unit === 'Match' && group.seats.length === 1;
+}
+
 /**
  * bracketRounds names a bracket's rounds and adds those still to come: where the last round has an even number of groups,
  * empty rounds of half as many, down to one. A CGE cup's rounds go by their stages, and those to come count on from the
  * last. A blitz knockout, whose first round is its Qualifiers, numbers its rounds, and names the last three by their
- * size (Quarter-finals, Semi-finals, Final) when it ends in one group.
+ * size (Quarter-finals, Semi-finals, Final) when it ends in one group. A stepladder's come in fours: two matches a round,
+ * then the final.
  */
 export function bracketRounds(bracket: SeasonBracket): ViewRound[] {
   const sizes = bracket.rounds.map((r) => r.groups.length);
   let last = sizes[sizes.length - 1] ?? 0;
   const rounds = bracket.rounds.map((r) => r.groups);
+  const toCome = (length: number) => rounds.push(Array.from({ length }, (_, i) => ({ name: `group ${i + 1}`, number: i + 1, state: 'never_played' as const, seats: [] })));
+  if (bracket.stepladder === true) {
+    while (rounds.length > 0 && rounds.length < STEPLADDER_COLUMNS) toCome(rounds.length === STEPLADDER_COLUMNS - 1 ? 1 : 2);
+    last = 1;
+  }
   while (last > 1 && last % 2 === 0) {
     last /= 2;
-    rounds.push(Array.from({ length: last }, (_, i) => ({ name: `group ${i + 1}`, number: i + 1, state: 'never_played' as const, seats: [] })));
+    toCome(last);
   }
   if (bracket.rounds[0]?.qualifiers !== true) {
     return rounds.map((groups, i) => ({ ...cupRound(bracket.rounds, groups, i), state: stateOf(groups), unit: 'Group', groups }));
@@ -41,7 +55,7 @@ export function bracketRounds(bracket: SeasonBracket): ViewRound[] {
     const shape = { state: stateOf(groups), groups };
     if (i === 0) return { ...shape, name: tr('Qualifiers'), short: 'Q', unit: 'Seed' };
     const fromEnd = rounds.length - 1 - i;
-    const late = toFinal && fromEnd < LATE.length ? LATE[LATE.length - 1 - fromEnd] : undefined;
+    const late = toFinal && fromEnd < (bracket.stepladder === true ? 2 : LATE.length) ? LATE[LATE.length - 1 - fromEnd] : undefined;
     const { name, short } = late?.groups === groups.length ? late : { name: tr('Round {round}', { round: i }), short: `R${i}` };
     return { ...shape, name, short, unit: 'Match' };
   });
@@ -73,6 +87,7 @@ export function groupLabel(rounds: ViewRound[], r: number, group: BracketGroup, 
   const x = rounds[r];
   if (x === undefined) return '';
   if (x.unit === 'Seed') return tr('Seed {seed}', { seed: group.seats[0]?.seed ?? group.number });
+  if (sitsOut(x, group)) return titled ? `${x.short} · ${tr('Bye')}` : tr('Bye');
   if (x.groups.length === 1) return x.name;
   const label = x.unit === 'Match' ? tr('Match {number}', { number: group.number }) : groupName(group.name, group.number);
   return titled ? `${x.short} · ${label}` : label;
@@ -85,7 +100,7 @@ export function seedLabel(seat: BracketSeat): string {
 
 /**
  * treeReach returns the first round the bracket can draw as a tree to its end: from it each round has half the groups of
- * the one before, and everyone who goes on goes to the group their line leads to (group n's to group ⌈n/2⌉). It returns
+ * the one before, and everyone who goes on goes to the group their line leads to (group n's to group ⌈n/2⌉), and nobody sits it out. It returns
  * rounds.length when fewer than two rounds can.
  */
 export function treeReach(rounds: ViewRound[]): number {
@@ -94,6 +109,7 @@ export function treeReach(rounds: ViewRound[]): number {
     const r = rounds[i];
     const next = rounds[i + 1];
     if (r === undefined || next === undefined || next.groups.length * 2 !== r.groups.length) break;
+    if (r.groups.some((g) => sitsOut(r, g))) break;
     if (r.groups.some((g) => g.seats.some((s) => s.next > 0 && s.next !== Math.ceil(g.number / 2)))) break;
     reach = i;
   }
@@ -103,10 +119,11 @@ export function treeReach(rounds: ViewRound[]): number {
 /** BracketView is the rounds shown, first to last, and a round tapped alone, which a second tap makes one end of a range. */
 export type BracketView = { first: number; last: number; anchor: number | null };
 
-/** defaultView is what a bracket opens on: its tree from the first round it can draw with at most TREE_MOST groups, to its end; without a tree, its latest round with players. */
+/** defaultView is what a bracket opens on: its tree from the first round it can draw with at most TREE_MOST groups, to its end; without a tree, its latest round with players; a stepladder, on every round but its qualifiers, which its tree leaves out. */
 export function defaultView(rounds: ViewRound[]): BracketView {
   const reach = treeReach(rounds);
   const last = rounds.length - 1;
+  if (rounds.some((r) => r.groups.some((g) => sitsOut(r, g)))) return { first: 1, last, anchor: null };
   if (reach >= rounds.length) {
     const r = defaultRound(rounds);
     return { first: r, last: r, anchor: null };
@@ -160,13 +177,14 @@ export type SeatView = { through: boolean; out: boolean; to: string; points: str
  * come, in a finished group's top half; the champion is a played final's first. A played group's players come best first,
  * so their order is their place, also where a group of several games gives two players a best place of 1. */
 export function seatView(rounds: ViewRound[], r: number, group: BracketGroup, seat: BracketSeat): SeatView {
+  const bye = rounds[r] !== undefined && sitsOut(rounds[r], group);
   const played = group.state === 'played';
   const final = r === rounds.length - 1;
   const rank = group.seats.findIndex((x) => x.entrant === seat.entrant) + 1;
   const champion = final && played && rank === 1 && rounds[r]?.groups.length === 1;
   const next = rounds[r + 1];
   const waiting = next === undefined || next.state === 'to_come';
-  const through = seat.next > 0 || champion || (played && !final && waiting && rank >= 1 && rank <= group.seats.length / 2);
+  const through = bye || seat.next > 0 || champion || (played && !final && waiting && rank >= 1 && rank <= group.seats.length / 2);
   return {
     through,
     out: played && !final && !through,
@@ -217,6 +235,8 @@ export function road(rounds: ViewRound[], entrant: number, thirdPlace: BracketGr
       let result = g.state === 'running' ? tr('Being played') : tr('To play');
       if (r.unit === 'Seed') {
         result = tr('Seed {seed}', { seed: s.seed ?? g.number });
+      } else if (sitsOut(r, g)) {
+        result = tr('Qualified');
       } else if (g.state === 'played') {
         const rank = g.seats.indexOf(s) + 1;
         const place = final && view.through ? tr('Champion') : ordinal(rank);

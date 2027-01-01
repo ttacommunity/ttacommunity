@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { answerBestOf, bestOfStatus, fetchMyBlitz, gameLines, yourRow, type MyBlitzGame, type MyBlitzMatch } from './your-blitz';
+import { answerBestOf, bestOfStatus, choiceText, chooseOpponent, fetchMyBlitz, gameLines, yourRow, type MyBlitzGame, type MyBlitzMatch } from './your-blitz';
 
 const match = (extra: Partial<MyBlitzMatch> = {}): MyBlitzMatch => ({
   id: 21,
@@ -20,6 +20,22 @@ const match = (extra: Partial<MyBlitzMatch> = {}): MyBlitzMatch => ({
 });
 const game = { share_code: 'REP-1', a_culture: 50, a_outcome: 'finished', a_turn: 2, b_culture: 40, b_outcome: 'finished', b_turn: 1, finished_at: '2026-10-14T19:30:00Z' } as const;
 const played = (number: number, extra: Partial<MyBlitzGame> = {}): MyBlitzGame => ({ number, result: 'a', game, ...extra });
+
+describe('choiceText and chooseOpponent', () => {
+  const choice = { match: 24, by: { entrant: 3, name: 'Cy', seed: 3 }, options: [{ entrant: 8, name: 'Hal', seed: 8 }, { entrant: 6, name: 'Fay', seed: 6 }], chosen: null };
+  it.each([
+    ['whom they meet if they do not choose', null, /you meet \(8\) Hal, the lowest seed left/],
+    ['whom they chose, and that they may change it', 6, /^You chose \(6\) Fay\. You can change it/],
+  ])('says %s', (_name, chosen, want) => {
+    expect(choiceText({ ...choice, chosen })).toMatch(want);
+  });
+  it('sends the choice for the bye it is made on', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    expect(await chooseOpponent('http://api', 'us_open', '2026', 24, 6, fetchFn)).toEqual({ ok: true });
+    const [url, init] = fetchFn.mock.calls[0];
+    expect([url, init?.method, init?.body]).toEqual(['http://api/v1/me/blitz/us_open/2026/matches/24/opponent', 'POST', '{"opponent":6}']);
+  });
+});
 
 describe('gameLines', () => {
   it.each([

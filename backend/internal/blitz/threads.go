@@ -62,14 +62,18 @@ const threadTitleMax = 100
 // missingUsername stands in for an organiser's Discord username nobody gave, for them to fill in before pasting.
 const missingUsername = "@???"
 
-// RoundTitle names a round as the site does: "Round 3", or "Round 9 · Quarter-finals" in the knockout.
-func RoundTitle(round, swissRounds, knockoutSize int) string {
+// RoundTitle names a round as the site does: "Round 3", or "Round 9 · Quarter-finals" in the knockout; a
+// stepladder's rounds before its semi-finals are "Knockout round 1" and so on.
+func RoundTitle(round, swissRounds int, knockout Knockout) string {
 	title := fmt.Sprintf("Round %d", round)
 	k := round - swissRounds
-	if k < 1 || knockoutSize == 0 || knockoutSize>>(k-1) < 2 {
+	if k < 1 || k > knockout.Rounds() {
 		return title
 	}
-	players := knockoutSize >> (k - 1)
+	players := knockout.In(k)
+	if knockout.Stepladder && players > 4 {
+		return fmt.Sprintf("%s · Knockout round %d", title, k)
+	}
 	stage, ok := map[int]string{2: "Final", 4: "Semi-finals", 8: "Quarter-finals"}[players]
 	if !ok {
 		stage = fmt.Sprintf("Round of %d", players)

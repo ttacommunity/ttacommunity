@@ -4219,6 +4219,39 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/me/blitz/{tournament}/{edition}/matches/{match}/opponent:
+    post:
+      operationId: postMyBlitzOpponent
+      tags: [players]
+      summary: Choose your next opponent in stepladder finals
+      description: |
+        Audited. The Origin must be the site. For the higher of the two seeds
+        joining next, once the round they sat out has both its winners: the
+        match is their bye, the opponent one of the two. They may choose
+        again until the next round is paired.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+        - $ref: "#/components/parameters/BlitzMatchId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzOpponent"
+      responses:
+        "204":
+          description: Chosen
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotYourMatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/me/blitz/{tournament}/{edition}/matches/{match}/ready:
     post:
       operationId: postMyBlitzReady
@@ -8040,6 +8073,30 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/swap:
+    post:
+      operationId: postAdminBlitzRoundSwap
+      tags: [admin]
+      summary: Swap the opponents of the two seeds joining a stepladder's draft round
+      description: |
+        Audited. The Origin must be the admin site. For a seed who tells an
+        organiser their choice. Only a draft round of stepladder finals in
+        which two seeds join: not its first, nor its final.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+        - $ref: "#/components/parameters/BlitzRoundId"
+      responses:
+        "204":
+          description: Swapped
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/pairing:
     post:
       operationId: postAdminBlitzRoundPairing
@@ -11557,8 +11614,14 @@ components:
       description: How a blitz edition runs, Swiss rounds and then a knockout of that many players (0 for none)
       type: object
       additionalProperties: false
-      required: [swiss_rounds, knockout_size, third_place]
+      required: [swiss_rounds, knockout_size, third_place, stepladder]
       properties:
+        stepladder:
+          description: |
+            Whether the knockout is stepladder finals, for a knockout of 8 only: seeds 5 to 8 play first, 3 and 4 join
+            in the second round and 1 and 2 in the third, the semi-finals, the higher of the two joining choosing their
+            opponent. It changes until the knockout starts
+          type: boolean
         third_place:
           description: Whether the semi-finals' losers play a third-place match beside the final; a knockout of 4 or more only. It changes until the final round is paired
           type: boolean
@@ -12815,8 +12878,13 @@ components:
             type: integer
     AdminBlitzEdition:
       type: object
-      required: [tournament, name, edition, format, points, fide_points, pairing, ranks_fixed_by, entrants, rounds, standings, champion, organisers, thread_text, shown]
+      required: [tournament, name, edition, format, points, fide_points, pairing, ranks_fixed_by, entrants, rounds, choice, standings, champion, organisers, thread_text, shown]
       properties:
+        choice:
+          description: The opponent choice open in stepladder finals, whoever's it is; null for none
+          allOf:
+            - $ref: "#/components/schemas/BlitzOpponentChoice"
+          nullable: true
         shown:
           description: Whether the site shows the tournament; its rounds are published only then
           type: boolean
@@ -13167,12 +13235,61 @@ components:
           maximum: 4
     MyBlitz:
       type: object
-      required: [match]
+      required: [match, choice]
       properties:
+        choice:
+          description: The opponent choice open to the player now; null when none is theirs
+          allOf:
+            - $ref: "#/components/schemas/BlitzOpponentChoice"
+          nullable: true
         match:
           allOf:
             - $ref: "#/components/schemas/MyBlitzMatch"
           nullable: true
+    BlitzOpponentChoice:
+      description: |
+        A choice open in stepladder finals: once a round has both its winners and until the next is paired, the higher of
+        the two seeds joining next chooses which winner to meet, and the other seed meets the other. With no
+        choice made, they meet the lowest seed left
+      type: object
+      required: [match, by, options, chosen]
+      properties:
+        match:
+          description: The bye the choosing player sat the round out with, which the choice is recorded on
+          type: integer
+          format: int64
+        by:
+          $ref: "#/components/schemas/BlitzSeededPlayer"
+        options:
+          description: The round's two winners, the lowest seed first
+          type: array
+          items:
+            $ref: "#/components/schemas/BlitzSeededPlayer"
+        chosen:
+          description: The entrant chosen; null for nobody yet
+          type: integer
+          format: int64
+          nullable: true
+    BlitzSeededPlayer:
+      type: object
+      required: [entrant, name, seed]
+      properties:
+        entrant:
+          type: integer
+          format: int64
+        name:
+          type: string
+        seed:
+          type: integer
+    BlitzOpponent:
+      type: object
+      additionalProperties: false
+      required: [opponent]
+      properties:
+        opponent:
+          description: The entrant chosen
+          type: integer
+          format: int64
     MyBlitzMatch:
       description: A signed-in player's match, sides as the match names them, and what they may do with it now
       type: object
@@ -16165,6 +16282,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BracketRound"
+        stepladder:
+          description: |
+            True for a blitz edition's stepladder finals, whose top seeds join in later rounds: a round shows each seed sitting
+            it out alone in a played group, after its matches. Absent otherwise
+          type: boolean
         third_place:
           description: A blitz knockout's third-place match, between the semi-finals' losers, once paired; absent otherwise. Not in rounds, whose last stage is the final
           allOf:

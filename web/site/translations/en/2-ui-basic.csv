@@ -1587,3 +1587,5 @@
 "Current tournaments","Joined","How many players joined"
 "Current tournaments","Joined / places","How many players joined, out of how many places"
 "Current tournaments","Waiting for a place","A heading: players waiting for a free place"
+"Blitz","Knockout round {round}","A round of stepladder finals before the semi-finals"
+"Blitz","Choose your opponent",""

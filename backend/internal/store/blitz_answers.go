@@ -1,4 +1,5 @@
-// A linked player's answers about their own blitz match: best of 3, here, and ready on CGE (blitz_cge_games.go).
+// A linked player's answers about their own blitz match: best of 3, here, ready on CGE (blitz_cge_games.go) and a
+// stepladder's opponent (blitz_stepladder.go).
 // The player login writes them only through the database's functions, which check the session and the match.
 package store
 
@@ -28,7 +29,7 @@ var ErrBlitzBestOfClosed = errors.New("the match's games are settled: best of 3 
 // withdrawing a proposal that is not there to answer.
 var ErrBadBlitzBestOf = errors.New("propose best of 3, or accept or decline the opponent's proposal, or withdraw your own")
 
-// answerError turns what answer_blitz_best_of and blitz_ready answer into an error, nil for want.
+// answerError turns what answer_blitz_best_of, blitz_ready and choose_blitz_opponent answer into an error, nil for want.
 func answerError(got, want string) error {
 	switch got {
 	case want:
@@ -57,6 +58,12 @@ func answerError(got, want string) error {
 		return ErrBlitzBestOfClosed
 	case "bad-best-of":
 		return ErrBadBlitzBestOf
+	case "no-choice":
+		return ErrBlitzNoChoice
+	case "undecided":
+		return ErrBlitzChoiceEarly
+	case "bad-choice":
+		return ErrBadBlitzChoice
 	case "started":
 		return ErrBlitzGameStarted
 	}

@@ -33,7 +33,8 @@ func TestCheckMatches(t *testing.T) {
 		{name: "published with someone left out", matches: []BlitzMatch{{A: ann, B: &cy}}, complete: true, want: ErrBlitzRoundIncomplete, named: "Bob"},
 		{name: "a knockout may repeat a pair", matches: []BlitzMatch{{A: ann, B: &bob, Slot: &slot, SeedA: &seed, SeedB: &seed}}, knockout: true, complete: true},
 		{name: "a knockout match without its seeds", matches: []BlitzMatch{{A: ann, B: &cy, Slot: &slot}}, knockout: true, want: ErrBadBlitzMatch},
-		{name: "a knockout bye", matches: []BlitzMatch{{A: ann}}, knockout: true, want: ErrBadBlitzMatch},
+		{name: "a knockout bye without its slot and seed", matches: []BlitzMatch{{A: ann}}, knockout: true, want: ErrBadBlitzMatch},
+		{name: "a seed sitting a knockout round out", matches: []BlitzMatch{{A: ann, Slot: &slot, SeedA: &seed}}, knockout: true, complete: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -113,6 +114,9 @@ func TestMatchWithGames(t *testing.T) {
 	}
 	if len(got.Games) != 2 || *got.B != 2 || *got.Slot != 3 || got.BestOf != 3 || !got.DecidedAt.Equal(at) {
 		t.Errorf("match = %+v, want its games, sides, slot, best of and decision kept", got)
+	}
+	if rest := matchWithGames(BlitzMatch{ID: 7, A: 1, Slot: &slot, SeedA: &seed}, nil); rest.SeedA == nil || *rest.SeedA != 4 || rest.SeedB != nil {
+		t.Errorf("a seed sitting a knockout round out = %+v, want their seed and no opponent's", rest)
 	}
 	if none := matchWithGames(BlitzMatch{ID: 6, A: 1}, nil); none.Games == nil || len(none.Games) != 0 || none.GameID != nil || none.B != nil {
 		t.Errorf("a bye with no games = %+v, want an empty games list and no game", none)
