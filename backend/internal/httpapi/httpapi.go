@@ -21,6 +21,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"ttacommunity/backend/internal/analysis"
+	"ttacommunity/backend/internal/features"
 	"ttacommunity/backend/internal/imagestore"
 	"ttacommunity/backend/internal/runcache"
 	"ttacommunity/backend/internal/store"
@@ -57,11 +58,17 @@ func WithCardParser(p CardParser) Option {
 }
 
 func NewMux(ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, requests Requests, now func() time.Time, opts ...Option) http.Handler {
+	return muxWith(features.All, ratings, admins, signIns, discord, hub, twitch, visits, images, log, requests, now, opts...)
+}
+
+// muxWith is NewMux with the features admin can hide given.
+func muxWith(list []features.Feature, ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, requests Requests, now func() time.Time, opts ...Option) http.Handler {
 	mux := routes()
 	handlers := bound{}
-	registerRoutes(handlers, ratings, admins, signIns, discord, hub, twitch, visits, images, log, now, opts...)
+	registerRoutes(handlers, list, ratings, admins, signIns, discord, hub, twitch, visits, images, log, now, opts...)
+	shown := featureGate(mux, mux, list, ratings, signIns, now, log)
 	// limitBodies needs the server's own writer, so it sits outside observe's.
-	public := routeDiscord(routeSignIns(publicCORS(mux), signInGate(mux, signIns, now, log)), discordGate(mux, discord, log))
+	public := routeDiscord(routeSignIns(publicCORS(shown), signInGate(shown, signIns, now, log)), discordGate(mux, discord, log))
 	public = routeMovieHub(public, movieHubGate(mux, hub, log))
 	public = routeTwitch(public, twitchGate(mux, twitch, now, log))
 	routed := recoverPanics(routeAdmin(public, adminGate(mux, admins, log)), mux, log)
@@ -90,7 +97,7 @@ func (b bound) bind(next http.Handler) http.Handler {
 // which the tests, making a handler for each request, would pay each time.
 var routes = sync.OnceValue(func() *http.ServeMux {
 	patterns := bound{}
-	registerRoutes(patterns, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	registerRoutes(patterns, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	mux := http.NewServeMux()
 	for pattern := range patterns {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -156,8 +163,8 @@ func (w *statusWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-func registerRoutes(router ServeMux, ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, now func() time.Time, opts ...Option) {
-	srv := &server{ratings: ratings, admins: admins, signIns: signIns, discord: discord, movieHub: hub, twitch: twitch, visits: visits, images: images, log: log, agreement: runcache.New[Format, analysis.Agreement](), now: now,
+func registerRoutes(router ServeMux, list []features.Feature, ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, now func() time.Time, opts ...Option) {
+	srv := &server{features: list, ratings: ratings, admins: admins, signIns: signIns, discord: discord, movieHub: hub, twitch: twitch, visits: visits, images: images, log: log, agreement: runcache.New[Format, analysis.Agreement](), now: now,
 		exchanges: newLimiter(exchangesPerVisitor, time.Minute), cgeExchanges: newLimiter(cgeExchangesPerMinute, time.Minute)}
 	for _, opt := range opts {
 		opt(srv)
@@ -329,6 +336,7 @@ func writeErrorBody(w http.ResponseWriter, code int, body Error) {
 }
 
 type server struct {
+	features   []features.Feature
 	ratings    Ratings
 	admins     Admins
 	signIns    SignIns

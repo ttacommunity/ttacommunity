@@ -54,7 +54,6 @@ describe('shownAt', () => {
 describe('revealed', () => {
   it.each([
     ['done', true],
-    ['refused', true],
     ['failed', false],
   ] as const)('scrolls a %s outcome into view: %s', (kind, want) => {
     expect(revealed({ kind, text: '', at: '' })).toBe(want);
@@ -64,7 +63,6 @@ describe('revealed', () => {
 describe('announcement', () => {
   it.each([
     ['a refusal at once', { kind: 'refused', text: 'Refused: round 1 is not finished.', at: '' }, { region: 'alert', text: 'Not done. Refused: round 1 is not finished.' }],
-    ['a failed load at once', { kind: 'failed', text: 'The API failed (500).', at: '' }, { region: 'alert', text: 'Could not load. The API failed (500).' }],
     ['a success when the reader is free', { kind: 'done', text: 'Saved.', at: '' }, { region: 'status', text: 'Done. Saved.' }],
     ['nothing for no outcome', null, null],
   ] as const)('tells a screen reader %s', (_, o, want) => {

@@ -18,8 +18,8 @@ func submitting(t *testing.T) (*pgxpool.Pool, *PlayerStore, *RatingsReader, buil
 	alone(t) // submitting needs the challenge list, which is one list for everyone
 	pool, a, p, b := playersFixture(t)
 	withChallengeEntries(t, pool, imported(1, "Old", 40, 1))
-	approved(t, a, p, signedIn(t, p, discordID(b.id("100000000000000001"), b.n("ann"), b.n("Ann")), b.n("ann")), b.n("Ann"))
-	signedIn(t, p, discordID(b.id("100000000000000002"), b.n("bob"), b.n("Bob")), b.n("bob"))
+	approved(t, a, p, addSignedIn(t, pool, discordID(b.id("100000000000000001"), b.n("ann"), b.n("Ann")), b.n("ann")), b.n("Ann"))
+	addSignedIn(t, pool, discordID(b.id("100000000000000002"), b.n("bob"), b.n("Bob")), b.n("bob"))
 	return pool, p, NewRatingsReader(asReader(t, pool)), b
 }
 

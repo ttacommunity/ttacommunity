@@ -13,11 +13,13 @@ import (
 )
 
 // SeasonBracket is a season of a tournament shown as a bracket: its stages as rounds, first to last, or a blitz
-// edition's knockout, which is Live: it changes as results are recorded, not with the run. ThirdPlace is a blitz
+// edition's knockout, which is Live: it changes as results are recorded, not with the run. Stepladder marks a knockout
+// whose top seeds join in later rounds, each alone in a group of the rounds they sit out. ThirdPlace is a blitz
 // knockout's third-place match, kept out of the rounds so that their last is the final; nil for none.
 type SeasonBracket struct {
 	Season     string
 	Live       bool
+	Stepladder bool
 	Rounds     []BracketRound
 	ThirdPlace *BracketGroup
 }
@@ -280,6 +282,14 @@ func bracketFromRows(season string, games []bracketRow) (SeasonBracket, bool) {
 	return got, true
 }
 
+// blitzSideB is a knockout match's second player and their seed, zeros for a bye.
+func blitzSideB(m BlitzMatch) [2]int64 {
+	if m.B == nil {
+		return [2]int64{}
+	}
+	return [2]int64{*m.B, int64(*m.SeedB)}
+}
+
 // blitzBracketOf draws a Blitz edition's knockout as a bracket: its qualifiers by seed, then each knockout round's
 // matches by slot, the winner first once decided, a best of three with each side's points, and the third-place
 // match apart. A Swiss round is no part of it.
@@ -295,7 +305,7 @@ func blitzBracketOf(ed BlitzEdition, edition string) SeasonBracket {
 		}
 		return BracketSeat{Entrant: entrants[id], Name: names[id], Seed: seed}
 	}
-	got := SeasonBracket{Season: edition, Live: true, Rounds: []BracketRound{}}
+	got := SeasonBracket{Season: edition, Live: true, Stepladder: ed.Format.Stepladder, Rounds: []BracketRound{}}
 	for _, rd := range ed.Rounds {
 		if rd.Kind != "knockout" {
 			continue
@@ -304,7 +314,10 @@ func blitzBracketOf(ed BlitzEdition, edition string) SeasonBracket {
 		if len(got.Rounds) == 0 {
 			q := BracketRound{Stage: "Qualifiers", Qualifiers: true, Groups: []BracketGroup{}}
 			for _, m := range matches {
-				for k, side := range [][2]int64{{m.A, int64(*m.SeedA)}, {*m.B, int64(*m.SeedB)}} {
+				for k, side := range [][2]int64{{m.A, int64(*m.SeedA)}, blitzSideB(m)} {
+					if side[0] == 0 {
+						continue
+					}
 					s := seat(side[0], int(side[1]))
 					s.Place = 1
 					q.Groups = append(q.Groups, BracketGroup{Name: fmt.Sprintf("seed %d", side[1]), Number: 2**m.Slot + k + 1, State: "played", Seats: []BracketSeat{s}})
@@ -314,6 +327,12 @@ func blitzBracketOf(ed BlitzEdition, edition string) SeasonBracket {
 		}
 		out := BracketRound{Stage: fmt.Sprintf("Round %d", rd.Number), Groups: []BracketGroup{}}
 		for _, m := range matches {
+			if m.B == nil {
+				s := seat(m.A, *m.SeedA)
+				s.Place = 1
+				out.Groups = append(out.Groups, BracketGroup{Name: "bye", Number: *m.Slot + 1, State: "played", Seats: []BracketSeat{s}})
+				continue
+			}
 			a, b := seat(m.A, *m.SeedA), seat(*m.B, *m.SeedB)
 			switch {
 			case m.BestOf == 3:

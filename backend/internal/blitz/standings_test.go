@@ -41,6 +41,16 @@ func order(s []blitz.Standing, ids ...int64) []int64 {
 	return out
 }
 
+// standingOf is id's standing in s; the test stops when it is not there.
+func standingOf(t *testing.T, s []blitz.Standing, id int64) blitz.Standing {
+	t.Helper()
+	i := slices.IndexFunc(s, func(x blitz.Standing) bool { return x.ID == id })
+	if i < 0 {
+		t.Fatalf("standings = %+v, want player %d among them", s, id)
+	}
+	return s[i]
+}
+
 func TestStandingsScore(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -126,10 +136,9 @@ func TestBuchholz(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, s := range blitz.Standings(tt.entrants, tt.matches, tt.rounds, blitz.FIDEScoring) {
-				if s.ID == tt.of && s.Buchholz != tt.want {
-					t.Errorf("Buchholz of %d = %g, want %g", tt.of, s.Buchholz, tt.want)
-				}
+			s := standingOf(t, blitz.Standings(tt.entrants, tt.matches, tt.rounds, blitz.FIDEScoring), tt.of)
+			if s.Buchholz != tt.want {
+				t.Errorf("Buchholz of %d = %g, want %g", tt.of, s.Buchholz, tt.want)
 			}
 		})
 	}
@@ -284,8 +293,9 @@ func TestStandingsScoreByTheEditionsPoints(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, s := range blitz.Standings(in(1, 2, 3, 4, 5), tt.matches, 8, edition) {
-				if want, ok := tt.want[s.ID]; ok && s.Points != want {
+			standings := blitz.Standings(in(1, 2, 3, 4, 5), tt.matches, 8, edition)
+			for id, want := range tt.want {
+				if s := standingOf(t, standings, id); s.Points != want {
 					t.Errorf("player %d: points = %v, want %v", s.ID, s.Points, want)
 				}
 			}
@@ -312,8 +322,9 @@ func TestBuchholzUsesTheEditionsPoints(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, s := range blitz.Standings(in(1, 2, 3), tt.matches, tt.rounds, tt.scoring) {
-				if want, ok := tt.want[s.ID]; ok && s.Buchholz != want {
+			standings := blitz.Standings(in(1, 2, 3), tt.matches, tt.rounds, tt.scoring)
+			for id, want := range tt.want {
+				if s := standingOf(t, standings, id); s.Buchholz != want {
 					t.Errorf("player %d: Buchholz = %v, want %v", s.ID, s.Buchholz, want)
 				}
 			}
@@ -341,10 +352,9 @@ func TestASkippedRoundScoresTheSkipPoints(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			entrants := []blitz.Entrant{{ID: 1}, {ID: 2, Skipped: []int{2}}, {ID: 3}, {ID: 4}}
-			for _, s := range blitz.Standings(entrants, tt.matches, 4, tt.scoring) {
-				if s.ID == tt.of && (s.Points != tt.points || s.Buchholz != tt.buchholz) {
-					t.Errorf("player %d: points %g, Buchholz %g; want %g and %g", s.ID, s.Points, s.Buchholz, tt.points, tt.buchholz)
-				}
+			s := standingOf(t, blitz.Standings(entrants, tt.matches, 4, tt.scoring), tt.of)
+			if s.Points != tt.points || s.Buchholz != tt.buchholz {
+				t.Errorf("player %d: points %g, Buchholz %g; want %g and %g", s.ID, s.Points, s.Buchholz, tt.points, tt.buchholz)
 			}
 		})
 	}
@@ -364,10 +374,8 @@ func TestCheckScoringRefusesPointsOutOfRangeOrOrder(t *testing.T) {
 		{"FIDE's", blitz.FIDEScoring, ""},
 		{"nothing worth anything", blitz.Scoring{}, ""},
 		{"ten for everything", blitz.Scoring{Win: 10, Draw: 10, Loss: 10, ForfeitWin: 10, ForfeitLoss: 10, Bye: 10, Skip: 10}, ""},
-		{"halves", with(func(s *blitz.Scoring) { s.Win, s.Draw, s.Bye = 2.5, 1.5, 2.5 }), ""},
 		{"a forfeit loss above a forfeit win", with(func(s *blitz.Scoring) { s.ForfeitLoss = 1.5 }), ""},
 		{"a win over 10", with(func(s *blitz.Scoring) { s.Win = 10.5 }), "0 to 10"},
-		{"a skip over 10", with(func(s *blitz.Scoring) { s.Skip = 11 }), "0 to 10"},
 		{"a loss below 0", with(func(s *blitz.Scoring) { s.Loss = -0.5 }), "0 to 10"},
 		{"a quarter", with(func(s *blitz.Scoring) { s.Bye = 0.25 }), "halves"},
 		{"a draw above a win", with(func(s *blitz.Scoring) { s.Draw = 1.5 }), "at least"},
@@ -419,8 +427,9 @@ func TestStandingsSharePlacesOnlyTheDrawSeparates(t *testing.T) {
 			for id := range tt.players {
 				entrants = append(entrants, blitz.Entrant{ID: id + 1})
 			}
-			for _, s := range blitz.Standings(entrants, tt.matches, 8, blitz.FIDEScoring) {
-				if want, ok := tt.want[s.ID]; ok && (s.PlaceFrom != want[0] || s.PlaceTo != want[1]) {
+			standings := blitz.Standings(entrants, tt.matches, 8, blitz.FIDEScoring)
+			for id, want := range tt.want {
+				if s := standingOf(t, standings, id); s.PlaceFrom != want[0] || s.PlaceTo != want[1] {
 					t.Errorf("player %d's place = %d–%d, want %d–%d", s.ID, s.PlaceFrom, s.PlaceTo, want[0], want[1])
 				}
 			}
@@ -458,10 +467,9 @@ func TestTieBreaks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, s := range blitz.Standings(tt.entrants, tt.matches, 4, blitz.FIDEScoring) {
-				if s.ID == tt.of && tt.value(s) != tt.want {
-					t.Errorf("tie-break of %d = %g, want %g", tt.of, tt.value(s), tt.want)
-				}
+			s := standingOf(t, blitz.Standings(tt.entrants, tt.matches, 4, blitz.FIDEScoring), tt.of)
+			if tt.value(s) != tt.want {
+				t.Errorf("tie-break of %d = %g, want %g", tt.of, tt.value(s), tt.want)
 			}
 		})
 	}

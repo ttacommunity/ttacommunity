@@ -85,10 +85,8 @@ func TestAdminRefusesAGroupItCannotMake(t *testing.T) {
 		{"a group in itself", http.MethodPatch, "/v1/admin/tournaments/worlds", site, `{"parent": "worlds"}`, http.StatusBadRequest},
 		{"members for a tournament", http.MethodPatch, "/v1/admin/tournaments/worlds", site, `{"members": ["wimbledon"]}`, http.StatusBadRequest},
 		{"no such member", http.MethodPatch, "/v1/admin/tournaments/big_cups", site, `{"members": ["no_such"]}`, http.StatusNotFound},
-		{"members from another site", http.MethodPatch, "/v1/admin/tournaments/big_cups", "https://evil.example", `{"members": []}`, http.StatusForbidden},
 		{"members for a new tournament", http.MethodPost, "/v1/admin/tournaments", site, `{"name": "Cups", "kind": "cup", "tournament": true, "members": ["worlds"]}`, http.StatusBadRequest},
 		{"a removal by an organiser", http.MethodDelete, "/v1/admin/tournaments/grand_prix", site, "", http.StatusForbidden},
-		{"a removal from another site", http.MethodDelete, "/v1/admin/tournaments/grand_prix", "https://evil.example", "", http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

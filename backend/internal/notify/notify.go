@@ -399,20 +399,6 @@ func runEmbed(n store.Notification, look store.EmbedLook) Embed {
 	return Embed{Title: "Top 10 changes", URL: r.Link, Description: cut(strings.Join(lines, "\n"), maxEmbedText), Color: colour(look.Colour)}
 }
 
-// listEmbed is a month's rating list as a card in look's colour, linking the leaderboard: the month it is named
-// for and its top 10, one a line.
-func listEmbed(n store.Notification, look store.EmbedLook) Embed {
-	title := "The new ratings are out"
-	if month, err := time.Parse("2006-01", n.List.Month); err == nil {
-		title = "The " + month.Format("January 2006") + " ratings are out"
-	}
-	lines := make([]string, len(n.List.Top))
-	for i, name := range n.List.Top {
-		lines[i] = fmt.Sprintf("%d. %s", i+1, discordbot.EscapeMarkdown(name))
-	}
-	return Embed{Title: title, URL: n.Run.Link, Description: cut(strings.Join(lines, "\n"), maxEmbedText), Color: colour(look.Colour)}
-}
-
 // places name a podium's places.
 var places = map[int]string{1: "1st", 2: "2nd", 3: "3rd"}
 
@@ -504,7 +490,11 @@ func signUpsText(n store.Notification) (title, text string, users []string) {
 		format += "s"
 	}
 	if f.KnockoutSize > 0 {
-		format += ", then a knockout of the top " + strconv.Itoa(f.KnockoutSize)
+		finals := ", then a knockout of the top "
+		if f.Stepladder {
+			finals = ", then stepladder finals for the top "
+		}
+		format += finals + strconv.Itoa(f.KnockoutSize)
 	}
 	lines := []string{heading(title, n.Blitz.Link), "Format: " + format}
 	if c := n.Blitz.Closes; c != nil {

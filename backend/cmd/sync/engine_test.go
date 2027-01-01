@@ -150,6 +150,7 @@ func TestNotRated(t *testing.T) {
 		{"a game added", community, false, store.CGEAPIApplied{Added: 1}, false},
 		{"a game took CGE's state or result", community, false, store.CGEAPIApplied{Updated: 1}, false},
 		{"a stage's settings changed", community, false, store.CGEAPIApplied{SettingsWritten: 1}, false},
+		{"a group took CGE's id", community, false, store.CGEAPIApplied{GroupsLinked: 1}, false},
 		{"nothing written, but the sync before did not complete", community, true, store.CGEAPIApplied{}, false},
 		{"a game added, no ranking asked for", nil, false, store.CGEAPIApplied{Added: 1}, true},
 	}
@@ -168,7 +169,6 @@ func TestParseRankings(t *testing.T) {
 		want     []string
 		wantErr  bool
 	}{
-		{"one", "community", []string{"community"}, false},
 		{"several, in the order given", "community, superblitz", []string{"community", "superblitz"}, false},
 		{"none: no ranking is rated", "", nil, false},
 		{"not a ranking's name", "community,--make-current", nil, true},

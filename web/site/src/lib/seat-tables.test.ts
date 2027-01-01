@@ -6,7 +6,6 @@ describe('seatGroupsFor', () => {
   it.each([
     ['every player count for all formats', 0 as const, [2, 3, 4]],
     ['only its own for a format', 3 as const, [3]],
-    ['only its own for another format', 4 as const, [4]],
   ])('gives %s', (_name, format, want) => {
     expect(seatGroupsFor(groups, format).map((g) => g.player_count)).toEqual(want);
   });

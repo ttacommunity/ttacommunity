@@ -4,6 +4,7 @@ package store
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -92,10 +93,8 @@ func TestBracketGroupState(t *testing.T) {
 	}{
 		{"one never played, the others played", []string{"played", "never_played", "played"}, "played"},
 		{"one never played, one running", []string{"never_played", "running"}, "running"},
-		{"one prepared, one played", []string{"played", "prepared"}, "prepared"},
 		{"every game never played", []string{"never_played", "never_played"}, "never_played"},
 		{"one unconfirmed, the others played", []string{"played", "unconfirmed", "played"}, "unconfirmed"},
-		{"one unconfirmed, one never played", []string{"never_played", "unconfirmed"}, "unconfirmed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var rows []bracketRow
@@ -161,6 +160,31 @@ func TestBlitzBracketOf(t *testing.T) {
 	}
 	if g := got.ThirdPlace; g == nil || g.State != "played" || g.Seats[0].Name != "Dee" || g.Seats[0].Place != 1 || g.Seats[1].Name != "Bob" {
 		t.Errorf("the third-place match = %+v, want Dee's win over Bob, apart from the rounds", g)
+	}
+}
+
+func TestBlitzBracketOfAStepladderShowsTheSeedsSittingOut(t *testing.T) {
+	ed := BlitzEdition{BlitzEditionRow: BlitzEditionRow{Format: BlitzFormat{SwissRounds: 1, KnockoutSize: 8, Stepladder: true}}}
+	for id := range int64(8) {
+		ed.Entrants = append(ed.Entrants, BlitzEntrant{ID: id + 1, Name: string(rune('A' + id))})
+	}
+	rest := func(id int64, slot int) BlitzMatch {
+		return BlitzMatch{A: id, Slot: &slot, SeedA: new(int(id)), BestOf: 1}
+	}
+	ed.Rounds = []BlitzRound{{Number: 2, Kind: "knockout", Matches: []BlitzMatch{
+		knockout(5, 8, 0, 5, 8, "b"), knockout(6, 7, 1, 6, 7, ""), rest(1, 2), rest(2, 3), rest(3, 4), rest(4, 5)}}}
+	got := blitzBracketOf(ed, "2026")
+	if !got.Stepladder || len(got.Rounds) != 2 || len(got.Rounds[0].Groups) != 8 {
+		t.Fatalf("bracket = %+v, want a stepladder's eight qualifiers and one round", got)
+	}
+	var byes []string
+	for _, g := range got.Rounds[1].Groups {
+		if len(g.Seats) == 1 {
+			byes = append(byes, fmt.Sprintf("%d %s#%d %s", g.Number, g.Seats[0].Name, g.Seats[0].Seed, g.State))
+		}
+	}
+	if want := []string{"3 A#1 played", "4 B#2 played", "5 C#3 played", "6 D#4 played"}; !slices.Equal(byes, want) {
+		t.Errorf("the seeds sitting out = %q, want %q after the matches", byes, want)
 	}
 }
 

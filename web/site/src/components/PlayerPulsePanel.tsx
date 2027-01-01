@@ -10,6 +10,8 @@ import {
   calibrationBadge,
   calibrationTooltip,
   decayTooltip,
+  shieldTooltip,
+  defaultPulseSeasonSlug,
   fetchPulseLeaderboard,
   fetchPulseMatchesPage,
   fetchPulseSeasons,
@@ -96,7 +98,7 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
       .then((list) => {
         if (!alive) return;
         setSeasons(list);
-        setSeason((cur) => cur || list[0]?.slug || '');
+        setSeason((cur) => cur || defaultPulseSeasonSlug(list));
         setSeasonsReady(true);
       })
       .catch(() => {
@@ -246,6 +248,13 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
                         </>
                       )}
                     </div>
+                    {!row.provisional && row.upset_shield != null && (
+                      <div className="pulse-mode-detail">
+                        <Tip note={shieldTooltip(row.upset_shield, board?.max_upset_shield ?? 10)}>
+                          <span>🛡 Upset Shield {row.upset_shield}/{board?.max_upset_shield ?? 10}</span>
+                        </Tip>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -287,6 +296,13 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
                     <div className="pulse-mode-detail">
                       {pair.games} {pair.games === 1 ? 'game' : 'games'} · <RecordText mode="2v2" row={pair} />
                     </div>
+                    {!pair.provisional && (
+                      <div className="pulse-mode-detail">
+                        <Tip note={shieldTooltip(pair.upset_shield, boards['2v2']?.max_upset_shield ?? 10)}>
+                          <span>🛡 Upset Shield {pair.upset_shield}/{boards['2v2']?.max_upset_shield ?? 10}</span>
+                        </Tip>
+                      </div>
+                    )}
                   </div>
                 </Inset>
               );

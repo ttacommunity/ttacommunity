@@ -107,7 +107,7 @@ func (s *server) GetAdminBlitzEdition(ctx context.Context, req GetAdminBlitzEdit
 	body := AdminBlitzEdition{Tournament: row.Tournament, Name: row.Name, Edition: row.Edition, Format: row.Format, Champion: row.Champion,
 		Points: blitzPoints(ed.Points), FidePoints: ed.Points == blitz.FIDEScoring, Pairing: blitzPairing(ed.Pairing), RanksFixedBy: ranksFixedByOf[RanksFixedBy](ed.RanksFixedBy),
 		Entrants: make([]AdminBlitzEntrant, len(ed.Entrants)), Rounds: make([]AdminBlitzRound, len(ed.Rounds)), Standings: blitzStandings(ed),
-		Organisers: make([]AdminBlitzOrganiser, len(ed.Organisers)), Shown: ed.Shown}
+		Organisers: make([]AdminBlitzOrganiser, len(ed.Organisers)), Shown: ed.Shown, Choice: opponentChoice(ed)}
 	for i, o := range ed.Organisers {
 		body.Organisers[i] = AdminBlitzOrganiser{Member: o.MemberID, Name: o.Name, DiscordName: o.DiscordName}
 	}
@@ -129,9 +129,9 @@ func (s *server) PatchAdminBlitzEdition(ctx context.Context, req PatchAdminBlitz
 		return PatchAdminBlitzEdition400JSONResponse{badRequest400("bad parameter: tournament")}, nil
 	}
 	if req.Body == nil {
-		return PatchAdminBlitzEdition400JSONResponse{badRequest400("a format: swiss_rounds, knockout_size and third_place")}, nil
+		return PatchAdminBlitzEdition400JSONResponse{badRequest400("a format: swiss_rounds, knockout_size, third_place and stepladder")}, nil
 	}
-	f := store.BlitzFormat{SwissRounds: req.Body.SwissRounds, KnockoutSize: req.Body.KnockoutSize, ThirdPlace: req.Body.ThirdPlace}
+	f := store.BlitzFormat{SwissRounds: req.Body.SwissRounds, KnockoutSize: req.Body.KnockoutSize, ThirdPlace: req.Body.ThirdPlace, Stepladder: req.Body.Stepladder}
 	err := s.admins.Change(ctx, func(tx Admins) error {
 		if err := tx.SetBlitzFormat(ctx, req.Tournament, req.Edition, f); err != nil {
 			return err

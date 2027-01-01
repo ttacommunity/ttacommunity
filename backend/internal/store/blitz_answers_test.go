@@ -25,6 +25,9 @@ func TestAnswerError(t *testing.T) {
 		{"best-of-closed", ErrBlitzBestOfClosed},
 		{"bad-best-of", ErrBadBlitzBestOf},
 		{"started", ErrBlitzGameStarted},
+		{"no-choice", ErrBlitzNoChoice},
+		{"undecided", ErrBlitzChoiceEarly},
+		{"bad-choice", ErrBadBlitzChoice},
 	}
 	for _, tt := range tests {
 		if err := answerError(tt.got, "answered"); !errors.Is(err, tt.want) {

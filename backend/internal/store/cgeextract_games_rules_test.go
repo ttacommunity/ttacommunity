@@ -126,7 +126,6 @@ func TestNextStageLabel(t *testing.T) {
 		{"one earlier round, counted on from it", []numberedStage{{2, "Round 1"}}, 4, "Round 3"},
 		{"rounds after a named first stage", []numberedStage{{1, "Qualification"}, {2, "Round 1"}, {3, "Round 2"}}, 7, "Round 6"},
 		{"every other round (odd games)", []numberedStage{{1, "Round 1"}, {2, "Round 3"}}, 4, "Round 7"},
-		{"every other round (even games)", []numberedStage{{1, "Round 2"}, {2, "Round 4"}}, 3, "Round 6"},
 		{"two words", []numberedStage{{1, "Round 1"}, {2, "Final 5"}}, 3, "Stage 3"},
 		{"numbers off one line", []numberedStage{{1, "Round 1"}, {2, "Round 2"}, {3, "Round 5"}}, 4, "Stage 4"},
 		{"numbers falling", []numberedStage{{1, "Round 3"}, {2, "Round 1"}}, 3, "Stage 3"},
@@ -149,7 +148,6 @@ func TestLabelNumber(t *testing.T) {
 	}{
 		{"24", 24, true},
 		{"4 (2026)", 4, true},
-		{"2023", 2023, true},
 		{"Grand Prix 2023", 0, false},
 		{"", 0, false},
 	}

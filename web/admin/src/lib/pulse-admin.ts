@@ -63,6 +63,16 @@ export function parseSealLeadDays(raw: string): number | null {
   return parsed;
 }
 
+/** parseSeasonEndDate validates a datetime-local end value as strictly after startsAtIso and returns its UTC ISO string, or null. */
+export function parseSeasonEndDate(localValue: string, startsAtIso: string): string | null {
+  const trimmed = localValue.trim();
+  if (!trimmed) return null;
+  const end = new Date(trimmed);
+  const startMs = Date.parse(startsAtIso);
+  if (Number.isNaN(end.getTime()) || Number.isNaN(startMs) || end.getTime() <= startMs) return null;
+  return end.toISOString();
+}
+
 /** formatPulseBlockReason turns a stored CGE refusal code into a readable admin label. */
 export function formatPulseBlockReason(reason: string): string {
   if (reason === 'expansion_missing') return 'Missing New Leaders & Wonders expansion';
@@ -116,15 +126,37 @@ export interface SeasonDraft {
   sealLeadDays: string;
 }
 
-/** defaultSeasonDraft returns a ready-to-launch 3-month season starting now, named for the month it starts in. */
-export function defaultSeasonDraft(now: Date = new Date()): SeasonDraft {
-  const end = new Date(now.getTime());
+/** latestFutureSeasonEnd returns the season whose end time is furthest in the future after now, or null if none. */
+export function latestFutureSeasonEnd(
+  seasons: readonly Pick<PulseSeasonInfo, 'name' | 'ends_at'>[],
+  now: Date = new Date(),
+): { name: string; endsAt: Date } | null {
+  let best: { name: string; endsAt: Date } | null = null;
+  const nowMs = now.getTime();
+  for (const s of seasons) {
+    const endMs = Date.parse(s.ends_at);
+    if (Number.isNaN(endMs) || endMs <= nowMs) continue;
+    if (!best || endMs > best.endsAt.getTime()) {
+      best = { name: s.name, endsAt: new Date(endMs) };
+    }
+  }
+  return best;
+}
+
+/** defaultSeasonDraft returns a ready-to-launch 3-month season starting at the latest future season's end (or now). */
+export function defaultSeasonDraft(
+  now: Date = new Date(),
+  existingSeasons: readonly Pick<PulseSeasonInfo, 'name' | 'ends_at'>[] = [],
+): SeasonDraft {
+  const nextAfter = latestFutureSeasonEnd(existingSeasons, now);
+  const start = nextAfter ? new Date(nextAfter.endsAt.getTime()) : new Date(now.getTime());
+  const end = new Date(start.getTime());
   end.setMonth(end.getMonth() + 3);
-  const name = `${now.toLocaleDateString('en-GB', { month: 'long' })} ${now.getFullYear()} season`;
+  const name = `${start.toLocaleDateString('en-GB', { month: 'long' })} ${start.getFullYear()} season`;
   return {
     name,
     slug: slugifySeason(name),
-    startsLocal: toDateTimeLocal(now),
+    startsLocal: toDateTimeLocal(start),
     endsLocal: toDateTimeLocal(end),
     speed: 'superBlitz',
     cardSet: 'mix',

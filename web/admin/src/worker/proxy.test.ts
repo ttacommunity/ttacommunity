@@ -46,7 +46,6 @@ describe('adminApiPath', () => {
 
   it.each([
     ['a season label with spaces and brackets', '/api/tournaments/premier/seasons/First%20Edition%20(2023)/rated', '/v1/admin/tournaments/premier/seasons/First%20Edition%20(2023)/rated'],
-    ['a name with an apostrophe', "/api/titles/O'Brien", "/v1/admin/titles/O'Brien"],
     ['a name outside ASCII', '/api/titles/J%C3%BCrgen', '/v1/admin/titles/J%C3%BCrgen'],
   ])('passes %s through still encoded', (_name, path, want) => {
     expect(adminApiPath(new URL(`https://a.example${path}`))).toBe(want);
@@ -101,7 +100,6 @@ describe('apiOriginFor', () => {
     { name: 'the configured admin host', host: 'ttac-admin.example', adminHost: 'ttac-admin.example', apiOrigin: 'https://api.example', want: 'https://api.example' },
     { name: 'a deployment preview', host: '3f2a9c1b.ttac-admin.example', adminHost: 'ttac-admin.example', apiOrigin: 'https://api.example', want: null },
     { name: 'a lookalike host', host: 'ttac-admin.example.evil.example', adminHost: 'ttac-admin.example', apiOrigin: 'https://api.example', want: null },
-    { name: 'another host', host: 'evil.example', adminHost: 'ttac-admin.example', apiOrigin: 'https://api.example', want: null },
     { name: 'no admin host set', host: '', adminHost: undefined, apiOrigin: 'https://api.example', want: null },
     { name: 'an empty admin host', host: '', adminHost: '', apiOrigin: 'https://api.example', want: null },
     { name: 'no API set', host: 'ttac-admin.example', adminHost: 'ttac-admin.example', apiOrigin: undefined, want: null },

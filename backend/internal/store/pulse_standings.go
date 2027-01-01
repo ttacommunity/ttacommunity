@@ -47,6 +47,7 @@ type PulseLeaderboard struct {
 	CalibrationMaxPerOpponent int
 	ConservativeFactor        float64
 	MaxInactivityTier         int
+	MaxUpsetShield            int
 	Individual                []pulse.StandingRow
 	Pairs                     []pulse.PairStandingRow
 	MatchDeltas               map[pulse.MatchPlayerKey]pulse.MatchDelta
@@ -99,12 +100,14 @@ func (r *RatingsReader) PulsePlayers(ctx context.Context) ([]string, error) {
 }
 
 // pulseBoard is a season's board for one mode as it was rated, with what it was rated from: how many matches had
-// finished, when the last finished or was ruled on, when a team was last renamed, the season's window and seal cutoff, and the hour.
+// finished, when the last finished or was ruled on, when a team was last renamed, the season's window, seal cutoff and
+// sealed state, and the hour.
 type pulseBoard struct {
 	finished             int64
 	changed, teams, hour int64
 	startsAt, endsAt     int64
 	sealLeadDays         int
+	sealed               bool
 	board                PulseLeaderboard
 }
 
@@ -124,7 +127,7 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		        WHERE EXISTS (SELECT FROM pulse_matches m JOIN pulse_match_players a USING (match_id) JOIN pulse_match_players b USING (match_id)
 		                      WHERE m.season_id = se.season_id AND a.player_id = t.player_a_id AND b.player_id = t.player_b_id))
 		FROM pulse_seasons se WHERE $1 = '' OR se.slug = $1
-		ORDER BY se.starts_at DESC LIMIT 1`, slug).Scan(&season, &startsAt, &endsAt, &stamp.sealLeadDays, &stamp.finished, &changed, &teams)
+		ORDER BY ($2::boolean AND se.starts_at <= $3) DESC, se.starts_at DESC LIMIT 1`, slug, !asOf.IsZero(), asOf.UTC()).Scan(&season, &startsAt, &endsAt, &stamp.sealLeadDays, &stamp.finished, &changed, &teams)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseLeaderboard{}, ErrPulseSeasonNotFound
 	}
@@ -133,11 +136,13 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 	}
 	stamp.changed, stamp.teams = changed.UnixNano(), teams.UnixNano()
 	stamp.startsAt, stamp.endsAt = startsAt.UnixNano(), endsAt.UnixNano()
+	effectiveAsOf, sealAt := pulseSealTimes(asOf, startsAt, endsAt, stamp.sealLeadDays)
+	stamp.sealed = !sealAt.IsZero() && !effectiveAsOf.IsZero() && !effectiveAsOf.Before(sealAt)
 	kept, err := r.pulseBoards.GetFresh(season, mode,
 		func(b pulseBoard) bool {
 			return b.finished == stamp.finished && b.changed == stamp.changed && b.teams == stamp.teams &&
 				b.startsAt == stamp.startsAt && b.endsAt == stamp.endsAt && b.sealLeadDays == stamp.sealLeadDays &&
-				b.hour == stamp.hour
+				b.sealed == stamp.sealed && b.hour == stamp.hour
 		},
 		func() (pulseBoard, error) {
 			r.pulseRated.Add(1)
@@ -169,8 +174,8 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 		err = r.pool.QueryRow(ctx, `
 			SELECT season_id, slug, name, starts_at, ends_at, seal_lead_days
 			FROM pulse_seasons
-			ORDER BY starts_at DESC
-			LIMIT 1`,
+			ORDER BY ($1::boolean AND starts_at <= $2) DESC, starts_at DESC
+			LIMIT 1`, !asOf.IsZero(), asOf.UTC(),
 		).Scan(&seasonID, &foundSlug, &foundName, &startsAt, &endsAt, &sealLeadDays)
 	} else {
 		err = r.pool.QueryRow(ctx, `
@@ -232,6 +237,7 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 		CalibrationMaxPerOpponent: standings.CalibrationMaxPerOpponent,
 		ConservativeFactor:        standings.ConservativeFactor,
 		MaxInactivityTier:         standings.MaxInactivityTier,
+		MaxUpsetShield:            standings.MaxUpsetShield,
 		Individual:                standings.Individual,
 		Pairs:                     standings.Pairs,
 		MatchDeltas:               standings.MatchDeltas,

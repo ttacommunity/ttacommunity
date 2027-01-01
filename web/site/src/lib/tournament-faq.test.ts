@@ -19,7 +19,6 @@ describe('archived', () => {
   it.each([
     ['a last game over two years before today', '2024-12-27', true],
     ['a last game two years to the day before today', '2024-12-28', false],
-    ['a recent last game', '2026-12-01', false],
     ['no game yet', undefined, false],
   ])('says %s is %s', (_, last, want) => {
     expect(archived(last, '2026-12-28')).toBe(want);

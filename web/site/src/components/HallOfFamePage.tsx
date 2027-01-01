@@ -5,6 +5,7 @@ import { count } from '@ttac/shared/numbers';
 import { currentRun, hallOfFame } from '@ttac/shared/ratings';
 import { catalogueHref } from '../lib/catalogue-view';
 import { hallFigures } from '../lib/hall-of-fame';
+import CatalogueButton from './CatalogueButton';
 import PlayerLink from './PlayerLink';
 import { TitleBadge } from './PlayerMarks';
 import { legendMark, majorMedals, majorTitles, seriesHref, titleCell } from '../lib/tournament-series';
@@ -118,9 +119,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
                 </Highlight>
               ))}
           </div>
-          <a className="btn-antique" href={catalogueHref('worlds')}>
-            {tr('Rules, seasons & games')} →
-          </a>
+          <CatalogueButton slug="worlds" />
         </Panel>
 
         {rated.map((t) => (

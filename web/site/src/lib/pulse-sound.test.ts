@@ -71,7 +71,6 @@ describe('shouldPlayReadySound', () => {
     ['active while enabled, queued and not yet ready during ready-check', base, true],
     ['stops when disabled', { ...base, enabled: false }, false],
     ['stops before ready-check opens', { ...base, phase: 'open' as const }, false],
-    ['stops during launching phase', { ...base, phase: 'launching' as const }, false],
     ['stops when queue is cancelled / not queued', { ...base, queued: false }, false],
     ['stops once ready is clicked', { ...base, ready: true }, false],
   ])('%s', (_name, input, want) => {

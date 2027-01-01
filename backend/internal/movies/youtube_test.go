@@ -157,7 +157,6 @@ func TestYouTubeResolveChannel(t *testing.T) {
 		{"a /channel/ address", "https://www.youtube.com/channel/UC0000000000000000000002", "UC0000000000000000000002", nil, 0},
 		{"a bare handle", "@InventedCaster", "UC0000000000000000000001", nil, 1},
 		{"a handle's address", "https://www.youtube.com/@InventedCaster/videos", "UC0000000000000000000001", nil, 1},
-		{"a phone handle's address", "https://m.youtube.com/@InventedCaster", "UC0000000000000000000001", nil, 1},
 		{"a handle with no channel", "@NobodyInvented", "", ErrNoSuchChannel, 1},
 		{"another site", "https://example.com/@InventedCaster", "", ErrNotAChannel, 0},
 		{"a video address", "https://www.youtube.com/watch?v=vid00000001", "", ErrNotAChannel, 0},

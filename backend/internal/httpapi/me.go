@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"ttacommunity/backend/internal/features"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -21,7 +22,7 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	}
 	me := Me{Provider: LoginProvider(l.Provider), Username: l.Username, DisplayName: l.DisplayName, Country: nullableText(l.Country), Zone: l.Zone,
 		UnseenMovies: &l.UnseenMovies, UnseenNews: &l.UnseenNews, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady(),
-		RatingDecimals: RatingDecimals(l.RatingDecimals), RatingDelta: ratingDelta}
+		RatingDecimals: RatingDecimals(l.RatingDecimals), RatingDelta: ratingDelta, Features: []string{}}
 	for i, w := range l.Logins {
 		me.Logins[i] = MyLogin{Provider: LoginProvider(w.Provider), Username: w.Username, DisplayName: w.DisplayName, Email: w.Email, OwnsExpansion: w.OwnsExpansion}
 	}
@@ -31,6 +32,11 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if l.AdminRole != "" {
 		role := Role(l.AdminRole)
 		me.AdminRole = &role
+		if keys, err := s.featuresSet(ctx, features.Admins); err != nil {
+			s.log.Error("reading the feature settings failed", "request_id", requestID(ctx), "err", err)
+		} else {
+			me.Features = keys
+		}
 	}
 	return GetMe200JSONResponse{Body: me, Headers: GetMe200ResponseHeaders{CacheControl: cacheNone}}, nil
 }

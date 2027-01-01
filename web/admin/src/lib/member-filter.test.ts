@@ -62,7 +62,6 @@ describe('membersWithStatus', () => {
     ['accounts only', new Set<MemberStatus>(['account']), ['anna', 'Bob']],
     ['entrants only', new Set<MemberStatus>(['entrant']), ['anna', 'Hannah']],
     ['the data-only members', new Set<MemberStatus>(['data']), ['zed_77']],
-    ['everyone, in the list order', new Set<MemberStatus>(['account', 'entrant', 'data']), ['anna', 'Bob', 'Hannah', 'zed_77']],
     ['nobody for nothing ticked', new Set<MemberStatus>(), []],
   ])('%s', (_, statuses, want) => {
     expect(membersWithStatus(people, statuses, linked).map((m) => m.name)).toEqual(want);

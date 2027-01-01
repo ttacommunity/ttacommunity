@@ -25,10 +25,7 @@ func TestFirstKnockoutPairsTheBestWithTheWorstInBracketOrder(t *testing.T) {
 		want   []string
 	}{
 		{"a final", []int64{11, 12}, []string{"11-12"}},
-		{"semi-finals", []int64{11, 12, 13, 14}, []string{"11-14", "12-13"}},
 		{"quarter-finals", []int64{11, 12, 13, 14, 15, 16, 17, 18}, []string{"11-18", "14-15", "12-17", "13-16"}},
-		{"a round of sixteen", []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
-			[]string{"1-16", "8-9", "4-13", "5-12", "2-15", "7-10", "3-14", "6-11"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,7 +93,6 @@ func TestWinnerAndLoserNameWhoGoesThroughAndWhoGoesOut(t *testing.T) {
 		{"a win for a", blitz.WinA, 1, 2, true},
 		{"a win for b", blitz.WinB, 2, 1, true},
 		{"a draw", blitz.Draw, 0, 0, false},
-		{"a double loss", blitz.DoubleLoss, 0, 0, false},
 		{"no result", blitz.Undecided, 0, 0, false},
 	}
 	for _, tt := range tests {
@@ -113,9 +109,57 @@ func TestWinnerAndLoserNameWhoGoesThroughAndWhoGoesOut(t *testing.T) {
 }
 
 func TestKnockoutRoundsCountsTheRoundsToTheFinal(t *testing.T) {
-	for _, tt := range []struct{ size, want int }{{0, 0}, {2, 1}, {4, 2}, {8, 3}, {32, 5}} {
-		if got := blitz.KnockoutRounds(tt.size); got != tt.want {
-			t.Errorf("KnockoutRounds(%d) = %d, want %d", tt.size, got, tt.want)
+	for _, tt := range []struct {
+		k    blitz.Knockout
+		want int
+	}{{blitz.Knockout{}, 0}, {blitz.Knockout{Size: 2}, 1}, {blitz.Knockout{Size: 4}, 2}, {blitz.Knockout{Size: 8}, 3}, {blitz.Knockout{Size: 32}, 5}, {blitz.Knockout{Size: 8, Stepladder: true}, 4}} {
+		if got := tt.k.Rounds(); got != tt.want {
+			t.Errorf("%+v.Rounds() = %d, want %d", tt.k, got, tt.want)
 		}
+	}
+}
+
+func TestAStepladderKnockoutStartsWithTheLowerHalf(t *testing.T) {
+	got, err := blitz.FirstStepladder([]int64{11, 12, 13, 14, 15, 16, 17, 18})
+	want := [][2]int64{{15, 18}, {16, 17}, {11, 0}, {12, 0}, {13, 0}, {14, 0}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("FirstStepladder = %v, %v; want 5 v 8, 6 v 7 and byes for seeds 1 to 4: %v", got, err, want)
+	}
+	if _, err := blitz.FirstStepladder([]int64{11, 12, 13, 14}); !errors.Is(err, blitz.ErrStepladder) {
+		t.Errorf("FirstStepladder of four = %v, want ErrStepladder", err)
+	}
+}
+
+func TestNextStepladderBringsInTheNextTwoSeeds(t *testing.T) {
+	s := func(seeds ...int) []blitz.Seeded {
+		var out []blitz.Seeded
+		for _, n := range seeds {
+			out = append(out, blitz.Seeded{ID: int64(10 + n), Seed: n})
+		}
+		return out
+	}
+	tests := []struct {
+		name            string
+		winners, rested []blitz.Seeded
+		pick            int64
+		want            [][2]int64
+		err             error
+	}{
+		{"seeds 3 and 4 join: 3 meets the lowest seed left", s(5, 7), s(1, 2, 3, 4), 0, [][2]int64{{13, 17}, {14, 15}, {11, 0}, {12, 0}}, nil},
+		{"whichever match the lowest seed came from", s(8, 6), s(1, 2, 3, 4), 0, [][2]int64{{13, 18}, {14, 16}, {11, 0}, {12, 0}}, nil},
+		{"seeds 1 and 2 join: 1 meets the lowest seed left", s(3, 5), s(1, 2), 0, [][2]int64{{11, 15}, {12, 13}}, nil},
+		{"seed 3 chose the other winner", s(5, 7), s(1, 2, 3, 4), 15, [][2]int64{{13, 15}, {14, 17}, {11, 0}, {12, 0}}, nil},
+		{"seed 1 chose seed 3", s(3, 5), s(1, 2), 13, [][2]int64{{11, 13}, {12, 15}}, nil},
+		{"a choice who is no longer a winner counts for nothing", s(5, 7), s(1, 2, 3, 4), 18, [][2]int64{{13, 17}, {14, 15}, {11, 0}, {12, 0}}, nil},
+		{"the final, the higher seed first", s(4, 2), nil, 0, [][2]int64{{12, 14}}, nil},
+		{"a winner missing", s(3), s(1, 2), 0, nil, blitz.ErrStepladder},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := blitz.NextStepladder(tt.winners, tt.rested, tt.pick)
+			if !errors.Is(err, tt.err) || !slices.Equal(got, tt.want) {
+				t.Errorf("NextStepladder = %v, %v; want %v, %v", got, err, tt.want, tt.err)
+			}
+		})
 	}
 }

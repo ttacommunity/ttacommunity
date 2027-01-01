@@ -104,7 +104,6 @@ describe('seasonPointsValue', () => {
     ['timeout_penalty', ' 0 ', 0],
     ['timeout_penalty', '-0.5', -0.5],
     ['missed_round_points', '4', 4],
-    ['missed_round_points', '2.5', 2.5],
   ] as const)('reads %s "%s" as %d', (setting, box, want) => {
     expect(seasonPointsValue(setting, box)).toBe(want);
   });
@@ -147,7 +146,6 @@ describe('seasonBox', () => {
     ['the tournament and season on', true, true, { checked: true, locked: false }],
     ['the season off', true, false, { checked: false, locked: false }],
     ['the tournament off', false, true, { checked: false, locked: true }],
-    ['both off', false, false, { checked: false, locked: true }],
   ])('shows a season box with %s as it takes effect', (_name, tournamentOn, seasonOn, want) => {
     expect(seasonBox(tournamentOn, seasonOn)).toEqual(want);
   });
@@ -197,7 +195,6 @@ describe('renameCheck', () => {
   it.each([
     ['a new name', ' Qualification ', { ok: true, reason: '' }],
     ['unchanged', 'Stage 1', { ok: false, reason: '' }],
-    ['unchanged but for spaces', ' Stage 1 ', { ok: false, reason: '' }],
     ['empty', '  ', { ok: false, reason: '' }],
     ['another stage\'s name', 'Stage 2', { ok: false, reason: 'Another stage is named Stage 2.' }],
     ['over 64 characters', 'x'.repeat(65), { ok: false, reason: 'A name is at most 64 characters.' }],

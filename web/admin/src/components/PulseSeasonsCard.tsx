@@ -8,12 +8,15 @@ import * as req from '../lib/admin-requests';
 import {
   defaultSeasonDraft,
   formatSealLeadDays,
+  latestFutureSeasonEnd,
   MAX_SEAL_LEAD_DAYS,
   parseSealLeadDays,
+  parseSeasonEndDate,
   sealLeadOptionsFor,
   seasonStatus,
   SLOT_INTERVAL_OPTIONS,
   slugifySeason,
+  toDateTimeLocal,
   type AdminPulseSeasonCreate,
   type PulseSeasonInfo,
   type SeasonDraft,
@@ -30,6 +33,8 @@ export default function PulseSeasonsCard() {
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<SeasonDraft>(() => defaultSeasonDraft());
   const [slugEdited, setSlugEdited] = useState(false);
+  const [editingEndSlug, setEditingEndSlug] = useState<string | null>(null);
+  const [editingEndLocal, setEditingEndLocal] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const reload = useCallback(async () => {
@@ -39,6 +44,15 @@ export default function PulseSeasonsCard() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const nowMs = Date.now();
+  const loadedSeasons = seasons.kind === 'ready' ? seasons.data : [];
+  const nextAfter = latestFutureSeasonEnd(loadedSeasons, new Date(nowMs));
+  const setDraftStart = (start: Date) => {
+    const end = new Date(start.getTime());
+    end.setMonth(end.getMonth() + 3);
+    setDraft((d) => ({ ...d, startsLocal: toDateTimeLocal(start), endsLocal: toDateTimeLocal(end) }));
+  };
 
   const handleCreateSeason = async () => {
     const startsAt = new Date(draft.startsLocal);
@@ -80,7 +94,7 @@ export default function PulseSeasonsCard() {
       return;
     }
     setCreating(false);
-    setDraft(defaultSeasonDraft());
+    setDraft(defaultSeasonDraft(new Date(), loadedSeasons));
     setSlugEdited(false);
     setNotice(`Season "${res.data.name}" started! /pulse/ is now active.`);
     await reload();
@@ -124,6 +138,34 @@ export default function PulseSeasonsCard() {
     await reload();
   };
 
+  const handleSaveEndDate = async (slug: string, name: string, startsAt: string, opener: HTMLElement) => {
+    const endsAt = parseSeasonEndDate(editingEndLocal, startsAt);
+    if (endsAt === null) {
+      setNotice('End date must be valid and after the season start date.');
+      return;
+    }
+    const sure = await dialog.confirm(
+      {
+        heading: `Change end date for "${name}"?`,
+        text: `The season will end at ${formatDate(endsAt, zone)}. Calibration seals automatically according to its cutoff setting.`,
+        action: 'Save end date',
+      },
+      opener,
+    );
+    if (!sure) return;
+    setBusy(true);
+    setNotice(null);
+    const res = await req.send<PulseSeasonInfo>(req.updatePulseSeason(slug, { ends_at: endsAt }));
+    setBusy(false);
+    if (!res.ok) {
+      setNotice(res.message);
+      return;
+    }
+    setEditingEndSlug(null);
+    setNotice(`Updated "${name}" end date to ${formatDate(res.data.ends_at, zone)}.`);
+    await reload();
+  };
+
   const handleChangeSealLead = async (slug: string, name: string, sealLeadDays: number, opener: HTMLElement) => {
     const label = formatSealLeadDays(sealLeadDays);
     const sure = await dialog.confirm(
@@ -131,8 +173,8 @@ export default function PulseSeasonsCard() {
         heading: `Change final cutoff for "${name}" to ${label}?`,
         text:
           sealLeadDays === 0
-            ? 'Calibration seals and entries stay open until the season ends.'
-            : `Calibration seals and new entries close ${label} before the season ends.`,
+            ? 'Calibration seals when the season ends.'
+            : `Calibration seals ${label} before the season ends. Everyone can still play.`,
         action: 'Change cutoff',
       },
       opener,
@@ -152,8 +194,6 @@ export default function PulseSeasonsCard() {
     await reload();
   };
 
-  const nowMs = Date.now();
-
   return (
     <>
       {dialog.element}
@@ -170,7 +210,7 @@ export default function PulseSeasonsCard() {
               className="btn-antique"
               onClick={() => {
                 if (!creating) {
-                  setDraft(defaultSeasonDraft());
+                  setDraft(defaultSeasonDraft(new Date(), loadedSeasons));
                   setSlugEdited(false);
                 }
                 setCreating((c) => !c);
@@ -310,6 +350,26 @@ export default function PulseSeasonsCard() {
               <button type="button" className="btn-antique" disabled={busy} onClick={() => void handleCreateSeason()}>
                 Start season
               </button>
+              {nextAfter && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-quiet btn-compact"
+                    disabled={busy}
+                    onClick={() => setDraftStart(nextAfter.endsAt)}
+                  >
+                    Start right after {nextAfter.name}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-quiet btn-compact"
+                    disabled={busy}
+                    onClick={() => setDraftStart(new Date())}
+                  >
+                    Start now
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -344,7 +404,54 @@ export default function PulseSeasonsCard() {
                       <span className="pill">{st}</span>
                     </td>
                     <td>
-                      {formatDate(s.starts_at, zone)} – {formatDate(s.ends_at, zone)}
+                      {st !== 'ended' && editingEndSlug === s.slug ? (
+                        <div className="format-bar-actions">
+                          <input
+                            type="datetime-local"
+                            className="input-antique"
+                            aria-label={`End date for ${s.name} (${zone})`}
+                            value={editingEndLocal}
+                            disabled={busy}
+                            onChange={(e) => setEditingEndLocal(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="btn-antique btn-compact"
+                            disabled={busy}
+                            onClick={(e) => void handleSaveEndDate(s.slug, s.name, s.starts_at, e.currentTarget)}
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-quiet btn-compact"
+                            disabled={busy}
+                            onClick={() => setEditingEndSlug(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          {formatDate(s.starts_at, zone)} – {formatDate(s.ends_at, zone)}
+                          {st !== 'ended' && (
+                            <>
+                              {' '}
+                              <button
+                                type="button"
+                                className="btn-quiet btn-compact"
+                                disabled={busy}
+                                onClick={() => {
+                                  setEditingEndSlug(s.slug);
+                                  setEditingEndLocal(toDateTimeLocal(new Date(s.ends_at)));
+                                }}
+                              >
+                                Edit end
+                              </button>
+                            </>
+                          )}
+                        </>
+                      )}
                     </td>
                     <td>
                       {st === 'ended' ? (

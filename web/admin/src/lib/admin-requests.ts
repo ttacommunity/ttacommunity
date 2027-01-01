@@ -183,6 +183,8 @@ export const setBlitzThreadText = (slug: string, edition: string, text: Schemas[
 export const resetBlitzThreadText = (slug: string, edition: string) => to(`${blitz(slug, edition)}/thread-text`, 'DELETE');
 /** deleteBlitzRound removes a draft round. */
 export const deleteBlitzRound = (slug: string, edition: string, round: number) => to(`${blitz(slug, edition)}/rounds/${round}`, 'DELETE');
+/** swapBlitzOpponents gives each seed joining a stepladder's draft round the other's opponent. */
+export const swapBlitzOpponents = (slug: string, edition: string, round: number) => to(`${blitz(slug, edition)}/rounds/${round}/swap`, 'POST');
 /** recordBlitzGame records, or corrects, game number of a match. */
 export const recordBlitzGame = (slug: string, edition: string, round: number, match: number, number: number, game: Schemas['BlitzGameRecord']) =>
   to(`${blitz(slug, edition)}/rounds/${round}/matches/${match}/games/${number}`, 'PUT', game);
@@ -226,6 +228,14 @@ export const dataSummary = get('/api/data');
 export const syncState = get('/api/sync');
 /** startSync starts a sync with CGE's API now. */
 export const startSync = to('/api/sync', 'POST');
+/** cgeSignUps lists CGE's tournaments whose stages were listed, each with its latest stage's players by status. */
+export const cgeSignUps = get('/api/cge-sign-ups');
+/** cgeSignUpStages gives one of CGE's tournaments with its stages. */
+export const cgeSignUpStages = (tournament: number) => get(`/api/cge-sign-ups/${tournament}`);
+/** cgeSignUpPlayers gives one of CGE's stages with its players and their timeouts. */
+export const cgeSignUpPlayers = (tournament: number, stage: number) => get(`/api/cge-sign-ups/${tournament}/stages/${stage}`);
+/** fetchCgeSignUps starts a read of sign-ups from CGE's API now: of every tournament, of one, or of one stage's players. */
+export const fetchCgeSignUps = (body: Schemas['CgeSignUpsFetch'] = {}) => to('/api/cge-sign-ups/fetch', 'POST', body);
 /** seasonResultsPath is where a season's played games download, as a CSV. */
 export const seasonResultsPath = (slug: string, label: string) => `${season(slug, label)}/results.csv`;
 /** exportPath is where every input table downloads, as a zip. */
@@ -389,6 +399,11 @@ export const createCommunityEdition = (body: Schemas['CommunityEditionItem']) =>
 /** setCommunityEdition updates an edition of the community leaderboard. */
 export const setCommunityEdition = (slug: string, patch: Schemas['CommunityEditionPatch']) =>
   to(`/api/community/editions/${encodeURIComponent(slug)}`, 'PATCH', patch);
+
+/** features lists the site's features admin can hide. */
+export const features = get('/api/features');
+/** setFeature sets who a feature is shown to. */
+export const setFeature = (feature: string, setting: Schemas['FeatureSetting']) => to(`/api/features/${encodeURIComponent(feature)}`, 'PUT', { setting });
 
 const nostradamus = (slug: string) => `/api/nostradamus/${encodeURIComponent(slug)}`;
 /** nostradamusGames lists the Nostradamus games. */

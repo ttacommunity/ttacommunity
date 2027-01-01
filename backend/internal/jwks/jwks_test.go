@@ -9,6 +9,8 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -126,21 +128,74 @@ func TestKeyIsRefused(t *testing.T) {
 	}
 }
 
-func TestAFailedFetchIsNotRetriedAtOnce(t *testing.T) {
+func TestAFailedFetchIsTriedAgainAfterFiveSeconds(t *testing.T) {
 	status := http.StatusServiceUnavailable
 	s, fetches := server(t, func() (int, any) {
 		return status, map[string]any{"keys": []map[string]string{published("key-1")}}
 	})
-	keys := jwks.New(s.URL, s.Client(), func() time.Time { return now })
+	clock := now
+	keys := jwks.New(s.URL, s.Client(), func() time.Time { return clock })
 	if _, err := keys.Key(context.Background(), "key-1"); err == nil {
 		t.Fatal("Key(key-1) while the set is unavailable: nil error, want an error")
 	}
 	status = http.StatusOK
-	if _, err := keys.Key(context.Background(), "key-1"); err == nil {
-		t.Error("Key(key-1) a moment after a failed fetch: nil error, want refused until five minutes pass")
+	clock = now.Add(4 * time.Second)
+	if _, err := keys.Key(context.Background(), "key-1"); err == nil || !strings.Contains(err.Error(), "status 503") {
+		t.Errorf("Key(key-1) four seconds after a failed fetch: error %v, want it to say the fetch failed with status 503", err)
 	}
 	if got := fetches.Load(); got != 1 {
-		t.Errorf("key set fetched %d times, want 1", got)
+		t.Errorf("key set fetched %d times within five seconds, want 1", got)
+	}
+	clock = now.Add(5 * time.Second)
+	if _, err := keys.Key(context.Background(), "key-1"); err != nil {
+		t.Errorf("Key(key-1) five seconds after a failed fetch: %v", err)
+	}
+}
+
+func TestAVisitorLeavingDoesNotStopTheFetch(t *testing.T) {
+	s, _ := server(t, func() (int, any) {
+		return http.StatusOK, map[string]any{"keys": []map[string]string{published("key-1")}}
+	})
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	if _, err := jwks.New(s.URL, s.Client(), func() time.Time { return now }).Key(gone, "key-1"); err != nil {
+		t.Errorf("Key(key-1) for a visitor who left: %v, want the key", err)
+	}
+}
+
+func TestAKnownKeyIsReturnedWhileAFetchHangs(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	var fetches atomic.Int32
+	s, _ := server(t, func() (int, any) {
+		if fetches.Add(1) == 2 {
+			close(started)
+			<-release
+		}
+		return http.StatusOK, map[string]any{"keys": []map[string]string{published("key-1")}}
+	})
+	var minutes atomic.Int64
+	keys := jwks.New(s.URL, s.Client(), func() time.Time { return now.Add(time.Duration(minutes.Load()) * time.Minute) })
+	if _, err := keys.Key(context.Background(), "key-1"); err != nil {
+		t.Fatalf("Key(key-1): %v", err)
+	}
+	minutes.Store(6)
+	var calls sync.WaitGroup
+	defer calls.Wait()
+	defer close(release)
+	calls.Go(func() { _, _ = keys.Key(context.Background(), "unknown") })
+	<-started
+	known := make(chan error, 1)
+	calls.Go(func() {
+		_, err := keys.Key(context.Background(), "key-1")
+		known <- err
+	})
+	select {
+	case err := <-known:
+		if err != nil {
+			t.Errorf("Key(key-1) while a fetch hangs: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("Key(key-1) waited for another key's fetch, want it at once")
 	}
 }
 

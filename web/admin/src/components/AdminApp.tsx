@@ -29,10 +29,12 @@ import DiscordBotPanel from './DiscordBotPanel';
 import CommunityPanel from './CommunityPanel';
 import BlitzPanel from './BlitzPanel';
 import SeedingPanel from './SeedingPanel';
+import CgeSignUpsPanel from './CgeSignUpsPanel';
 import PulsePanel from './PulsePanel';
 import ChallengesPanel from './ChallengesPanel';
 import NostradamusPanel from './NostradamusPanel';
 import MembersPanel from './MembersPanel';
+import FeaturesPanel from './FeaturesPanel';
 import FeedbackPanel from './FeedbackPanel';
 import AuditPanel from './AuditPanel';
 import MoviesPanel from './MoviesPanel';
@@ -118,6 +120,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <BlitzPanel editions={blitz} />;
     case 'seeding':
       return <SeedingPanel />;
+    case 'signups':
+      return <CgeSignUpsPanel />;
     case 'pulse':
       return <PulsePanel />;
     case 'nostradamus':
@@ -157,6 +161,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <NotificationsPanel />;
     case 'bot':
       return <DiscordBotPanel />;
+    case 'features':
+      return <FeaturesPanel />;
     case 'audit':
       return <AuditPanel />;
 

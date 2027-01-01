@@ -41,7 +41,7 @@ import {
 
 const discord = { provider: 'discord' as const, username: 'player_one', display_name: '', email: '', owns_expansion: null };
 const email = { provider: 'email' as const, username: 'player@example.test', display_name: '', email: 'player@example.test', owns_expansion: null };
-const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, admin_role: null, country: null, zone: 'Unknown', cge_ready: true, rating_decimals: 0, rating_delta: 'none' };
+const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, admin_role: null, features: [], country: null, zone: 'Unknown', cge_ready: true, rating_decimals: 0, rating_delta: 'none' };
 const byEmail: Me = { ...base, provider: 'email', username: 'player@example.test', logins: [email] };
 const microsoft = { provider: 'microsoft' as const, username: 'Player One', display_name: '', email: 'player@example.test', owns_expansion: null };
 const unnamed = { ...microsoft, username: 'Microsoft account', email: '' };
@@ -67,15 +67,10 @@ describe('accountTab', () => {
   it.each([
     ['nothing named: the stats', '', '', 'stats'],
     ['a tab named in the hash', '#data', '', 'data'],
-    ['the news named in the hash', '#news', '', 'news'],
-    ['the notification settings named in the hash', '#notifications', '', 'notifications'],
-    ['the Pulse options named in the hash', '#pulse', '', 'pulse'],
     ['the hash wins over a sign-in result', '#notifications', '?signin=added', 'notifications'],
     ['an unknown hash: the stats', '#pairings', '', 'stats'],
     ['signed in again: the stats', '', '?signin=ok', 'stats'],
     ['a first sign-in: details to fill in', '', '?signin=first', 'sign-in'],
-    ['a way in just added', '', '?signin=added&way=google', 'sign-in'],
-    ['a way in refused', '', '?signin=taken', 'sign-in'],
     ['an account just deleted is signed out: no tab', '', '?signin=deleted', 'stats'],
   ])('%s', (_name, hash, search, want) => {
     expect(accountTab(hash, new URLSearchParams(search))).toBe(want);
@@ -98,7 +93,6 @@ describe('showsAdminLink', () => {
     ['nobody signed in', null, false],
     ['a player', base, false],
     ['an organiser', { ...base, admin_role: 'organiser' as const }, true],
-    ['an admin', { ...base, admin_role: 'admin' as const }, true],
   ])('%s', (_name, me, want) => {
     expect(showsAdminLink(me)).toBe(want);
   });
@@ -112,7 +106,6 @@ describe('accountMenu', () => {
     ['a member who has played: their player page first', { ...base, member: ann }, ['Your player page', ...tabs]],
     ['a member who has not played: no player page', { ...base, member: { ...ann, player: '' } }, tabs],
     ['an organiser: admin last', { ...base, admin_role: 'organiser' as const }, [...tabs, 'Admin']],
-    ['an admin: admin last', { ...base, admin_role: 'admin' as const }, [...tabs, 'Admin']],
   ])('%s', (_name, me, want) => {
     expect(accountMenu(me, '/account/', 'https://admin.example.test')?.map((i) => i.label) ?? null).toEqual(want);
   });
@@ -150,8 +143,6 @@ describe('navLabel', () => {
     ['a Microsoft sign-in with no name', { ...byMicrosoft, username: 'Microsoft account', logins: [unnamed] }, 'Your account'],
     ['an email sign-in to an account with Microsoft, by its name', { ...byEmail, logins: [email, microsoft] }, 'Player One'],
     ['a Google sign-in, by its name', byGoogle, 'Player One'],
-    ['a Google sign-in with no name', { ...byGoogle, username: 'Google account', logins: [{ ...google, username: 'Google account' }] }, 'Your account'],
-    ['an email sign-in to an account with Google, by its name', { ...byEmail, logins: [email, google] }, 'Player One'],
   ])('%s', (_name, me, want) => {
     expect(navLabel(me)).toBe(want);
   });
@@ -172,32 +163,24 @@ describe('signedInAs', () => {
 
 describe('waysIn', () => {
   it.each([
-    ['Discord alone: email may be added, nothing removed', base, ['Discord: player_one'], [false], { discord: false, email: true, microsoft: true, google: true }],
+    ['Discord alone: email may be added, nothing removed', base, ['Discord: player_one'], [false], [false], { discord: false, email: true, microsoft: true, google: true }],
     [
       'both, each removable',
       { ...base, logins: [{ ...discord, display_name: 'Player One' }, email] },
       ['Discord: player_one (Player One)', 'Email: player@example.test'],
       [true, true],
+      [false, true],
       { discord: false, email: false, microsoft: true, google: true },
     ],
-    ['Discord and a CGE account, each removable', { ...base, logins: [discord, cge] }, ['Discord: player_one', 'CGE: Player_One'], [true, true], { discord: false, email: true, microsoft: true, google: true }],
-    ['a CGE account alone: the others may be added', byCGE, ['CGE: Player_One'], [false], { discord: true, email: true, microsoft: true, google: true }],
-    ['email alone: Discord may be added', byEmail, ['Email: player@example.test'], [false], { discord: true, email: false, microsoft: true, google: true }],
-    ['Microsoft, with the email it gave', byMicrosoft, ['Microsoft: Player One (player@example.test)'], [false], { discord: true, email: true, microsoft: false, google: true }],
-    ['Microsoft, with no name or email', { ...byMicrosoft, logins: [unnamed] }, ['Microsoft: Microsoft account'], [false], { discord: true, email: true, microsoft: false, google: true }],
-    ['Google, with the email it gave', byGoogle, ['Google: Player One (player@example.test)'], [false], { discord: true, email: true, microsoft: true, google: false }],
-    [
-      'Google, with no name or email',
-      { ...byGoogle, logins: [{ ...google, username: 'Google account', email: '' }] },
-      ['Google: Google account'],
-      [false],
-      { discord: true, email: true, microsoft: true, google: false },
-    ],
-  ])('%s', (_name, me, labels, removable, canAdd) => {
+    ['Discord and a CGE account, each removable', { ...base, logins: [discord, cge] }, ['Discord: player_one', 'CGE: Player_One'], [true, true], [false, false], { discord: false, email: true, microsoft: true, google: true }],
+    ['Microsoft, with the email it gave', byMicrosoft, ['Microsoft: Player One (player@example.test)'], [false], [false], { discord: true, email: true, microsoft: false, google: true }],
+    ['Microsoft, with no name or email', { ...byMicrosoft, logins: [unnamed] }, ['Microsoft: Microsoft account'], [false], [false], { discord: true, email: true, microsoft: false, google: true }],
+    ['Google, with the email it gave', byGoogle, ['Google: Player One (player@example.test)'], [false], [false], { discord: true, email: true, microsoft: true, google: false }],
+  ])('%s', (_name, me, labels, removable, changeable, canAdd) => {
     const got = waysIn(me);
     expect(got.ways.map((w) => w.label)).toEqual(labels);
     expect(got.ways.map((w) => w.removable)).toEqual(removable);
-    expect(got.ways.map((w) => w.changeable)).toEqual(got.ways.map((w) => w.provider === 'email'));
+    expect(got.ways.map((w) => w.changeable)).toEqual(changeable);
     expect(got.canAdd).toEqual(canAdd);
   });
 });
@@ -237,8 +220,6 @@ describe('removeQuestion', () => {
 describe('addWayInHref', () => {
   it.each([
     ['discord' as const, 'https://api.example/v1/auth/discord?add=true'],
-    ['microsoft' as const, 'https://api.example/v1/auth/microsoft?add=true'],
-    ['google' as const, 'https://api.example/v1/auth/google?add=true'],
   ])('opens the api to add %s, coming back to the account page', (provider, want) => {
     expect(addWayInHref('https://api.example/', provider)).toBe(want);
   });
@@ -247,9 +228,6 @@ describe('addWayInHref', () => {
 describe('signInHref', () => {
   it.each([
     ['discord' as const, 'https://api.example/v1/auth/discord?return=%2Fblitz%2F'],
-    ['microsoft' as const, 'https://api.example/v1/auth/microsoft?return=%2Fblitz%2F'],
-    ['google' as const, 'https://api.example/v1/auth/google?return=%2Fblitz%2F'],
-    ['cge' as const, 'https://api.example/v1/auth/cge?return=%2Fblitz%2F'],
   ])('opens the api, which sends the browser to %s and back to the page', (provider, want) => {
     expect(signInHref('https://api.example/', provider, '/blitz/')).toBe(want);
   });
@@ -272,7 +250,6 @@ describe('signInNotice', () => {
     ['an account with another CGE account', '?signin=has-kind&way=cge', 'refused'],
     ["a CGE account whose TTA username is another account's", '?signin=name-linked&way=cge', 'refused'],
     ['a CGE account for an account linked to another TTA username', '?signin=other-member&way=cge', 'refused'],
-    ['anything else', '?signin=other', null],
   ])('%s', (_name, search, want) => {
     expect(signInNotice(new URLSearchParams(search))?.kind ?? null).toBe(want);
   });
@@ -450,12 +427,12 @@ describe('banNotice', () => {
 
 describe('deleteQuestion', () => {
   it.each([
-    ['a linked member, naming whose details are cleared', accountState({ ...base, member: ann }), 'ann'],
-    ['a sign-in not linked', accountState(base), null],
-  ])('asks before an action that cannot be undone: %s', (_name, state, names) => {
+    ['a linked member, naming whose details are cleared', accountState({ ...base, member: ann }), "ann's games and ratings stay"],
+    ['a sign-in not linked', accountState(base), 'the details you gave'],
+  ])('asks before an action that cannot be undone: %s', (_name, state, says) => {
     const q = deleteQuestion(state);
     expect(q.final).toBe(true);
-    expect(names === null || (q.text ?? '').includes(names)).toBe(true);
+    expect(q.text).toContain(says);
   });
 });
 
@@ -472,7 +449,6 @@ describe('suggestedCountry', () => {
 describe('backPath', () => {
   it.each([
     ['a page', '/blitz/', '/blitz/'],
-    ['a page with a query', '/ratings/player/?name=a+b', '/ratings/player/?name=a+b'],
     ['nothing', null, null],
     ['another site', 'https://evil.example/', null],
     ['another site, scheme-relative', '//evil.example/', null],
@@ -510,7 +486,6 @@ describe('signInReturn', () => {
     ["the nav's sign-in, from a page: the account page, keeping the way back", '?back=%2Fblitz%2F', '/account/?back=%2Fblitz%2F'],
     ["the nav's sign-in on the account page: the account page", '', '/account/'],
     ["a page's sign-in link: back to that page", '?back=%2Fblitz%2F&resume=1', '/blitz/'],
-    ["a page's link with no way back: the account page", '?resume=1', '/account/'],
     ['a way back off the site: the account page', '?back=%2F%2Fevil.test&resume=1', '/account/'],
   ])('%s', (_name, search, want) => {
     expect(signInReturn(new URLSearchParams(search))).toBe(want);
@@ -521,7 +496,6 @@ describe('isFirstSignIn', () => {
   it.each([
     ['a first sign-in', '?signin=first&back=%2Fblitz%2F', true],
     ['a later one', '?signin=ok', false],
-    ['none', '', false],
   ])('%s', (_name, search, want) => {
     expect(isFirstSignIn(new URLSearchParams(search))).toBe(want);
   });

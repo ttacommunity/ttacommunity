@@ -1,5 +1,6 @@
 // Command sync keeps the ratings database up to date with CGE: it fetches the tournaments shared with our
-// application from CGE's API and loads them, then anonymises the players who deleted their CGE account.
+// application from CGE's API and loads them, anonymises the players who deleted their CGE account, and reads
+// the players of CGE's stages.
 package main
 
 import (
@@ -29,6 +30,10 @@ type options struct {
 	names, apply bool
 	rankings     []string
 	keep         int
+	// signUps reads the sign-ups alone; errs takes an error the sync goes on after.
+	signUps bool
+	ask     signUpsAsk
+	errs    io.Writer
 }
 
 func main() {
@@ -41,15 +46,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, "usage: sync [-all] [-since <day or time>] [-names] [-apply]\n"+
+		fmt.Fprint(stderr, "usage: sync [-all] [-since <day or time>] [-names] [-apply]\n       sync -sign-ups [-tournament <id> [-stage <number>]] [-apply]\n"+
 			"Fetch the tournaments shared with our application from CGE's API, those changed since the last sync, and load them;\n"+
-			"then anonymise the players who deleted their CGE account. When the load changed a game or a stage's settings,\n"+
-			"rate each ranking with the engine and publish the run. Last, delete the old runs. It writes only with -apply.\n"+
+			"then anonymise the players who deleted their CGE account. When the load changed a game or a stage's settings, or gave a group CGE's id,\n"+
+			"rate each ranking with the engine and publish the run. Then delete the old runs, and last list CGE's stages and read the players of those taking players.\n"+
+			"With -sign-ups it reads those players alone; with -tournament, of that one of CGE's tournaments, and with -stage of\n"+
+			"that one stage, finished or not. It writes only with -apply.\n"+
 			"Needs RATINGS_DATABASE_URL, CGE_CLIENT_ID and CGE_CLIENT_SECRET; and to rate, ENGINE_CRONJOB (in the cluster)\n"+
 			"or ENGINE_DIR (the engine's folder, to run it here with uv).\n")
 		fs.PrintDefaults()
 	}
-	var o options
+	o := options{errs: stderr}
+	fs.BoolVar(&o.signUps, "sign-ups", false, "read only the players of CGE's stages: no game is loaded and nothing is rated")
+	fs.IntVar(&o.ask.tournament, "tournament", 0, "with -sign-ups: read only this tournament, by CGE's id, changed or not")
+	fs.IntVar(&o.ask.stage, "stage", 0, "with -sign-ups and -tournament: read the players of this stage, by its number, whatever its state")
 	since := fs.String("since", "", "read what changed since a day (2026-11-03) or a time with its zone (2026-11-03T18:00:00Z), not since the last sync")
 	fs.BoolVar(&o.all, "all", false, "list every tournament again, not only those changed: the daily sync, for what CGE does not report as a change")
 	fs.BoolVar(&o.names, "names", false, "list the tournaments and players' logins the database lacks and the games held back, not only count them")
@@ -70,6 +80,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if o.rankings, err = parseRankings(*rankings); err != nil {
 			fmt.Fprintln(stderr, err)
 		}
+	}
+	if err == nil && (o.ask.tournament < 0 || o.ask.stage < 0 || o.ask.tournament != 0 && !o.signUps || o.ask.stage != 0 && o.ask.tournament == 0) {
+		err = errors.New("-tournament goes with -sign-ups, and -stage with -tournament; both are numbers from 1")
+		fmt.Fprintln(stderr, err)
 	}
 	if err == nil && o.keep < 0 {
 		err = errors.New("-keep is below 0")
@@ -99,7 +113,7 @@ func syncFromEnv(w io.Writer, o options, now func() time.Time) error {
 	if err != nil {
 		return err
 	}
-	if eng == nil && o.apply && len(o.rankings) > 0 {
+	if eng == nil && o.apply && len(o.rankings) > 0 && !o.signUps {
 		return errors.New("neither ENGINE_CRONJOB nor ENGINE_DIR is set, so no ranking can be rated: set one, or pass -rankings \"\"")
 	}
 	app, err := cge.NewApp(cge.Config{ClientID: id, ClientSecret: secret}, &http.Client{Timeout: 2 * time.Minute}, wait)
@@ -123,10 +137,12 @@ func syncFromEnv(w io.Writer, o options, now func() time.Time) error {
 type cgeAPI interface {
 	cgeSource
 	deletedSource
+	signUpsSource
 }
 
 // syncCGE syncs pool's database with src and writes the summary to w. It refuses a database whose schema is
-// behind the code, and a second sync while one is going. With o.apply it records the sync, complete or failed.
+// behind the code, and a second sync while one is going. With o.apply it records the sync, complete or failed;
+// one of the sign-ups alone (o.signUps) is not recorded, so the next sync still reads what changed since the last.
 func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgxpool.Pool, o options, now func() time.Time) error {
 	pending, err := store.PendingRatingsMigrations(ctx, pool)
 	if err != nil {
@@ -134,6 +150,19 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 	}
 	if len(pending) > 0 {
 		return fmt.Errorf("the database's schema is behind this code (%d migrations not applied): apply them first", len(pending))
+	}
+	if o.signUps {
+		if o.apply {
+			release, err := store.LockCGESync(ctx, pool)
+			if err != nil {
+				return err
+			}
+			defer release()
+		}
+		if err := signUps(ctx, w, src, pool, o.ask, o.apply, now); err != nil {
+			return fmt.Errorf("reading sign-ups: %w", err)
+		}
+		return nil
 	}
 	last, owed, err := store.LastCGESync(ctx, pool)
 	if err != nil {
@@ -164,8 +193,8 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 	return errors.Join(err, store.FinishCGESync(end, pool, id, now(), err == nil))
 }
 
-// steps runs a sync's steps in order, stopping at the first that fails, writing its summary to w and recording
-// each step there as it starts. owed means the last sync did not complete, so what it loaded is rated now
+// steps runs a sync's steps in order, stopping at the first that fails (but the sign-ups, read last, whose
+// failure it only reports), writing its summary to w and recording each step there as it starts. owed means the last sync did not complete, so what it loaded is rated now
 // whatever this one loads.
 func steps(ctx context.Context, w *progress, src cgeAPI, eng engine, pool *pgxpool.Pool, since, asked time.Time, owed bool, o options, now func() time.Time) error {
 	loaded, gone, err := loadTournaments(ctx, w, src, pool, since, asked, o.names, o.apply, now)
@@ -190,6 +219,17 @@ func steps(ctx context.Context, w *progress, src cgeAPI, eng engine, pool *pgxpo
 	w.start(ctx, stepCleanUp)
 	if err := cleanUp(ctx, w, pool, o.keep, o.apply); err != nil {
 		return fmt.Errorf("deleting old runs: %w", err)
+	}
+	w.start(ctx, stepSignUps)
+	if err := signUps(ctx, w, src, pool, signUpsAsk{}, o.apply, now); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("reading sign-ups: %w", err)
+		}
+		// The games are loaded and rated by now: the sync completes, and the next one reads the sign-ups again.
+		fmt.Fprintln(w, "the sign-ups were not read: the job's log has the error")
+		if o.errs != nil {
+			fmt.Fprintln(o.errs, "sync: reading sign-ups:", err)
+		}
 	}
 	return nil
 }

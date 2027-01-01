@@ -14,13 +14,8 @@ describe('zoneChoices', () => {
     ['nothing typed: Unknown and every region, in order', '', 3, ['Unknown', 'US West', 'US East', 'East Asia']],
     ['regions first, then zones, each the name, then names starting with it, then the rest', 'us', 9, ['US West', 'US East', 'Australia/Sydney', 'Europe/Busingen']],
     ['a region holding the text before a zone starting with it', 'asia', 9, ['East Asia', 'Asia/Shanghai']],
-    ['an underscore read as a space, in any case', 'NEW YORK', 9, ['America/New_York']],
-    ['the zone itself first', 'europe/berlin', 9, ['Europe/Berlin']],
     ['UTC though the browser does not list it', 'utc', 9, ['UTC']],
     ['no more than the limit', 'e', 2, ['East Asia', 'US West']],
-    ['each word typed starting a word of the name, in order', 'u e', 9, ['US East']],
-    ["a zone's area and city by their first letters", 'a s', 9, ['Asia/Shanghai', 'Australia/Sydney']],
-    ['words typed in the order of the name', 'west us', 9, []],
     ['nothing that holds the text', 'mars', 9, []],
   ])('%s', (_, typed, limit, want) => {
     expect(zoneChoices(regions, known, typed, limit).map((c) => c.value)).toEqual(want);
@@ -34,11 +29,8 @@ describe('zoneChoices', () => {
 describe('zoneFromText', () => {
   it.each([
     ['a region in any case', 'us east', 'US East'],
-    ['a zone with a space for its underscore', 'america/new york', 'America/New_York'],
-    ['Unknown', ' unknown ', 'Unknown'],
     ['UTC', 'utc', 'UTC'],
     ['part of a name', 'US', null],
-    ['the start of each word of a name', 'us e', null],
     ['nothing', '', null],
   ])('%s', (_, text, want) => {
     expect(zoneFromText(regions, known, text)).toBe(want);

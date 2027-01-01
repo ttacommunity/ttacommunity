@@ -30,7 +30,29 @@ const (
 	MaxInactivityTier = 5
 	// MaxInactivityTierFFA is the lower maximum inactivity tier for less populated 3p and 4p tracks.
 	MaxInactivityTierFFA = 3
+	// UpsetShieldMinExpected is the expected win probability (E >= 0.90) above which a matchup counts as heavy favorite for Upset Shield.
+	UpsetShieldMinExpected = 0.90
+	// UpsetShieldMax is the maximum Upset Shield charges a player or fixed pair can bank per mode track.
+	UpsetShieldMax = 10
+	// UpsetShieldMaxSpend is the maximum Upset Shield charges consumed by a single upset loss.
+	UpsetShieldMaxSpend = 5
+	// UpsetShieldMitigationPerCharge is the upset-loss weight reduction per spent charge (up to 50% at 5 charges).
+	UpsetShieldMitigationPerCharge = 0.10
+	// UpsetShieldMaxMitigation is the maximum upset-loss reduction (50%, matching 5 spent charges).
+	UpsetShieldMaxMitigation = float64(UpsetShieldMaxSpend) * UpsetShieldMitigationPerCharge
 )
+
+// PostSealUncalProtection returns the free post-seal upset-loss mitigation fraction for a calibrated player
+// facing an opponent with calCredits out of calTarget credits: 50% * (1 - calCredits/calTarget), clamped to [0, 0.50].
+func PostSealUncalProtection(calCredits, calTarget int) float64 {
+	if calTarget <= 0 || calCredits >= calTarget {
+		return 0
+	}
+	if calCredits <= 0 {
+		return UpsetShieldMaxMitigation
+	}
+	return UpsetShieldMaxMitigation * (1.0 - float64(calCredits)/float64(calTarget))
+}
 
 // CalibrationThresholdForMode returns 3 for 4p, 4 for 3p, and 5 for overall/1v1/2v2.
 func CalibrationThresholdForMode(mode MatchMode) int {
@@ -124,6 +146,8 @@ type MatchDelta struct {
 	Delta             float64
 	ConservativeDelta float64
 	Provisional       bool
+	ShieldDelta       int
+	ShieldAfter       int
 }
 
 const (
@@ -161,6 +185,7 @@ type StandingRow struct {
 	ConservativeRating   float64
 	InactivityTier       int
 	InactivityPenalty    float64
+	UpsetShield          *int
 	ModeBonus            float64
 	ModePrimary          *string
 	Mode1v1Score         *float64
@@ -198,6 +223,7 @@ type PairStandingRow struct {
 	ConservativeRating   float64
 	InactivityTier       int
 	InactivityPenalty    float64
+	UpsetShield          int
 	Provisional          bool
 	CalibrationGames     int
 	CalibrationTarget    int
@@ -218,6 +244,7 @@ type SeasonStandings struct {
 	CalibrationMaxPerOpponent int
 	ConservativeFactor        float64
 	MaxInactivityTier         int
+	MaxUpsetShield            int
 	// Settled is false when the calibration solver hit its limit of rounds before the priors stopped moving.
 	Settled bool
 }
@@ -244,6 +271,7 @@ type ratingState struct {
 	hasRD          bool
 	lastPlayed     time.Time
 	inactivityTier int
+	upsetShield    int
 	places         [4]int
 }
 
@@ -350,7 +378,7 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 		}
 		indivPriors, pairPriors, looIndiv, looPairs, settled := solveCalibratedPriors(preSeal, nil, maxTier, calTarget, maxPerOpp, true)
 		pass := runPass(true, true, preSeal, updateGlicko2, indivPriors, pairPriors, looIndiv, looPairs, nil, false, true, maxTier, calTarget, maxPerOpp)
-		applyForwardMatches(&pass, postSeal, updateGlicko2, maxTier, calTarget)
+		applyForwardMatches(&pass, postSeal, updateGlicko2, maxTier, calTarget, maxPerOpp)
 		standings := buildStandings(mode, pass, nil, nil, nil, asOf, maxTier, calTarget, maxPerOpp)
 		standings.Settled = settled
 		return standings
@@ -705,16 +733,96 @@ func updateGlicko2(st *ratingState, opps []oppOutcome) {
 	st.vol = vol
 }
 
+func expectedOutcomeScore(st *ratingState, o oppOutcome) float64 {
+	muSelf := (st.rating - 1500.0) / glickoScale
+	if o.hasSelfRating {
+		muSelf = (o.selfRating - 1500.0) / glickoScale
+	}
+	muJ := (o.rating - 1500.0) / glickoScale
+	g := glickoG(o.rd / glickoScale)
+	ts := o.teamScale
+	if ts == 0 {
+		ts = 1.0
+	}
+	return 1.0 / (1.0 + math.Exp(-ts*g*(muSelf-muJ)))
+}
+
+// applyUpsetShield updates a calibrated player's shield charges and applies both free post-seal
+// upset protection (against uncalibrated opponents) and banked heavy-favorite shield mitigation.
+func applyUpsetShield(st *ratingState, opps []oppOutcome, calTarget int) ([]oppOutcome, int, int) {
+	if st.calCredits < calTarget || len(opps) == 0 {
+		return opps, 0, st.upsetShield
+	}
+	var upsetIdxs []int
+	hasFreeLoss := false
+	wonHeavy := false
+	for i, o := range opps {
+		if o.score == 0.0 && o.freeProtection > 0 {
+			hasFreeLoss = true
+		}
+		if expectedOutcomeScore(st, o) < UpsetShieldMinExpected {
+			continue
+		}
+		if o.score == 0.0 && o.freeProtection < UpsetShieldMaxMitigation {
+			upsetIdxs = append(upsetIdxs, i)
+		} else if o.score == 1.0 {
+			wonHeavy = true
+		}
+	}
+	spent := 0
+	if len(upsetIdxs) > 0 && st.upsetShield > 0 {
+		maxGap := 0.0
+		for _, idx := range upsetIdxs {
+			if gap := UpsetShieldMaxMitigation - opps[idx].freeProtection; gap > maxGap {
+				maxGap = gap
+			}
+		}
+		maxUseful := int(math.Ceil(maxGap/UpsetShieldMitigationPerCharge - 1e-9))
+		spent = min(st.upsetShield, min(UpsetShieldMaxSpend, maxUseful))
+		st.upsetShield -= spent
+	}
+	if hasFreeLoss || spent > 0 {
+		adjusted := slices.Clone(opps)
+		for i, o := range adjusted {
+			if o.score != 0.0 {
+				continue
+			}
+			mit := o.freeProtection
+			if spent > 0 && slices.Contains(upsetIdxs, i) {
+				mit = min(UpsetShieldMaxMitigation, mit+float64(spent)*UpsetShieldMitigationPerCharge)
+			}
+			if mit > 0 {
+				w := adjusted[i].weight
+				if w == 0 {
+					w = 1.0
+				}
+				adjusted[i].weight = w * (1.0 - mit)
+			}
+		}
+		if len(upsetIdxs) == 0 && wonHeavy && st.upsetShield < UpsetShieldMax {
+			st.upsetShield++
+			return adjusted, 1, st.upsetShield
+		}
+		return adjusted, -spent, st.upsetShield
+	}
+	if len(upsetIdxs) == 0 && wonHeavy && st.upsetShield < UpsetShieldMax {
+		st.upsetShield++
+		return opps, 1, st.upsetShield
+	}
+	return opps, 0, st.upsetShield
+}
+
 // --- Shared Match Processing & Two-Pass Runner ---
 
 type oppOutcome struct {
-	rating        float64
-	rd            float64
-	score         float64
-	teamScale     float64
-	weight        float64
-	selfRating    float64
-	hasSelfRating bool
+	rating         float64
+	rd             float64
+	score          float64
+	teamScale      float64
+	weight         float64
+	selfRating     float64
+	hasSelfRating  bool
+	freeProtection float64
 }
 
 type passResult struct {
@@ -847,9 +955,9 @@ func runPass(
 		}
 
 		if m.Mode == Match2v2 {
-			apply2v2Match(m, batchCal, getIndiv, getPair, updater, snapIndiv, snapPair, indivPriors, pairPriors, calGroupsIndiv, calGroupsPairs, anyUncal, maxTier, calTarget, maxPerOpp, &res)
+			apply2v2Match(m, batchCal, false, getIndiv, getPair, updater, snapIndiv, snapPair, indivPriors, pairPriors, calGroupsIndiv, calGroupsPairs, anyUncal, maxTier, calTarget, maxPerOpp, &res)
 		} else {
-			applyFFAMatch(m, batchCal, getIndiv, updater, snapIndiv, indivPriors, calGroupsIndiv, anyUncal, maxTier, calTarget, maxPerOpp, &res)
+			applyFFAMatch(m, batchCal, false, getIndiv, updater, snapIndiv, indivPriors, calGroupsIndiv, anyUncal, maxTier, calTarget, maxPerOpp, &res)
 		}
 	}
 
@@ -919,7 +1027,7 @@ func runPass(
 
 // applyForwardMatches rates post-seal matches chronologically on top of a sealed pre-seal passResult
 // without revisiting any pre-seal calibration priors or pre-seal match deltas.
-func applyForwardMatches(res *passResult, matches []FinishedMatch, updater func(*ratingState, []oppOutcome), maxTier, calTarget int) {
+func applyForwardMatches(res *passResult, matches []FinishedMatch, updater func(*ratingState, []oppOutcome), maxTier, calTarget, maxPerOpp int) {
 	if len(matches) == 0 {
 		return
 	}
@@ -944,9 +1052,9 @@ func applyForwardMatches(res *passResult, matches []FinishedMatch, updater func(
 	snapPair := func(_ pairKey, st *ratingState) (float64, float64) { return st.rating, st.rd }
 	for _, m := range matches {
 		if m.Mode == Match2v2 {
-			apply2v2Match(m, false, getIndiv, getPair, updater, snapIndiv, snapPair, nil, nil, nil, nil, false, maxTier, calTarget, 0, res)
+			apply2v2Match(m, false, true, getIndiv, getPair, updater, snapIndiv, snapPair, nil, nil, nil, nil, false, maxTier, calTarget, maxPerOpp, res)
 		} else {
-			applyFFAMatch(m, false, getIndiv, updater, snapIndiv, nil, nil, false, maxTier, calTarget, 0, res)
+			applyFFAMatch(m, false, true, getIndiv, updater, snapIndiv, nil, nil, false, maxTier, calTarget, maxPerOpp, res)
 		}
 	}
 }
@@ -1255,6 +1363,7 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 		CalibrationMaxPerOpponent: CalibrationMaxPerOpponent,
 		ConservativeFactor:        ConservativeMultiplier,
 		MaxInactivityTier:         MaxInactivityTier,
+		MaxUpsetShield:            UpsetShieldMax,
 		Settled:                   s1.Settled && s3.Settled && s4.Settled,
 	}
 }
@@ -1354,6 +1463,7 @@ func buildStandings(
 			placements = []int{st.places[0], st.places[1], st.places[2], st.places[3]}
 		}
 
+		shield := st.upsetShield
 		indRows = append(indRows, StandingRow{
 			PlayerID:             st.id,
 			Name:                 st.name,
@@ -1362,6 +1472,7 @@ func buildStandings(
 			ConservativeRating:   round1(cons),
 			InactivityTier:       tier,
 			InactivityPenalty:    penalty,
+			UpsetShield:          &shield,
 			Provisional:          provisional,
 			CalibrationGames:     calGames,
 			CalibrationTarget:    calTarget,
@@ -1433,6 +1544,7 @@ func buildStandings(
 			ConservativeRating:   round1(cons),
 			InactivityTier:       tier,
 			InactivityPenalty:    penalty,
+			UpsetShield:          st.upsetShield,
 			Provisional:          provisional,
 			CalibrationGames:     calGames,
 			CalibrationTarget:    calTarget,
@@ -1478,6 +1590,7 @@ func buildStandings(
 		CalibrationMaxPerOpponent: maxPerOpp,
 		ConservativeFactor:        ConservativeMultiplier,
 		MaxInactivityTier:         maxTier,
+		MaxUpsetShield:            UpsetShieldMax,
 	}
 }
 
@@ -1506,6 +1619,7 @@ func glickoDPairWeight(n int) float64 {
 func applyFFAMatch(
 	m FinishedMatch,
 	batchCal bool,
+	postSeal bool,
 	getIndiv func(FinishedPlayer) *ratingState,
 	updater func(*ratingState, []oppOutcome),
 	snapIndiv func(*ratingState) (float64, float64),
@@ -1524,10 +1638,12 @@ func applyFFAMatch(
 	states := make([]*ratingState, n)
 	snapRating := make([]float64, n)
 	snapRD := make([]float64, n)
+	snapCredits := make([]int, n)
 	rankKey := make([]int, n)
 	for i, p := range m.Players {
 		states[i] = getIndiv(p)
 		snapRating[i], snapRD[i] = snapIndiv(states[i])
+		snapCredits[i] = states[i].calCredits
 		rankKey[i] = effectiveRankKey(p, m.RulingForfeitPlayerID)
 	}
 
@@ -1549,12 +1665,17 @@ func applyFFAMatch(
 			} else if rankKey[i] > rankKey[j] {
 				score = 0.0
 			}
+			freeProt := 0.0
+			if postSeal && snapCredits[i] >= calTarget && snapCredits[j] < calTarget {
+				freeProt = PostSealUncalProtection(snapCredits[j], calTarget)
+			}
 			opps = append(opps, oppOutcome{
-				rating:    snapRating[j],
-				rd:        snapRD[j],
-				score:     score,
-				teamScale: 1.0,
-				weight:    pairWeight,
+				rating:         snapRating[j],
+				rd:             snapRD[j],
+				score:          score,
+				teamScale:      1.0,
+				weight:         pairWeight,
+				freeProtection: freeProt,
 			})
 		}
 
@@ -1570,11 +1691,14 @@ func applyFFAMatch(
 		if !(batchCal && hasPrior && st.calCredits < calTarget) {
 			key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
 			before, beforeRD := st.rating, st.rd
-			updater(st, opps)
+			adjusted, shieldDelta, shieldAfter := applyUpsetShield(st, opps, calTarget)
+			updater(st, adjusted)
 			res.deltas[key] = MatchDelta{
 				Delta:             round1(st.rating - before),
 				ConservativeDelta: round1((st.rating - ConservativeMultiplier*st.rd) - (before - ConservativeMultiplier*beforeRD)),
 				Provisional:       anyUncal,
+				ShieldDelta:       shieldDelta,
+				ShieldAfter:       shieldAfter,
 			}
 		}
 
@@ -1644,6 +1768,7 @@ func effectiveRankKey(p FinishedPlayer, forfeitPID *int64) int {
 func apply2v2Match(
 	m FinishedMatch,
 	batchCal bool,
+	postSeal bool,
 	getIndiv func(FinishedPlayer) *ratingState,
 	getPair func(a, b FinishedPlayer) *ratingState,
 	updater func(*ratingState, []oppOutcome),
@@ -1701,6 +1826,8 @@ func apply2v2Match(
 	t2SnapR := [2]float64{t2R0, t2R1}
 	t1SnapRD := [2]float64{t1RD0, t1RD1}
 	t2SnapRD := [2]float64{t2RD0, t2RD1}
+	t1SnapCredits := [2]int{t1States[0].calCredits, t1States[1].calCredits}
+	t2SnapCredits := [2]int{t2States[0].calCredits, t2States[1].calCredits}
 
 	t1AvgR := (t1SnapR[0] + t1SnapR[1]) / 2.0
 	t2AvgR := (t2SnapR[0] + t2SnapR[1]) / 2.0
@@ -1711,7 +1838,7 @@ func apply2v2Match(
 	// w_match = (1/sqrt(2)) * g(phi_teammate) for Bayesian teammate clarity + dilution.
 	sqrt2 := math.Sqrt(2.0)
 	invSqrt2 := 1.0 / sqrt2
-	updateTeamIndiv := func(team []*ratingState, oppTeam []*ratingState, snapRD [2]float64, ownTeamR, oppR, oppRD, score float64) {
+	updateTeamIndiv := func(team []*ratingState, oppTeam []*ratingState, snapRD [2]float64, ownCredits, oppCredits [2]int, ownTeamR, oppR, oppRD, score float64) {
 		oppPair := pairKey{low: oppTeam[0].id, high: oppTeam[1].id}
 		if oppPair.low > oppPair.high {
 			oppPair.low, oppPair.high = oppPair.high, oppPair.low
@@ -1719,14 +1846,23 @@ func apply2v2Match(
 		for i, st := range team {
 			mateRD := snapRD[1-i]
 			wTeam := glickoG(mateRD / glickoScale)
+			freeProt := 0.0
+			if postSeal && ownCredits[i] >= calTarget {
+				freeProt = max(
+					PostSealUncalProtection(ownCredits[1-i], calTarget),
+					PostSealUncalProtection(oppCredits[0], calTarget),
+					PostSealUncalProtection(oppCredits[1], calTarget),
+				)
+			}
 			opps := []oppOutcome{{
-				rating:        oppR,
-				rd:            oppRD,
-				score:         score,
-				teamScale:     sqrt2,
-				weight:        invSqrt2 * wTeam,
-				selfRating:    ownTeamR,
-				hasSelfRating: true,
+				rating:         oppR,
+				rd:             oppRD,
+				score:          score,
+				teamScale:      sqrt2,
+				weight:         invSqrt2 * wTeam,
+				selfRating:     ownTeamR,
+				hasSelfRating:  true,
+				freeProtection: freeProt,
 			}}
 			if batchCal && st.calCredits < calTarget {
 				calGroupsIndiv[st.id] = append(calGroupsIndiv[st.id], matchOppGroup{
@@ -1739,11 +1875,14 @@ func apply2v2Match(
 			if !(batchCal && hasPrior && st.calCredits < calTarget) {
 				key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
 				before, beforeRD := st.rating, st.rd
-				updater(st, opps)
+				adjusted, shieldDelta, shieldAfter := applyUpsetShield(st, opps, calTarget)
+				updater(st, adjusted)
 				res.deltas[key] = MatchDelta{
 					Delta:             round1(st.rating - before),
 					ConservativeDelta: round1((st.rating - ConservativeMultiplier*st.rd) - (before - ConservativeMultiplier*beforeRD)),
 					Provisional:       anyUncal,
+					ShieldDelta:       shieldDelta,
+					ShieldAfter:       shieldAfter,
 				}
 			}
 			st.record2v2Calibration(oppPair, maxPerOpp)
@@ -1751,8 +1890,8 @@ func apply2v2Match(
 		}
 	}
 
-	updateTeamIndiv(t1States, t2States, t1SnapRD, t1AvgR, t2AvgR, t2QuadRD, s1Score)
-	updateTeamIndiv(t2States, t1States, t2SnapRD, t2AvgR, t1AvgR, t1QuadRD, s2Score)
+	updateTeamIndiv(t1States, t2States, t1SnapRD, t1SnapCredits, t2SnapCredits, t1AvgR, t2AvgR, t2QuadRD, s1Score)
+	updateTeamIndiv(t2States, t1States, t2SnapRD, t2SnapCredits, t1SnapCredits, t2AvgR, t1AvgR, t1QuadRD, s2Score)
 
 	// Fixed pairs are rated as atomic N=1 units against the opposing pair or random team average.
 	t1Fixed := t1[0].IsFixedPair && t1[1].IsFixedPair
@@ -1762,18 +1901,33 @@ func apply2v2Match(
 		var k1, k2 pairKey
 		p1R, p1RD := t1AvgR, t1QuadRD
 		p2R, p2RD := t2AvgR, t2QuadRD
+		p1FreeProt := max(PostSealUncalProtection(t2SnapCredits[0], calTarget), PostSealUncalProtection(t2SnapCredits[1], calTarget))
+		p2FreeProt := max(PostSealUncalProtection(t1SnapCredits[0], calTarget), PostSealUncalProtection(t1SnapCredits[1], calTarget))
+		var p1Credits, p2Credits int
 		if t1Fixed {
 			k1, _, _ = canonicalPair(t1[0], t1[1])
 			p1 = getPair(t1[0], t1[1])
 			p1R, p1RD = snapPair(k1, p1)
+			p1Credits = p1.calCredits
 		}
 		if t2Fixed {
 			k2, _, _ = canonicalPair(t2[0], t2[1])
 			p2 = getPair(t2[0], t2[1])
 			p2R, p2RD = snapPair(k2, p2)
+			p2Credits = p2.calCredits
 		}
-		updateFixedPair := func(k pairKey, oppK pairKey, st *ratingState, oppR, oppRD, score float64) {
-			opps := []oppOutcome{{rating: oppR, rd: oppRD, score: score, teamScale: 1.0, weight: 1.0}}
+		if t2Fixed {
+			p1FreeProt = PostSealUncalProtection(p2Credits, calTarget)
+		}
+		if t1Fixed {
+			p2FreeProt = PostSealUncalProtection(p1Credits, calTarget)
+		}
+		updateFixedPair := func(k pairKey, oppK pairKey, st *ratingState, ownCredits int, oppFreeProt, oppR, oppRD, score float64) {
+			freeProt := 0.0
+			if postSeal && ownCredits >= calTarget {
+				freeProt = oppFreeProt
+			}
+			opps := []oppOutcome{{rating: oppR, rd: oppRD, score: score, teamScale: 1.0, weight: 1.0, freeProtection: freeProt}}
 			if batchCal && st.calCredits < calTarget {
 				calGroupsPairs[k] = append(calGroupsPairs[k], matchOppGroup{
 					matchID:     m.MatchID,
@@ -1783,7 +1937,8 @@ func apply2v2Match(
 			}
 			_, hasPrior := pairPriors[k]
 			if !(batchCal && hasPrior && st.calCredits < calTarget) {
-				updater(st, opps)
+				adjusted, _, _ := applyUpsetShield(st, opps, calTarget)
+				updater(st, adjusted)
 			}
 			st.record2v2Calibration(oppK, maxPerOpp)
 			recordWDL(st, score, m.FinishedAt, maxTier)
@@ -1797,10 +1952,10 @@ func apply2v2Match(
 			oppK2.low, oppK2.high = oppK2.high, oppK2.low
 		}
 		if p1 != nil {
-			updateFixedPair(k1, oppK1, p1, p2R, p2RD, s1Score)
+			updateFixedPair(k1, oppK1, p1, p1Credits, p1FreeProt, p2R, p2RD, s1Score)
 		}
 		if p2 != nil {
-			updateFixedPair(k2, oppK2, p2, p1R, p1RD, s2Score)
+			updateFixedPair(k2, oppK2, p2, p2Credits, p2FreeProt, p1R, p1RD, s2Score)
 		}
 	}
 }

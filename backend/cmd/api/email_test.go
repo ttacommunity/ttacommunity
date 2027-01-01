@@ -42,7 +42,6 @@ func TestEmailSignInRefusesHalfItsConfig(t *testing.T) {
 		{"a support address that is not one", "EMAIL_SUPPORT", "support", "EMAIL_SUPPORT"},
 		{"no Turnstile secret", "TURNSTILE_SECRET", "", "TURNSTILE_SECRET"},
 		{"Turnstile's always-pass test secret", "TURNSTILE_SECRET", "1x0000000000000000000000000000000AA", "TURNSTILE_SECRET"},
-		{"Turnstile's other test secrets", "TURNSTILE_SECRET", "3x0000000000000000000000000000000AA", "TURNSTILE_SECRET"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

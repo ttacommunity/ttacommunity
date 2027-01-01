@@ -117,6 +117,10 @@ export type PodiumPlace = components['schemas']['PodiumPlace'];
 export type RecentPodiums = components['schemas']['RecentPodiums'];
 export type RecentPodium = components['schemas']['RecentPodium'];
 export type CGETournament = components['schemas']['CGETournament'];
+export type CurrentTournament = components['schemas']['CurrentTournament'];
+export type MyCurrentTournaments = components['schemas']['MyCurrentTournaments'];
+export type CurrentTournamentPlayers = components['schemas']['CurrentTournamentPlayers'];
+export type CurrentTournamentPlayer = components['schemas']['CurrentTournamentPlayer'];
 export type SiteVisits = components['schemas']['SiteVisits'];
 export type StoredImage = components['schemas']['StoredImage'];
 export type BlitzEditions = components['schemas']['BlitzEditions'];
@@ -524,6 +528,26 @@ export async function blitzEditions(base: string, fetchFn: typeof fetch = fetch)
 /** revalidating is fetchFn asking the server again instead of the browser's cached copy, for a page reading what it just changed. */
 export function revalidating(fetchFn: typeof fetch = fetch): typeof fetch {
   return (input, init) => fetchFn(input, { ...init, cache: 'no-cache' });
+}
+
+/** Returns the keys of the features open to everyone, of those admin can hide. */
+export async function openFeatures(base: string, fetchFn: typeof fetch = fetch): Promise<string[]> {
+  return (await get<components['schemas']['Features']>(fetchFn, base, '/v1/features')).features;
+}
+
+/** Returns the tournaments on CGE's website that are not over: a feature admin can hide. */
+export async function currentTournaments(base: string, fetchFn: typeof fetch = fetch): Promise<CurrentTournament[]> {
+  return (await get<components['schemas']['CurrentTournaments']>(fetchFn, base, '/v1/current-tournaments')).tournaments;
+}
+
+/** Returns one of them, by CGE's id for it, with the players of its latest stage. */
+export async function currentTournament(base: string, cgeTournament: number, fetchFn: typeof fetch = fetch): Promise<CurrentTournamentPlayers> {
+  return get<CurrentTournamentPlayers>(fetchFn, base, `/v1/current-tournaments/${cgeTournament}`);
+}
+
+/** Returns which of them the signed-in player joined or waits for; fetchFn sends their session. */
+export async function myCurrentTournaments(base: string, fetchFn: typeof fetch): Promise<MyCurrentTournaments> {
+  return get<MyCurrentTournaments>(fetchFn, base, '/v1/me/current-tournaments');
 }
 
 /** Returns how many visits the site had in its last days, as Cloudflare Web Analytics counts them. */

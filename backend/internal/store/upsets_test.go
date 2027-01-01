@@ -53,3 +53,16 @@ func pairsOf(pairs []UpsetPair) []string {
 	slices.Sort(got)
 	return got
 }
+
+func TestAMonthsPlayedCountsItsRatedGamesAndPlayers(t *testing.T) {
+	r, pool, run, b := withMonthOfGames(t)
+	addGame(t, pool, run, "2026-10-31", b.n("Unrated"), Seat{b.n("cy"), 9}, Seat{b.n("ann"), 5})
+	exec(t, pool, "making a game unrated", `UPDATE pairwise_matches SET glicko_eligible = false WHERE run_id = $1 AND date = '2026-10-31'`, run)
+	games, players, err := r.MonthPlayed(context.Background(), run, day("2026-10-01"), day("2026-10-31"))
+	if err != nil || games != 3 || players != 3 {
+		t.Errorf("MonthPlayed(October) = %d games, %d players, %v; want 3 rated games by ann, bob and dee", games, players, err)
+	}
+	if games, players, err = r.MonthPlayed(context.Background(), run, day("2026-11-01"), day("2026-11-30")); err != nil || games != 1 || players != 3 {
+		t.Errorf("MonthPlayed(November) = %d games, %d players, %v; want the trio once, by its 3", games, players, err)
+	}
+}

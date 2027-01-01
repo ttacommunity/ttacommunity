@@ -16,6 +16,8 @@ interface Props {
   emblem?: string;
   /** A short tag at the top right, such as a tournament's tagline; under the picture on a phone. */
   tag?: ReactNode;
+  /** Buttons at the top right to the same thing on another website, such as a tournament on CGE's; above the title on a phone. */
+  outside?: readonly { href: string; label: string }[];
   /** The title's id, for a section labelled by it. */
   id?: string;
   /** Centred, the title in the heading face, as a player's pages are. */
@@ -24,9 +26,18 @@ interface Props {
 }
 
 /** PageHeader draws the title card; children follow the subtitle inside it. */
-export default function PageHeader({ title, icon, subtitle, back, above, media, emblem, tag, id, centred = false, children }: Props) {
+export default function PageHeader({ title, icon, subtitle, back, above, media, emblem, tag, outside = [], id, centred = false, children }: Props) {
   const text = (
     <>
+      {outside.length > 0 && (
+        <div className="page-header-outside">
+          {outside.map((o) => (
+            <a key={o.href} href={o.href} target="_blank" rel="noopener noreferrer" className="btn-antique">
+              {o.label} ↗
+            </a>
+          ))}
+        </div>
+      )}
       {tag !== undefined && <div className="tag page-header-tag">{tag}</div>}
       {back !== undefined && (
         <div className="header-back">

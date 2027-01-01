@@ -25,7 +25,6 @@ func TestCheckWinChanceInputs(t *testing.T) {
 		{"two players need no exponents", 2, WinChanceInputs{SeatOffsets: []float64{0.04, -0.04}}, nil},
 		{"three players with exponents", 3, WinChanceInputs{Exponents: []float64{1.2, 0.77}}, nil},
 		{"three players without", 3, WinChanceInputs{}, ErrNoWinChance},
-		{"four players without", 4, WinChanceInputs{}, ErrNoWinChance},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

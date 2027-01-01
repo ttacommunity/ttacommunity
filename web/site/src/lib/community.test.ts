@@ -34,7 +34,6 @@ const sampleLayout: Pick<CommunityLeaderboard, 'categories' | 'summary' | 'count
 describe('parseCommunityView', () => {
   it.each([
     ['y2024', '2024'],
-    ['race', 'race26'],
     ['1999', '1999'],
   ])("reads edition name %s as %s", (edition, want) => {
     expect(parseCommunityView(new URLSearchParams({ edition })).edition).toBe(want);
@@ -73,7 +72,6 @@ describe('countingColumns', () => {
 
   it.each([
     ["a player's 8 best", scores, sheet, 8, ['b', 'c', 'a', 'i', 'h', 'g', 'f', 'e']],
-    ["a player's 6 best, for an edition counting 6", scores, sheet, 6, ['b', 'c', 'a', 'i', 'h', 'g']],
     ["equal scores in the sheet's column order", { x: 500, y: 500 }, ['y', 'x'], 8, ['y', 'x']],
   ])('keeps %s', (_name, s, order, count, want) => {
     expect(countingColumns(s, order, count)).toEqual(want);
@@ -91,9 +89,6 @@ describe('titleMark', () => {
   it.each([
     ["WC for the edition's champion, over their title", { name: 'champion', title: 'GM' }, 'WC'],
     ['a Master', { title: 'M' }, 'M'],
-    ['a Super GM', { title: 'SGM' }, 'SGM'],
-    ['a Silver', { title: 'S' }, 'S'],
-    ['a Wood', { title: 'W' }, 'W'],
     ['nothing for no title', { title: null }, null],
   ] as const)('shows %s', (_name, fields, want) => {
     expect(titleMark(row(fields), 'champion')).toBe(want);

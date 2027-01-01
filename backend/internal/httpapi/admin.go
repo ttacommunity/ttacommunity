@@ -52,6 +52,7 @@ type Admins interface {
 	PulseAdmin
 	InboxAdmin
 	FeedbackAdmin
+	FeatureAdmin
 }
 
 // PulseAdmin manages TTA Pulse seasons, pact violation reports and forfeit rulings.
@@ -88,6 +89,15 @@ type MovieAdmin interface {
 	StartSync(ctx context.Context) (string, error)
 	// SyncGoing reports whether a sync's Job has not finished: enginejob.ErrNotSetUp as StartSync.
 	SyncGoing(ctx context.Context) (bool, error)
+	// StartSignUpsFetch starts a sync that reads only the sign-ups, as StartSync starts a whole one: of the
+	// tournament alone when it is not 0, and of its stage's players when that is not 0.
+	StartSignUpsFetch(ctx context.Context, tournament, stage int) (string, error)
+	// CGESignUpTournaments lists every tournament of CGE's whose stages were listed, with its latest stage.
+	CGESignUpTournaments(ctx context.Context) ([]store.CGESignUpTournament, error)
+	// CGESignUpStages returns the tournament and its stages, the latest first; false when we hold none.
+	CGESignUpStages(ctx context.Context, tournament int) (store.CGESignUpTournament, []store.CGESignUpCounts, bool, error)
+	// CGESignUpPlayers returns the stage's players in CGE's order, with their timeouts at now; false when they were never read.
+	CGESignUpPlayers(ctx context.Context, tournament, stage int, now time.Time) (store.CGESignUpPlayers, bool, error)
 }
 
 // TwitchAdmin is the Twitch streamers whose streams are posted: the feeds, and Twitch's side of them, looking a
@@ -277,6 +287,8 @@ type BlitzAdmin interface {
 	SetBlitzRoundMatches(ctx context.Context, slug, edition string, roundID int64, matches []store.BlitzMatch) error
 	PublishBlitzRound(ctx context.Context, slug, edition string, roundID int64) error
 	DeleteBlitzRound(ctx context.Context, slug, edition string, roundID int64) error
+	// SwapBlitzOpponents gives each seed joining a stepladder's draft round the other's opponent.
+	SwapBlitzOpponents(ctx context.Context, slug, edition string, roundID int64) error
 	// ReplaceBlitzPlayer puts an active entrant not in the knockout round in the place of a player who dropped.
 	ReplaceBlitzPlayer(ctx context.Context, slug, edition string, roundID, matchID, out, in int64) error
 	// RecordBlitzGame records or corrects a game of a match; RecordBlitzRuling decides the match by ruling.
@@ -307,9 +319,11 @@ type BlitzAdmin interface {
 	SetBlitzStartingRanks(ctx context.Context, slug, edition string, ranks map[int64]int, fixedBy string) error
 }
 
-// SeedingAdmin reads the players an organiser names to seed.
+// SeedingAdmin reads the players an organiser names to seed, or those who joined a stage on CGE.
 type SeedingAdmin interface {
 	SeedingPlayers(ctx context.Context, names []string, tournament string, now time.Time) (store.SeedingPlayers, error)
+	// SeedingSignUps reads those who joined a stage of CGE's; false when its players were never read.
+	SeedingSignUps(ctx context.Context, cgeTournament, stage int, tournament string, now time.Time) (store.SeedingPlayers, bool, error)
 }
 
 // MemberAdmin is the community's members: listed, added (returning the id), changed, banned and unbanned, removed.
@@ -386,7 +400,7 @@ func adminGate(next http.Handler, admins Admins, log *slog.Logger) http.Handler 
 		}
 		id, err := admins.Verify(r.Context(), r.Header.Get("Cf-Access-Jwt-Assertion"))
 		if err != nil {
-			log.Info("admin token refused")
+			log.Info("admin token refused", "err", err)
 			writeError(w, http.StatusUnauthorized, "sign in through ttac-admin")
 			return
 		}

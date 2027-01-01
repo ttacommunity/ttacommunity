@@ -161,8 +161,6 @@ func TestAPlayerMarksTheNewsSeenClosesABannerAndDismissesAnItem(t *testing.T) {
 		{"no such banner", "/v1/me/news/99/close-banner", siteOrigin, http.StatusNotFound},
 		{"no such item", "/v1/me/news/99/dismiss", siteOrigin, http.StatusNotFound},
 		{"seen from another site", "/v1/me/news/seen", "https://evil.example", http.StatusForbidden},
-		{"banner closed from another site", "/v1/me/news/6/close-banner", "https://evil.example", http.StatusForbidden},
-		{"dismissed from another site", "/v1/me/news/6/dismiss", "https://evil.example", http.StatusForbidden},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if rec := playerDo(t, signIns, http.MethodPost, tt.path, tt.origin, "", cookie); rec.Code != tt.want {

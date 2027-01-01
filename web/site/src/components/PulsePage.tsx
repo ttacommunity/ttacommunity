@@ -30,6 +30,7 @@ import {
   myCurrentMatch,
   mySeatIn,
   myFailedMatch,
+  pulseBlockAction,
   pulseCGEBlockMessage,
   pulseFailureNotice,
   pulseLaunchModal,
@@ -359,6 +360,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const currentMatch = myCurrentMatch(mine);
   const failedMatch = myFailedMatch(mine);
   const cgeBlockMessage = pulseCGEBlockMessage(mine?.cge_block_reason);
+  const blockAction = pulseBlockAction(mine?.cge_block_reason);
   const needsExpansion = mine?.cge_block_reason === 'expansion_missing' || mine?.cge_block_reason === 'expansion_unchecked';
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
@@ -467,12 +469,16 @@ export default function PulsePage({ apiUrl }: Props) {
                 </h3>
                 {cgeBlockMessage !== null && onboarding.step !== 'connect-cge' && (
                   <Note title={needsExpansion ? tr('Expansion required for this season') : tr('Queue unavailable')}>
-                    {cgeBlockMessage}
-                    {needsExpansion && (
-                      <>
-                        {' '}
-                        <a href={signInHref(apiUrl, 'cge', '/pulse/')}>{mine?.cge_block_reason === 'expansion_missing' ? tr('Check with CGE again') : tr('Check with CGE')}</a>
-                      </>
+                    <p>{cgeBlockMessage}</p>
+                    {(blockAction === 'check' || blockAction === 'check-again') && (
+                      <a className="btn-antique" href={signInHref(apiUrl, 'cge', '/pulse/')}>
+                        {blockAction === 'check' ? tr('Check with CGE') : tr('Check with CGE again')}
+                      </a>
+                    )}
+                    {blockAction === 'reload' && (
+                      <button type="button" className="btn-antique" onClick={() => window.location.reload()}>
+                        {tr('Reload')}
+                      </button>
                     )}
                   </Note>
                 )}

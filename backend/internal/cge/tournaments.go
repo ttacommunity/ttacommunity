@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -82,6 +83,8 @@ type Stage struct {
 // players in a game; the points for a game timed out; whether players replaced by AI are skipped in placing; the
 // rules for equal points; and the lowest relative score counted for winnerScore (nil for none).
 type StageSettings struct {
+	PlayersInGroup     int               `json:"players_in_group"`
+	Groups             *int              `json:"groups"`
 	GamesPerPlayer     map[int]int       `json:"games_per_player"`
 	Scoring            map[int][]float64 `json:"scoring"`
 	TimeoutPenalty     float64           `json:"timeout_penalty"`
@@ -96,8 +99,10 @@ type Tiebreakers struct {
 	ThreePlusPlayers []string `json:"three_plus_players"`
 }
 
-// Group is a group of a stage: a regular one has Standings; a bye or dropped one only Players.
+// Group is a group of a stage: a regular one has Standings; a bye or dropped one only Players. ID is CGE's for it,
+// which its games carry too and a new name does not change.
 type Group struct {
+	ID            int        `json:"id"`
 	Name          string     `json:"name"`
 	Type          string     `json:"type"`
 	State         string     `json:"state"`
@@ -116,8 +121,9 @@ type Standing struct {
 	GamesTimedOut int     `json:"games_timed_out"`
 }
 
-// GameGroup is a group's games.
+// GameGroup is a group's games, with the id the group has in its stage.
 type GameGroup struct {
+	ID    int    `json:"id"`
 	Name  string `json:"name"`
 	Games []Game `json:"games"`
 }
@@ -209,18 +215,21 @@ func (a *App) Stages(ctx context.Context, id int) ([]StageRef, error) {
 }
 
 // Stage reads the groups and standings of stage number of the tournament id. A group's name loses the white space
-// CGE sends around it.
+// CGE sends around it. A group without an id is an error.
 func (a *App) Stage(ctx context.Context, id, number int) (Stage, error) {
 	var s Stage
 	err := a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d", id, number), &s)
 	for i := range s.Groups {
 		s.Groups[i].Name = strings.TrimSpace(s.Groups[i].Name)
+		if s.Groups[i].ID < 1 {
+			return Stage{}, fmt.Errorf("cge: tournament %d's stage %d has a group without an id", id, number)
+		}
 	}
 	return s, err
 }
 
 // StageGames reads the games of stage number of the tournament id, by group. The names of a group and of a game
-// lose the white space CGE sends around them (a line break after some).
+// lose the white space CGE sends around them (a line break after some). A group without an id is an error.
 func (a *App) StageGames(ctx context.Context, id, number int) ([]GameGroup, error) {
 	var list struct {
 		Groups []GameGroup `json:"groups"`
@@ -228,11 +237,50 @@ func (a *App) StageGames(ctx context.Context, id, number int) ([]GameGroup, erro
 	err := a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d/games", id, number), &list)
 	for i, g := range list.Groups {
 		list.Groups[i].Name = strings.TrimSpace(g.Name)
+		if g.ID < 1 {
+			return nil, fmt.Errorf("cge: the games of tournament %d's stage %d have a group without an id", id, number)
+		}
 		for j := range g.Games {
 			g.Games[j].Name = strings.TrimSpace(g.Games[j].Name)
 		}
 	}
 	return list.Groups, err
+}
+
+// StagePlayer is a player of a stage with where they stand: Status is one of SignUpStatuses, ChangedAt when it
+// last changed.
+type StagePlayer struct {
+	Player    Player    `json:"player"`
+	Status    string    `json:"status"`
+	ChangedAt time.Time `json:"changed_at"`
+}
+
+// SignUpStatuses are the statuses a stage's player has, in the order CGE lists the players by.
+var SignUpStatuses = []string{"invited", "requested", "joined", "waiting", "declined", "blocked", "not_participating"}
+
+// StagePlayers reads every player of stage number of the tournament id, in CGE's order: by status, then by when
+// it last changed, which is the order waiting players get a free slot in. A status CGE's description lacks, a
+// player without an id and a player listed twice are errors.
+func (a *App) StagePlayers(ctx context.Context, id, number int) ([]StagePlayer, error) {
+	var list struct {
+		Data []StagePlayer `json:"data"`
+	}
+	if err := a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d/players", id, number), &list); err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, p := range list.Data {
+		switch {
+		case !slices.Contains(SignUpStatuses, p.Status):
+			return nil, fmt.Errorf("cge: the players of tournament %d's stage %d have a status %q", id, number, p.Status)
+		case p.Player.ID == "":
+			return nil, fmt.Errorf("cge: the players of tournament %d's stage %d have one without an id", id, number)
+		case seen[p.Player.ID]:
+			return nil, fmt.Errorf("cge: the players of tournament %d's stage %d list one twice", id, number)
+		}
+		seen[p.Player.ID] = true
+	}
+	return list.Data, nil
 }
 
 // Deleted is a player who approved the application and has deleted their CGE account, with when.
@@ -320,4 +368,13 @@ func retryAfter(header string) time.Duration {
 		return time.Minute
 	}
 	return min(time.Duration(seconds)*time.Second, 5*time.Minute)
+}
+
+// Places is how many players the stage takes, or nil when its groups follow the number of players.
+func (s *StageSettings) Places() *int {
+	if s == nil || s.Groups == nil || *s.Groups < 1 || s.PlayersInGroup < 1 {
+		return nil
+	}
+	n := *s.Groups * s.PlayersInGroup
+	return &n
 }

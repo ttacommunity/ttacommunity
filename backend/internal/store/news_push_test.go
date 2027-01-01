@@ -47,6 +47,7 @@ func TestOnlyMembersWhoChoseNewsGetItOnTheirDevices(t *testing.T) {
 }
 
 func TestTwoClaimsAtOnceTakeANewsItemOnce(t *testing.T) {
+	alone(t) // a claim takes every unpushed item
 	_, a, _, b := playersFixture(t)
 	ctx := context.Background()
 	at := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -72,12 +73,13 @@ func TestTwoClaimsAtOnceTakeANewsItemOnce(t *testing.T) {
 			}
 		}
 	}
-	if claimed > 1 {
+	if claimed != 1 {
 		t.Errorf("the item was claimed %d times by two claims at once, want once", claimed)
 	}
 }
 
 func TestANewsItemIsPushedWhenItsTimeComes(t *testing.T) {
+	alone(t) // a claim takes every unpushed item
 	_, a, _, b := playersFixture(t)
 	ctx := context.Background()
 	at := time.Date(2200, 1, 1, 0, 0, 0, 0, time.UTC)

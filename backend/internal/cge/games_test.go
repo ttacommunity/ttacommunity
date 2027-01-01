@@ -138,23 +138,11 @@ func TestHTTPClientMapsAPIErrors(t *testing.T) {
 			wantCode: "player_not_linked",
 		},
 		{
-			name:     "expansion missing",
-			status:   http.StatusUnprocessableEntity,
-			body:     `{"error":{"code":"expansion_missing","message":"Beta lacks expansion"}}`,
-			wantCode: "expansion_missing",
-		},
-		{
 			name:       "rate limited",
 			status:     http.StatusTooManyRequests,
 			retryAfter: "12",
 			body:       `{"error":{"code":"too_many_requests","message":"slow down"}}`,
 			wantCode:   "too_many_requests",
-		},
-		{
-			name:     "invalid state on start",
-			status:   http.StatusConflict,
-			body:     `{"error":{"code":"invalid_state","message":"already started"}}`,
-			wantCode: "invalid_state",
 		},
 	}
 

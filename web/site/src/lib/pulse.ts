@@ -666,6 +666,22 @@ export async function fetchPulseSeasons(apiUrl: string): Promise<PulseSeasonInfo
   return (await fetchPulseSeasonList(apiUrl)).seasons;
 }
 
+/** defaultPulseSeasonSlug chooses the active season, else the most recently started season, else the first entry. */
+export function defaultPulseSeasonSlug(
+  seasons: readonly Pick<PulseSeasonInfo, 'slug' | 'starts_at' | 'ends_at'>[],
+  nowMs: number = Date.now(),
+): string {
+  if (seasons.length === 0) return '';
+  const active = seasons.find((s) => {
+    const start = Date.parse(s.starts_at);
+    const end = Date.parse(s.ends_at);
+    return start <= nowMs && nowMs < end;
+  });
+  if (active) return active.slug;
+  const started = seasons.find((s) => Date.parse(s.starts_at) <= nowMs);
+  return started?.slug ?? seasons[0].slug;
+}
+
 /** fetchPulseSeasonList fetches the Pulse seasons and players. */
 export async function fetchPulseSeasonList(apiUrl: string): Promise<PulseSeasonList> {
   const res = await fetch(`${apiUrl}/v1/pulse/seasons`);
@@ -762,7 +778,7 @@ export function pulseCGEBlockMessage(reason: string | null | undefined): string 
   if (reason === 'player_not_linked') {
     return tr('Your queue is paused because CGE did not allow seating your account. Reconnect your CGE account in Account Settings, then reach out to an admin to re-enable Pulse.');
   }
-  return tr('Your queue is paused because CGE could not launch a game for your account ({reason}). Please reach out to an admin and we will help get you back in.', { reason });
+  return tr('Reload this page first: it may be out of date. If you still see this, CGE could not launch a game for your account ({reason}): reach out to an admin and we will help get you back in.', { reason });
 }
 
 /** formatSeatScore formats a finished seat's culture score or maps CGE negative sentinel scores / outcomes to readable labels. */
@@ -968,14 +984,21 @@ export interface PulseLaunchModal {
   mode?: PulseMatchMode;
 }
 
+/** pulseBlockAction is what a member does about why they may not play: check with CGE, or reload a page that does not know the reason; null when the note says it all. */
+export function pulseBlockAction(reason: string | null | undefined): 'check' | 'check-again' | 'reload' | null {
+  if (!reason || reason === 'cge_not_connected' || reason === 'player_not_linked') return null;
+  if (reason === 'expansion_missing') return 'check-again';
+  return reason === 'expansion_unchecked' ? 'check' : 'reload';
+}
+
 /** pulseLaunchModal returns the unseen modal notice for a paused account or failed latest match, or null. */
 export function pulseLaunchModal(
   mine: Pick<MyPulseQueue, 'cge_block_reason' | 'latest_match'> | null,
   storage: NoticeStorage | null,
 ): PulseLaunchModal | null {
-  if (mine === null || mine.cge_block_reason === 'expansion_unchecked' || mine.cge_block_reason === 'cge_not_connected') return null;
-  // The note above the queue is enough for a missing expansion that has stopped no game.
-  if (mine.cge_block_reason === 'expansion_missing' && mine.latest_match?.failure_code !== 'expansion_missing') return null;
+  if (mine === null) return null;
+  // The note above the queue is enough for a reason that has stopped no game.
+  if (mine.cge_block_reason && mine.latest_match?.failure_code !== mine.cge_block_reason) return null;
   if (mine.cge_block_reason) {
     const key = `blocked:${mine.cge_block_reason}:${mine.latest_match?.match_id ?? 0}`;
     if (storage?.getItem(LAUNCH_FAILURE_SEEN_KEY) === key) return null;
@@ -1260,6 +1283,48 @@ export function decayTooltip(tier: number, penalty: number): string | undefined 
   });
 }
 
+/** shieldTooltip explains a player's or fixed pair's current Upset Shield meter. */
+export function shieldTooltip(charges: number, max = 10): string {
+  return tr(
+    'Upset Shield {charges}/{max}: earned from heavy-favorite wins (E ≥ 90%) alongside your normal rating gain, spent up to 5 at a time to soften upset losses by 10% per charge (up to 50%). Charges add no bonus rating points.',
+    { charges, max },
+  );
+}
+
+/** shieldDeltaBadge formats a match's Upset Shield charge change, or null when unchanged. */
+export function shieldDeltaBadge(delta: number | null | undefined): string | null {
+  if (delta == null || !Number.isFinite(delta) || delta === 0) return null;
+  const n = Math.round(delta);
+  if (n > 0) return `+${n}🛡`;
+  return `−${Math.abs(n)}🛡`;
+}
+
+/** shieldDeltaTooltip explains why a match added or spent Upset Shield charges. */
+export function shieldDeltaTooltip(
+  delta: number | null | undefined,
+  after: number | null | undefined,
+  max = 10,
+): string | undefined {
+  if (delta == null || !Number.isFinite(delta) || delta === 0) return undefined;
+  const n = Math.round(delta);
+  const remaining = after ?? 0;
+  if (n > 0) {
+    return tr('Heavy-favorite win: +{delta} Upset Shield ({after}/{max}).', {
+      delta: n,
+      after: remaining,
+      max,
+    });
+  }
+  const spent = Math.abs(n);
+  return tr('Upset Shield absorbed {pct}% of this upset loss; {spent} {unit} spent ({after}/{max} left).', {
+    pct: spent * 10,
+    spent,
+    unit: spent === 1 ? tr('charge') : tr('charges'),
+    after: remaining,
+    max,
+  });
+}
+
 /** ratingBandTooltip summarizes current score, projected delta bounds, seal-now preview, and any uncalibrated opponents the band depends on. */
 export function ratingBandTooltip(
   score: number,
@@ -1309,6 +1374,7 @@ export type PulseStandingSortCol =
   | 'conservative'
   | 'modeBonus'
   | 'raw'
+  | 'shield'
   | 'activity'
   | 'games'
   | 'record'
@@ -1320,6 +1386,7 @@ export const PULSE_STANDING_SORT: SortColumns<PulseStandingRow, PulseStandingSor
   conservative: { value: (r) => r.conservative_rating, first: 'desc' },
   modeBonus: { value: (r) => r.mode_bonus, first: 'desc' },
   raw: { value: (r) => r.rating, first: 'desc' },
+  shield: { value: (r) => (r.provisional ? null : (r.upset_shield ?? null)), first: 'desc' },
   activity: { value: (r) => r.inactivity_tier, first: 'asc' },
   games: { value: (r) => r.games, first: 'desc' },
   record: { value: (r) => [r.wins, -r.losses], first: 'desc' },
@@ -1331,6 +1398,7 @@ export type PulsePairSortCol =
   | 'player'
   | 'conservative'
   | 'raw'
+  | 'shield'
   | 'activity'
   | 'games'
   | 'record'
@@ -1341,6 +1409,7 @@ export const PULSE_PAIR_SORT: SortColumns<PulsePairStandingRow, PulsePairSortCol
   player: { value: (p) => p.team_name ?? `${p.player_a} & ${p.player_b}`, first: 'asc' },
   conservative: { value: (p) => p.conservative_rating, first: 'desc' },
   raw: { value: (p) => p.rating, first: 'desc' },
+  shield: { value: (p) => (p.provisional ? null : p.upset_shield), first: 'desc' },
   activity: { value: (p) => p.inactivity_tier, first: 'asc' },
   games: { value: (p) => p.games, first: 'desc' },
   record: { value: (p) => [p.wins, -p.losses], first: 'desc' },
@@ -1359,6 +1428,11 @@ export function inactivityNote(maxTier: number): string {
     count: capped,
     penalties,
   });
+}
+
+/** shieldNote explains the Upset Shield column header rule. */
+export function shieldNote(maxShield: number): string {
+  return tr('Upset Shield (0–{max}): +1 per heavy-favorite win (E ≥ 90%), up to 5 spent automatically to soften upset losses by 10% per charge (up to 50%).', { max: maxShield });
 }
 
 type SeasonSealFields = Pick<PulseSeasonInfo, 'starts_at' | 'ends_at' | 'seal_lead_days'>;
@@ -1404,10 +1478,10 @@ export function seasonSealNotice(season: SeasonSealFields): string | null {
   const lead = effectiveSealLeadDays(season);
   if (lead === null || lead === 14) return null;
   if (lead === 0) {
-    return tr('This season has no pre-end entry cutoff — calibration seals when the season ends.');
+    return tr('For this season, calibration seals when the season ends.');
   }
   if (lead === 1) {
-    return tr('For this season, calibration seals and new entries close 1 day before the end.');
+    return tr('For this season, calibration seals 1 day before the end (everyone can still play).');
   }
-  return tr('For this season, calibration seals and new entries close {days} days before the end.', { days: lead });
+  return tr('For this season, calibration seals {days} days before the end (everyone can still play).', { days: lead });
 }

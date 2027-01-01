@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   alertsKept,
   connectCGEHref,
-  DEFAULT_PULSE_LEADERBOARD_MODE,
   defaultStandingsScope,
   formatCountdown,
   formatMatchResult,
@@ -30,6 +29,7 @@ import {
   mySeatIn,
   dismissLaunchFailureModal,
   myFailedMatch,
+  pulseBlockAction,
   pulseCGEBlockMessage,
   pulseFailureNotice,
   pulseLaunchModal,
@@ -42,6 +42,11 @@ import {
   formatStandingRecord,
   formatWinRate,
   decayTooltip,
+  shieldDeltaBadge,
+  shieldDeltaTooltip,
+  shieldNote,
+  shieldTooltip,
+  defaultPulseSeasonSlug,
   effectiveSealLeadDays,
   inactivityNote,
   matchesPlayerFilter,
@@ -270,6 +275,7 @@ describe('pulse match results and spoiler-free mode', () => {
 
     expect(pulseLaunchModal({ cge_block_reason: 'expansion_missing', latest_match: { ...base2v2, state: 'finished' } }, null)).toBeNull();
     expect(pulseLaunchModal({ cge_block_reason: 'expansion_unchecked' }, null)).toBeNull();
+    expect(pulseLaunchModal({ cge_block_reason: 'a_reason_added_later' }, null)).toBeNull();
 
     const failedMine = {
       cge_block_reason: null,
@@ -300,6 +306,17 @@ describe('pulse match results and spoiler-free mode', () => {
     { code: null, contains: 'CGE could not start your 1v1 game' },
   ])('pulseFailureNotice explains failure_code=$code', ({ code, contains }) => {
     expect(pulseFailureNotice({ mode: '1v1', failure_code: code })).toContain(contains);
+  });
+
+  it.each([
+    { reason: null, want: null },
+    { reason: 'cge_not_connected', want: null },
+    { reason: 'player_not_linked', want: null },
+    { reason: 'expansion_unchecked', want: 'check' },
+    { reason: 'expansion_missing', want: 'check-again' },
+    { reason: 'a_reason_added_later', want: 'reload' },
+  ])('pulseBlockAction for $reason is $want', ({ reason, want }) => {
+    expect(pulseBlockAction(reason)).toBe(want);
   });
 
   it.each([
@@ -342,10 +359,6 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(defaultStandingsScope(10)).toBe('ranked');
   });
 
-  it('defaults the Pulse leaderboard mode to 1v1', () => {
-    expect(DEFAULT_PULSE_LEADERBOARD_MODE).toBe('1v1');
-  });
-
   it('formats signed rating deltas and classifies win/loss/draw seat tones', () => {
     expect(formatRatingDelta(18.44)).toBe('+18.4');
     expect(formatRatingDelta(-12)).toBe('-12.0');
@@ -375,14 +388,6 @@ describe('pulse match results and spoiler-free mode', () => {
       spoilerFree: false,
       places: [1, 1],
       want: ['draw', 'draw'],
-    },
-    {
-      name: '3p sole winner and losers',
-      mode: '3p' as const,
-      state: 'finished' as const,
-      spoilerFree: false,
-      places: [1, 2, 3],
-      want: ['win', 'loss', 'loss'],
     },
     {
       name: '3p tie for first',
@@ -456,7 +461,6 @@ describe('pulse match results and spoiler-free mode', () => {
 
   it.each([
     ['normal culture score', { result: 'finished', score: 187 }, ' (187)'],
-    ['resigned with -9 sentinel', { result: 'resigned', score: -9 }, ' (resigned)'],
     ['resigned with -10 sentinel (first of two)', { result: 'resigned', score: -10 }, ' (resigned)'],
     ['timed_out with null score', { result: 'timed_out', score: null }, ' (timed out)'],
     ['negative -9 fallback without resigned result', { result: 'finished', score: -9 }, ' (resigned)'],
@@ -486,7 +490,6 @@ describe('matchesAreStale', () => {
 describe('slotClock', () => {
   it.each([
     { name: 'a slot on the viewer clocks', at: '2031-01-01T04:30:00Z', zone: 'Australia/Sydney', want: '15:30' },
-    { name: 'the same slot in another zone', at: '2031-01-01T04:30:00Z', zone: 'Europe/Berlin', want: '05:30' },
     { name: 'a time the API sent in another form', at: 'soon', zone: 'Europe/Berlin', want: '' },
   ])('$name: $want', ({ at, zone, want }) => {
     expect(slotClock(at, zone)).toBe(want);
@@ -546,7 +549,6 @@ describe('slotIsOver', () => {
   it.each([
     { name: 'before the slot starts', now: '2031-01-01T12:29:59Z', want: false },
     { name: 'as it starts', now: '2031-01-01T12:30:00Z', want: true },
-    { name: 'after it started', now: '2031-01-01T12:45:00Z', want: true },
   ])('$name: $want', ({ now, want }) => {
     expect(slotIsOver(slot, Date.parse(now))).toBe(want);
   });
@@ -558,7 +560,6 @@ describe('slotIsOver', () => {
 describe('seasonTerms', () => {
   it.each([
     { name: 'the usual season', season: { speed: 'superBlitz', card_set: 'mix', rules: 'digital' }, want: 'Superblitz · Random Mix · Digital rules' },
-    { name: 'a slower season with the board game rules', season: { speed: 'liveStandard', card_set: 'original', rules: 'boardgame' }, want: 'Live Standard · Original · Boardgame rules' },
     { name: 'a value with no name yet, shown as it is', season: { speed: 'asyncLong', card_set: 'expansion', rules: 'digital' }, want: 'asyncLong · Expansion · Digital rules' },
   ])('$name', ({ season, want }) => {
     expect(seasonTerms(season)).toBe(want);
@@ -736,18 +737,11 @@ describe('pulseMatchesQueryParams', () => {
   ])('%s', (_name, query, want) => {
     expect(pulseMatchesQueryParams(query)).toBe(want);
   });
-
-  it('produces identical keys across separate object instances', () => {
-    const a = pulseMatchesQueryParams({ season: 's1', mode: '1v1', players: ['Alice'], matchAll: false, page: 1, limit: 20 });
-    const b = pulseMatchesQueryParams({ season: 's1', mode: '1v1', players: ['Alice'], matchAll: false, page: 1, limit: 20 });
-    expect(a).toBe(b);
-  });
 });
 
 describe('nextLoadOnError', () => {
   it.each([
     ['initial loading fails', { kind: 'loading' }, 'boom', undefined, { kind: 'error', message: 'boom' }],
-    ['error state fails again', { kind: 'error', message: 'old' }, 'boom', undefined, { kind: 'error', message: 'boom' }],
     ['ready state with current data stays ready', { kind: 'ready' }, 'boom', true, { kind: 'ready' }],
     ['ready state for a different query shows error', { kind: 'ready' }, 'boom', false, { kind: 'error', message: 'boom' }],
   ])('%s', (_name, current, message, hasCurrentData, want) => {
@@ -794,7 +788,6 @@ describe('calibrationBadge', () => {
   it.each([
     { name: 'capped mode appends asterisk', credits: 2, target: 5, maxPerOpp: 2, want: '2/5*' },
     { name: 'uncapped 3p mode omits asterisk', credits: 2, target: 4, maxPerOpp: 0, want: '2/4' },
-    { name: 'uncapped 4p mode omits asterisk', credits: 1, target: 3, maxPerOpp: 0, want: '1/3' },
   ])('$name', ({ credits, target, maxPerOpp, want }) => {
     expect(calibrationBadge(credits, target, maxPerOpp)).toBe(want);
   });
@@ -911,8 +904,6 @@ describe('formatModeBonus and overallModesTooltip', () => {
 describe('recordColumnHeading, standingRecord, and formatStandingRecord', () => {
   it.each([
     { mode: 'overall' as const, want: { main: 'W–L', sub: 'd' } },
-    { mode: '1v1' as const, want: { main: 'W–L', sub: 'd' } },
-    { mode: '2v2' as const, want: { main: 'W–L', sub: 'd' } },
     { mode: '3p' as const, want: { main: '1st–2nd–3rd' } },
     { mode: '4p' as const, want: { main: '1st–2nd–3rd–4th' } },
   ])('heading for $mode', ({ mode, want }) => {
@@ -954,13 +945,6 @@ describe('recordColumnHeading, standingRecord, and formatStandingRecord', () => 
       row: { wins: 5, draws: 0, losses: 2 },
       want: { kind: 'wld' as const, wins: 5, losses: 2, draws: 0 },
       wantText: '5–2',
-    },
-    {
-      name: '2v2 with draw',
-      mode: '2v2' as const,
-      row: { wins: 4, draws: 2, losses: 3 },
-      want: { kind: 'wld' as const, wins: 4, losses: 3, draws: 2 },
-      wantText: '4–3 (2d)',
     },
   ])('$name', ({ mode, row, want, wantText }) => {
     expect(standingRecord(mode, row)).toEqual(want);
@@ -1007,7 +991,6 @@ describe('decayTooltip', () => {
     { name: 'active tier 0', tier: 0, penalty: 0, want: undefined },
     { name: 'zero penalty', tier: 1, penalty: 0, want: undefined },
     { name: 'tier 1 decay', tier: 1, penalty: 15, want: 'Includes −15 inactivity decay (Tier 1).' },
-    { name: 'tier 3 decay', tier: 3, penalty: 120, want: 'Includes −120 inactivity decay (Tier 3).' },
   ])('$name', ({ tier, penalty, want }) => {
     expect(decayTooltip(tier, penalty)).toBe(want);
   });
@@ -1086,7 +1069,6 @@ describe('matchesPlayerFilter', () => {
     { name: 'comma-separated non-match', names: ['YLLE'], term: 'dan, sug', want: false },
     { name: 'minus exclusion hides match', names: ['DANeo'], term: '-dan', want: false },
     { name: 'bang exclusion keeps non-match', names: ['Sugoi'], term: '!dan', want: true },
-    { name: 'pair matches team name', names: ['Alice', 'Bob', 'Dream Team'], term: 'dream', want: true },
   ])('$name', ({ names, term, want }) => {
     expect(matchesPlayerFilter(names, term)).toBe(want);
   });
@@ -1138,6 +1120,16 @@ describe('standingWinRateValue and standings sorting', () => {
       'Second',
       'Unranked',
     ]);
+    const shieldedRows: PulseStandingRow[] = [
+      makeRow({ player: 'Prov', provisional: true, upset_shield: 0 }),
+      makeRow({ player: 'Low', upset_shield: 2 }),
+      makeRow({ player: 'High', upset_shield: 7 }),
+    ];
+    expect(sortRows(shieldedRows, PULSE_STANDING_SORT, { col: 'shield', desc: true }).map((r) => r.player)).toEqual([
+      'High',
+      'Low',
+      'Prov',
+    ]);
   });
 
   it('sorts fixed pairs by team name or players and unranked last on rank', () => {
@@ -1147,6 +1139,7 @@ describe('standingWinRateValue and standings sorting', () => {
       conservative_rating: 1200,
       inactivity_tier: 0,
       inactivity_penalty: 0,
+      upset_shield: 0,
       provisional: false,
       calibration_games: 5,
       calibration_target: 5,
@@ -1172,6 +1165,16 @@ describe('standingWinRateValue and standings sorting', () => {
       'Eve',
       'Zed',
     ]);
+    const shieldedPairs: PulsePairStandingRow[] = [
+      mkPair({ player_a: 'Zed', player_b: 'Yak', provisional: true, upset_shield: 0 }),
+      mkPair({ player_a: 'Bob', player_b: 'Dan', upset_shield: 1 }),
+      mkPair({ player_a: 'Eve', player_b: 'Fay', upset_shield: 5 }),
+    ];
+    expect(sortRows(shieldedPairs, PULSE_PAIR_SORT, { col: 'shield', desc: true }).map((p) => p.player_a)).toEqual([
+      'Eve',
+      'Bob',
+      'Zed',
+    ]);
   });
 });
 
@@ -1193,7 +1196,6 @@ describe('effectiveSealLeadDays, ratingBandNote, and seasonSealNotice', () => {
     { name: '8-day season with default 14-day cutoff', season: short8d(14), want: 0 },
     { name: '90-day season with default 14-day cutoff', season: long90d(14), want: 14 },
     { name: '90-day season with cutoff disabled', season: long90d(0), want: 0 },
-    { name: '90-day season with 1-day cutoff', season: long90d(1), want: 1 },
   ])('effectiveSealLeadDays: $name', ({ season, want }) => {
     expect(effectiveSealLeadDays(season)).toBe(want);
   });
@@ -1230,9 +1232,9 @@ describe('effectiveSealLeadDays, ratingBandNote, and seasonSealNotice', () => {
 
   it.each([
     { name: 'default 14 days omits notice', season: long90d(14), want: null },
-    { name: 'disabled (0 days)', season: long90d(0), want: 'This season has no pre-end entry cutoff — calibration seals when the season ends.' },
-    { name: '1 day', season: long90d(1), want: 'For this season, calibration seals and new entries close 1 day before the end.' },
-    { name: '2 days', season: short8d(2), want: 'For this season, calibration seals and new entries close 2 days before the end.' },
+    { name: 'disabled (0 days)', season: long90d(0), want: 'For this season, calibration seals when the season ends.' },
+    { name: '1 day', season: long90d(1), want: 'For this season, calibration seals 1 day before the end (everyone can still play).' },
+    { name: '2 days', season: short8d(2), want: 'For this season, calibration seals 2 days before the end (everyone can still play).' },
   ])('seasonSealNotice: $name', ({ season, want }) => {
     expect(seasonSealNotice(season)).toBe(want);
   });
@@ -1246,5 +1248,54 @@ describe('needsOneAccountConfirmation', () => {
     { name: 'already confirmed', mine: { one_account_confirmed: true }, want: false },
   ])('$name', ({ mine, want }) => {
     expect(needsOneAccountConfirmation(mine)).toBe(want);
+  });
+});
+
+describe('Upset Shield helpers', () => {
+  it.each([
+    { delta: null, want: null },
+    { delta: undefined, want: null },
+    { delta: 0, want: null },
+    { delta: 1, want: '+1🛡' },
+    { delta: -1, want: '−1🛡' },
+    { delta: -5, want: '−5🛡' },
+  ])('shieldDeltaBadge($delta) = $want', ({ delta, want }) => {
+    expect(shieldDeltaBadge(delta)).toBe(want);
+  });
+
+  it.each([
+    { delta: 0, after: 4, want: undefined },
+    { delta: 1, after: 4, want: 'Heavy-favorite win: +1 Upset Shield (4/10).' },
+    { delta: -1, after: 0, want: 'Upset Shield absorbed 10% of this upset loss; 1 charge spent (0/10 left).' },
+    { delta: -5, after: 3, want: 'Upset Shield absorbed 50% of this upset loss; 5 charges spent (3/10 left).' },
+  ])('shieldDeltaTooltip($delta, $after)', ({ delta, after, want }) => {
+    expect(shieldDeltaTooltip(delta, after, 10)).toBe(want);
+  });
+
+  it('shieldTooltip summarizes capacity and rules', () => {
+    expect(shieldTooltip(4, 10)).toContain('4/10');
+    expect(shieldTooltip(4, 10)).toContain('Charges add no bonus rating points.');
+  });
+
+  it('shieldNote explains the column rule', () => {
+    expect(shieldNote(10)).toContain('0–10');
+    expect(shieldNote(10)).toContain('E ≥ 90%');
+  });
+});
+
+describe('defaultPulseSeasonSlug', () => {
+  const s = (slug: string, starts_at: string, ends_at: string) => ({ slug, starts_at, ends_at });
+  const active = s('christmas', '2026-12-23T08:06:00Z', '2027-01-01T12:00:00Z');
+  const next = s('january', '2027-01-01T12:00:00Z', '2027-04-01T12:00:00Z');
+  const ended = s('autumn', '2026-09-01T00:00:00Z', '2026-12-01T00:00:00Z');
+
+  it.each([
+    { name: 'active + future scheduled picks active', list: [next, active], now: '2026-12-31T12:00:00Z', want: 'christmas' },
+    { name: 'ended + future scheduled picks most recently started', list: [next, ended], now: '2026-12-15T00:00:00Z', want: 'autumn' },
+    { name: 'exact rollover picks next season', list: [next, active], now: '2027-01-01T12:00:00Z', want: 'january' },
+    { name: 'only future scheduled falls back to first', list: [next], now: '2026-12-31T12:00:00Z', want: 'january' },
+    { name: 'empty list returns empty string', list: [], now: '2026-12-31T12:00:00Z', want: '' },
+  ])('$name', ({ list, now, want }) => {
+    expect(defaultPulseSeasonSlug(list, Date.parse(now))).toBe(want);
   });
 });

@@ -1,16 +1,17 @@
-/** The seeding tool's decisions: its settings, the request they make, what to say of the players, and the groups as text to paste on CGE. */
+/** The seeding tool's decisions: its settings, the stages whose sign-ups it offers, the request they make, what to say of the players, and the groups as text to paste on CGE. */
 import type { components } from '@ttac/shared/api';
 import { counted } from '@ttac/shared/numbers';
 import type { SortColumns } from '@ttac/shared/sort';
 import type { StatusTone } from '@ttac/shared/status';
 
+type SignUpTournament = components['schemas']['AdminCgeSignUpTournament'];
 export type Seeding = components['schemas']['Seeding'];
 export type SeededPlayer = components['schemas']['SeededPlayer'];
 export type Timeouts = components['schemas']['SeededTimeouts'];
 type SeedingRequest = components['schemas']['SeedingRequest'];
 
 /** MAX_PLAYERS is the most players the tool takes. */
-export const MAX_PLAYERS = 1024;
+export const MAX_PLAYERS = 4096;
 
 /** ORDERINGS are what can order the seeds, each with what it does. */
 export const ORDERINGS: readonly { value: SeedingRequest['ordering']; label: string; note: string }[] = [
@@ -18,6 +19,12 @@ export const ORDERINGS: readonly { value: SeedingRequest['ordering']; label: str
   { value: 'random', label: 'Random', note: 'A random order.' },
   { value: 'pasted', label: 'As pasted', note: 'The order you paste the names in.' },
 ];
+
+/** orderings are ORDERINGS as a form offers them: for a stage's sign-ups the third is CGE's order, in which they joined. */
+export function orderings(signUps: boolean): typeof ORDERINGS {
+  if (!signUps) return ORDERINGS;
+  return ORDERINGS.map((o) => (o.value === 'pasted' ? { ...o, label: 'As joined', note: 'The order they joined in on CGE.' } : o));
+}
 
 /** DEALS are the ways to deal the seeds into groups, each with what it does. */
 export const DEALS: readonly { value: SeedingRequest['deal']; label: string; note: string }[] = [
@@ -27,11 +34,33 @@ export const DEALS: readonly { value: SeedingRequest['deal']; label: string; not
   { value: 'random', label: 'Random', note: 'Dealt into groups at random.' },
 ];
 
-/** SeedingForm is the tool's settings and names as typed; tournament is a slug, empty for none. */
-export type SeedingForm = { names: string; groups: string; size: string; ordering: SeedingRequest['ordering']; deal: SeedingRequest['deal']; tournament: string };
+/** SignUpStage is a stage of one of CGE's tournaments whose joined players the tool seeds. */
+export type SignUpStage = { cge_tournament: number; stage: number };
 
-/** BLANK is the form as it opens: groups of 4, a snake by the ratings. */
-export const BLANK: SeedingForm = { names: '', groups: '', size: '4', ordering: 'ratings', deal: 'snake', tournament: '' };
+/** StageTakingPlayers is a stage the tool offers: its tournament's name, how many joined it and when its players were read. */
+export type StageTakingPlayers = SignUpStage & { name: string; joined: number; read_at: string };
+
+/** stagesTakingPlayers are the stages the tool offers, by their tournament's name: a tournament's latest stage when CGE has it as preparing and its players were read. */
+export function stagesTakingPlayers(tournaments: readonly SignUpTournament[]): StageTakingPlayers[] {
+  const stages = tournaments.flatMap((t) => {
+    const s = t.latest;
+    if (s === undefined || s.state !== 'preparing' || s.players_read_at === undefined) return [];
+    return [{ cge_tournament: t.cge_tournament, stage: s.stage, name: t.name, joined: s.players.joined, read_at: s.players_read_at }];
+  });
+  return stages.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+}
+
+/** stageOf is the stage offered of CGE's tournament, the one an address names; null when it names none or the tool does not offer it. */
+export function stageOf(offered: readonly StageTakingPlayers[], cgeTournament: number | null): SignUpStage | null {
+  const found = offered.find((s) => s.cge_tournament === cgeTournament);
+  return found === undefined ? null : { cge_tournament: found.cge_tournament, stage: found.stage };
+}
+
+/** SeedingForm is the tool's settings and names as typed; stage is the one whose sign-ups it seeds in place of the names, null for none; tournament is a slug, empty for none. */
+export type SeedingForm = { names: string; stage: SignUpStage | null; groups: string; size: string; ordering: SeedingRequest['ordering']; deal: SeedingRequest['deal']; tournament: string };
+
+/** BLANK is the form as it opens: names to paste, groups of 4, a snake by the ratings. */
+export const BLANK: SeedingForm = { names: '', stage: null, groups: '', size: '4', ordering: 'ratings', deal: 'snake', tournament: '' };
 
 /** groupsAsked is how many groups the form asks for, 0 when left blank, or null when they are not groups the tool can deal. */
 export function groupsAsked(f: Pick<SeedingForm, 'groups' | 'size'>): number | null {
@@ -41,11 +70,12 @@ export function groupsAsked(f: Pick<SeedingForm, 'groups' | 'size'>): number | n
   return ok ? groups : null;
 }
 
-/** seedingBody is the request a form makes, or null while it has no names or groups the tool cannot deal. */
+/** seedingBody is the request a form makes, of its stage's sign-ups or else its names, or null while it has neither or groups the tool cannot deal. */
 export function seedingBody(f: SeedingForm): SeedingRequest | null {
   const groups = groupsAsked(f);
-  if (f.names.trim() === '' || groups === null) return null;
-  return { names: f.names, groups, group_size: Number(f.size), ordering: f.ordering, deal: f.deal, ...(f.tournament === '' ? {} : { tournament: f.tournament }) };
+  if ((f.stage === null && f.names.trim() === '') || groups === null) return null;
+  const players = f.stage === null ? { names: f.names } : { cge_tournament: f.stage.cge_tournament, stage: f.stage.stage };
+  return { ...players, groups, group_size: Number(f.size), ordering: f.ordering, deal: f.deal, ...(f.tournament === '' ? {} : { tournament: f.tournament }) };
 }
 
 /** sizeText says how many players the form's groups take. */
@@ -69,11 +99,11 @@ export function ratingsName(month: string): string {
   return `${new Date(`${month}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })} ratings`;
 }
 
-/** toCheck lists what to look at before using a seeding, each a heading and the names it is about; none it has nothing to say of. */
-export function toCheck(s: Pick<Seeding, 'players' | 'repeated'>): { label: string; names: string[] }[] {
+/** toCheck lists what to look at before using a seeding, of names or of a stage's sign-ups, each a heading and the names it is about; none it has nothing to say of. */
+export function toCheck(s: Pick<Seeding, 'players' | 'repeated'>, signUps = false): { label: string; names: string[] }[] {
   return [
-    { label: 'Not players here, so check the spelling', names: s.players.filter((p) => !p.known).map((p) => p.name) },
-    { label: 'Named twice, and counted once', names: [...s.repeated] },
+    { label: signUps ? 'New to the site, so with no rank' : 'Not players here, so check the spelling', names: s.players.filter((p) => !p.known).map((p) => p.name) },
+    { label: signUps ? 'Joined with a second CGE account, and counted once' : 'Named twice, and counted once', names: [...s.repeated] },
     { label: 'Timed out in the tournament’s last two seasons', names: s.players.filter(timedOutLast).map((p) => p.name) },
   ].filter((c) => c.names.length > 0);
 }
@@ -118,9 +148,10 @@ export function timeoutText(timedOut: number, games: number): string {
   return games === 0 ? '–' : `${timedOut} of ${games}`;
 }
 
-/** playerNotes says what to know of a player: a name that is nobody's here or a former one. */
-export function playerNotes(p: Pick<SeededPlayer, 'known' | 'name' | 'given'>): string[] {
-  const name = !p.known ? 'Not a player here' : p.given.toLowerCase() === p.name.toLowerCase() ? '' : `Given as ${p.given}`;
+/** playerNotes says what to know of a player: a name that is nobody's here or a former one; of a stage's sign-ups, one new to the site or whose CGE login is not our name for them. */
+export function playerNotes(p: Pick<SeededPlayer, 'known' | 'name' | 'given'>, signUps = false): string[] {
+  const other = p.given.toLowerCase() === p.name.toLowerCase() ? '' : signUps ? `${p.given} on CGE` : `Given as ${p.given}`;
+  const name = !p.known ? (signUps ? 'New to the site' : 'Not a player here') : other;
   return name === '' ? [] : [name];
 }
 

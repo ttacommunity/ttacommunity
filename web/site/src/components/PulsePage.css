@@ -265,6 +265,20 @@
   margin-left: 0.08em;
 }
 
+.pulse-shield-tag {
+  margin-left: 0.25rem;
+  color: var(--text-accent);
+  font-family: var(--font-stats);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.pulse-shield-value {
+  color: var(--text-accent);
+  font-family: var(--font-stats);
+  font-weight: 600;
+}
+
 .pulse-range-band {
   gap: 0.35rem;
   cursor: help;

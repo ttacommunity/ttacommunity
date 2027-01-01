@@ -22,8 +22,8 @@ func signUpsFixture(t *testing.T) (*AdminStore, *PlayerStore, *RatingsReader, []
 	t.Helper()
 	a, reader, ids, b := blitzWithEntrants(t)
 	p := NewPlayerStore(asPlayerLogin(t, a.pool.(*pgxpool.Pool)))
-	approved(t, a, p, signedIn(t, p, discordID(b.id("100000000000000005"), b.n("eve"), b.n("Eve")), b.n("eve")), b.n("Eve"))
-	uma := signedIn(t, p, discordID(b.id("100000000000000006"), b.n("uma"), b.n("Uma")), b.n("uma"))
+	approved(t, a, p, addSignedIn(t, p.pool, discordID(b.id("100000000000000005"), b.n("eve"), b.n("Eve")), b.n("eve")), b.n("Eve"))
+	uma := addSignedIn(t, p.pool, discordID(b.id("100000000000000006"), b.n("uma"), b.n("Uma")), b.n("uma"))
 	signsInWithCGE(t, db(t), b.n("Eve"))
 	accountSignsInWithCGE(t, db(t), uma.ID, b.n("Uma"))
 	return a, p, reader, ids, b

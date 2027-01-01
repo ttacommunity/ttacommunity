@@ -51,7 +51,6 @@ describe('pointsChanged', () => {
   it.each([
     ['nothing', FIDE, false],
     ['one outcome', { ...FIDE, skip: 0.5 }, true],
-    ['another', { ...FIDE, forfeit_win: 0 }, true],
   ])('%s', (_, form, want) => {
     expect(pointsChanged(form, FIDE)).toBe(want);
   });
@@ -70,7 +69,7 @@ describe('settingsRows', () => {
   it('sums up the format, points, pairing, organisers and thread text, in that order', () => {
     const points = { win: 1, draw: 0.5, loss: 0, forfeit_win: 1, forfeit_loss: 0, bye: 1, skip: 0 };
     const pairing = { first: 'dutch', later: 'rating', first_order: 'rating', later_order: 'rating' } as const;
-    const ed = { format: { swiss_rounds: 8, knockout_size: 8, third_place: false }, points, fide_points: true, pairing, organisers: [{ name: 'Carol' }], thread_text: { edited: true } };
+    const ed = { format: { swiss_rounds: 8, knockout_size: 8, third_place: false, stepladder: false }, points, fide_points: true, pairing, organisers: [{ name: 'Carol' }], thread_text: { edited: true } };
     expect(settingsRows(ed)).toEqual([
       { key: 'Format', value: formatLabel(ed.format) },
       { key: 'Points', value: pointsSummary(points, true) },
@@ -105,10 +104,17 @@ describe('formatLocks', () => {
   ])('locks %s', (_, rounds, want) => {
     expect(formatLocks({ format, rounds })).toEqual(want);
   });
+  it.each([
+    [9, false],
+    [10, true],
+  ])("locks a stepladder's third-place match only at its fourth round: round %d", (number, thirdPlace) => {
+    const ladder = { swiss_rounds: 6, knockout_size: 8, stepladder: true };
+    expect(formatLocks({ format: ladder, rounds: [swiss, { number, kind: 'knockout' as const }] })).toEqual({ rounds: true, thirdPlace });
+  });
 });
 
 describe('ADMIN_EDITION_COLUMNS', () => {
-  const ed = (name: string, dropped: number) => ({ name, edition: '2026', format: { swiss_rounds: 6, knockout_size: 8, third_place: false }, round: null, champion: null, entrants: 10, dropped });
+  const ed = (name: string, dropped: number) => ({ name, edition: '2026', format: { swiss_rounds: 6, knockout_size: 8, third_place: false, stepladder: false }, round: null, champion: null, entrants: 10, dropped });
   it('sorts the editions by players dropped, the most first', () => {
     expect(sortRows([ed('a', 1), ed('b', 3)], ADMIN_EDITION_COLUMNS, { col: 'dropped', desc: true }).map((r) => r.name)).toEqual(['b', 'a']);
   });

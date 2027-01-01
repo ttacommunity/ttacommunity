@@ -104,10 +104,8 @@ func TestAMemberWithNoPlayerCannotJoinPulse(t *testing.T) {
 	pool, a, p, b := playersFixture(t)
 	hour := signInAt.Truncate(time.Hour).Add(time.Hour)
 	exec(t, pool, "a season", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, 'Season', $2, $3)", "s"+b.id("1"), hour.Add(-24*time.Hour), hour.Add(90*24*time.Hour))
-	if _, err := a.AddMember(context.Background(), Member{Name: b.n("ann"), DiscordName: b.n("ann_discord"), Zone: "Pacific/Auckland"}); err != nil {
-		t.Fatalf("AddMember: %v", err)
-	}
-	signedIn(t, p, discordID(b.id("100000000000000001"), b.n("ann_discord"), ""), b.n("token"))
+	addMembers(t, pool, member{Name: b.n("ann"), DiscordName: b.n("ann_discord"), Zone: "Pacific/Auckland"})
+	approved(t, a, p, addSignedIn(t, pool, discordID(b.id("100000000000000001"), b.n("ann_discord"), ""), b.n("token")), b.n("ann"))
 	err := p.JoinPulseQueue(context.Background(), tokenHash(b.n("token")), []string{"1v1"}, nil, nil, false, false, hour.Add(10*time.Minute))
 	if !errors.Is(err, ErrPulseNoPlayer) {
 		t.Errorf("JoinPulseQueue for a member with no player = %v, want ErrPulseNoPlayer", err)
@@ -624,6 +622,7 @@ func TestLoadPulseRematchHistoryCountsOpponentGamesAfter(t *testing.T) {
 	}
 
 	// Match 1 (3h ago): ann vs benny (1v1). Match 2 (2h ago): ann vs cora (1v1). Match 3 (1h ago): cancelled ann vs benny.
+	// Match 4 (2.5h ago): benny vs cora (1v1), so ann and benny have each played one game since they met.
 	add1v1 := func(ref, state string, at time.Time, p1, p2 int64) {
 		var mid int64
 		if err := s.pool.QueryRow(ctx, `
@@ -636,14 +635,15 @@ func TestLoadPulseRematchHistoryCountsOpponentGamesAfter(t *testing.T) {
 	add1v1("hist-1", "finished", s.atLaunch.Add(-3*time.Hour), annPID, bennyPID)
 	add1v1("hist-2", "finished", s.atLaunch.Add(-2*time.Hour), annPID, coraPID)
 	add1v1("hist-3", "cancelled", s.atLaunch.Add(-1*time.Hour), annPID, bennyPID)
+	add1v1("hist-4", "finished", s.atLaunch.Add(-150*time.Minute), bennyPID, coraPID)
 
 	entries := []pulse.Entry{{MemberID: annMID}, {MemberID: bennyMID}, {MemberID: coraMID}}
 	history, err := s.a.loadPulseRematchHistory(ctx, entries, []int64{annPID, bennyPID, coraPID}, s.atLaunch)
 	if err != nil {
 		t.Fatalf("loadPulseRematchHistory: %v", err)
 	}
-	if got, ok := history[pulse.NewPairKey(annMID, bennyMID)]; !ok || got.GamesAfter != 0 || got.Age != 3*time.Hour {
-		t.Errorf("ann vs benny = %+v (ok=%v), want GamesAfter=0 Age=3h (cancelled ignored)", got, ok)
+	if got, ok := history[pulse.NewPairKey(annMID, bennyMID)]; !ok || got.GamesAfter != 1 || got.Age != 3*time.Hour {
+		t.Errorf("ann vs benny = %+v (ok=%v), want GamesAfter=1 Age=3h (cancelled ignored)", got, ok)
 	}
 	if got, ok := history[pulse.NewPairKey(annMID, coraMID)]; !ok || got.GamesAfter != 0 || got.Age != 2*time.Hour {
 		t.Errorf("ann vs cora = %+v (ok=%v), want GamesAfter=0 Age=2h", got, ok)

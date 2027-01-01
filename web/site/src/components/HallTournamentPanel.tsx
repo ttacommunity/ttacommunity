@@ -7,7 +7,7 @@ import Inset from '@ttac/shared/Inset';
 import { latestPodiums, panelFigures, placeHolders, podiumTitle, teamTitle, winsText } from '../lib/hall-of-fame';
 import type { Place } from '../lib/player-link';
 import { tablesHref } from '../lib/season-tables';
-import { catalogueHref } from '../lib/catalogue-view';
+import CatalogueButton from './CatalogueButton';
 import { ContentsLink, hallAnchor } from './PageContents';
 import Highlight from './Highlight';
 import Panel from './Panel';
@@ -207,9 +207,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
           <Inset>
             <div className="hof-about-body">
               {t.card.summary !== '' ? <div className="hof-about-text"><Markdown text={t.card.summary} /></div> : <p className="podium-intro">{tr('No description yet.')}</p>}
-              <a className="btn-antique" href={catalogueHref(t.slug)}>
-                {tr('Rules, seasons & games')} →
-              </a>
+              <CatalogueButton slug={t.slug} />
             </div>
           </Inset>
         </div>

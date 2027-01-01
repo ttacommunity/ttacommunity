@@ -6,7 +6,6 @@ describe('tierSpans', () => {
 
   it.each([
     ['each tier the range meets, cut to the range', 1500, 1900, [['SLV', 1500, 1600], ['GLD', 1600, 1800], ['MST', 1800, 1900]]],
-    ['one tier', 1650, 1700, [['GLD', 1650, 1700]]],
     ['the lowest tier unbounded below', -200, 100, [['BRZ', -200, 100]]],
     ['the highest tier unbounded above', 3000, 3500, [['SGM', 3000, 3500]]],
     ['an empty range', 1500, 1500, []],

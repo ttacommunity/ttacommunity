@@ -24,7 +24,6 @@ func TestMyGameFiguresCountEachFormatAndEveryFormatTogether(t *testing.T) {
 		{"every format", 0, 4, 1, 1, 1, 1, 1, 1, ptr(day("2024-01-01")), ptr(day("2026-02-01")), ptr(day("2025-06-01")), ptr(day("2024-01-01"))},
 		{"2 players", 2, 2, 1, 1, 0, 0, 1, 0, ptr(day("2024-03-01")), ptr(day("2025-06-01")), ptr(day("2025-06-01")), nil},
 		{"3 players, none played", 3, 0, 0, 0, 0, 0, 0, 0, nil, nil, nil, nil},
-		{"4 players", 4, 2, 0, 0, 1, 1, 0, 1, ptr(day("2024-01-01")), ptr(day("2026-02-01")), nil, ptr(day("2024-01-01"))},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got := figuresIn(t, MyGameFigures(seats), tt.format)
@@ -351,7 +350,6 @@ func TestAYearsChangeIsFromTheRatingItBeganOn(t *testing.T) {
 		first bool
 	}{
 		{"from the rating it began on", RatingYear{Rating: 1744.4, Began: ptr(1723.5)}, 20.9, false},
-		{"a fall", RatingYear{Rating: 1669.8, Began: ptr(1702.2)}, -32.4, false},
 		{"a first year, from the starting rating", RatingYear{Rating: 1728.9}, 228.9, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

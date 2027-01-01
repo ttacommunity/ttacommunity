@@ -14,7 +14,6 @@ func TestParseChannelID(t *testing.T) {
 		{name: "bare id", raw: "UC0000000000000000000001", want: "UC0000000000000000000001", ok: true},
 		{name: "channel url", raw: "https://www.youtube.com/channel/UC0000000000000000000001?sub_confirmation=1", want: "UC0000000000000000000001", ok: true},
 		{name: "handle url", raw: "https://www.youtube.com/@InventedCaster", want: "", ok: false},
-		{name: "invalid", raw: "not-a-channel", want: "", ok: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

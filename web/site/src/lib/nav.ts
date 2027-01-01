@@ -12,6 +12,8 @@ export interface NavPage {
   /** One line under the label in the section's menu. */
   description: string;
   count?: NavCount;
+  /** The key of the feature it belongs to, when admin can hide it: only whoever sees the feature sees the page. */
+  feature?: string;
 }
 
 /** A section opens a menu of its pages; one without pages, Home, is a plain link. */
@@ -20,6 +22,8 @@ export interface NavSection {
   href?: string;
   pages: NavPage[];
   count?: NavCount;
+  /** As a page's, for a whole section. */
+  feature?: string;
 }
 
 /** sections is every section in the header's order. A page is added when it exists. */
@@ -39,6 +43,7 @@ export const sections: readonly NavSection[] = [
     label: 'Tournaments',
     pages: [
       { label: 'All tournaments', href: '/tournaments/', description: 'Every tournament on record' },
+      { label: 'Current tournaments', href: '/tournaments/current/', description: 'Taking players now, and under way', feature: 'current-tournaments' },
       { label: 'Brackets', href: '/tournaments/brackets/', description: 'Grand Slams round by round, to the final' },
       { label: 'Hall of Fame', href: '/tournaments/hall-of-fame/', description: 'Champions and podiums, series by series' },
       { label: 'Player results', href: '/tournaments/results/', description: 'How a player did in every tournament they played in' },

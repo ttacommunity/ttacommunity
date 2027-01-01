@@ -12,6 +12,7 @@ import Segmented, { type Option } from '@ttac/shared/Segmented';
 import {
   DEFAULT_PULSE_LEADERBOARD_MODE,
   defaultStandingsScope,
+  defaultPulseSeasonSlug,
   fetchPulseLeaderboard,
   fetchPulseSeasons,
   nextLoadOnError,
@@ -34,6 +35,8 @@ import {
   ratingBandNote,
   ratingBandTooltip,
   recordColumnHeading,
+  shieldNote,
+  shieldTooltip,
   standingRecord,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
@@ -84,6 +87,22 @@ function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
   if (tier <= 0) return <span className="pulse-active-quiet">{tr('Active')}</span>;
   return (
     <span className={statusClass(tier >= 3 ? 'bad' : 'warn')}>{tr('Tier {tier} (−{penalty})', { tier, penalty })}</span>
+  );
+}
+
+function ShieldCell({ charges, maxShield, provisional }: { charges: number | null | undefined; maxShield: number; provisional: boolean }) {
+  if (provisional || charges == null) return <span className="pulse-active-quiet">—</span>;
+  if (charges === 0) {
+    return (
+      <Tip note={shieldTooltip(0, maxShield)}>
+        <span className="pulse-active-quiet">0/{maxShield}</span>
+      </Tip>
+    );
+  }
+  return (
+    <Tip note={shieldTooltip(charges, maxShield)}>
+      <span className="pulse-shield-value">🛡 {charges}/{maxShield}</span>
+    </Tip>
   );
 }
 
@@ -190,7 +209,7 @@ export default function PulseLeaderboardPanel({
       .then((list) => {
         if (!active) return;
         setSeasons(list);
-        setSeason((cur) => cur || list[0]?.slug || '');
+        setSeason((cur) => cur || defaultPulseSeasonSlug(list));
         setSeasonsAsked(true);
       })
       .catch(() => setSeasonsAsked(true));
@@ -299,7 +318,8 @@ export default function PulseLeaderboardPanel({
   const consColHint = showModes
     ? tr('Ranking score: strongest format (r − 3·RD) + Mode Adjustment − Inactivity Penalty')
     : tr('Ranking score: r − 3·RD − Inactivity Penalty');
-  const colCount = 6 + (showModes ? 1 : 0) + (!showPairs ? 1 : 0) + (showRaw ? 1 : 0);
+  const showShield = showRaw && mode !== 'overall';
+  const colCount = 6 + (showModes ? 1 : 0) + (!showPairs ? 1 : 0) + (showRaw ? 1 : 0) + (showShield ? 1 : 0);
 
 
   return (
@@ -365,7 +385,11 @@ export default function PulseLeaderboardPanel({
           value={scope}
           onChange={setScopeOverride}
         />
-        <CheckOption label={tr('Show raw rating (r ± RD)')} checked={showRaw} onChange={setShowRaw} />
+        <CheckOption
+          label={mode === 'overall' ? tr('Show raw rating (r ± RD)') : tr('Show raw rating & shield')}
+          checked={showRaw}
+          onChange={setShowRaw}
+        />
       </ViewBar>
 
       {load.kind !== 'ready' && <Waiting load={load} what="the seasonal leaderboard" form="inline" />}
@@ -404,6 +428,17 @@ export default function PulseLeaderboardPanel({
                       hint={tr('Raw Glicko-2 skill estimate and rating deviation (r ± RD)')}
                     >
                       {tr('Raw (r ± RD)')}
+                    </SortHeader>
+                  )}
+                  {showShield && (
+                    <SortHeader
+                      col="shield"
+                      sort={pairSort}
+                      onSort={onPairSort}
+                      align="center"
+                      hint={shieldNote(board.max_upset_shield)}
+                    >
+                      {tr('Shield')}
                     </SortHeader>
                   )}
                   <SortHeader
@@ -459,6 +494,17 @@ export default function PulseLeaderboardPanel({
                       hint={tr('Raw Glicko-2 skill estimate and rating deviation (r ± RD)')}
                     >
                       {tr('Raw (r ± RD)')}
+                    </SortHeader>
+                  )}
+                  {showShield && (
+                    <SortHeader
+                      col="shield"
+                      sort={entrySort}
+                      onSort={onEntrySort}
+                      align="center"
+                      hint={shieldNote(board.max_upset_shield)}
+                    >
+                      {tr('Shield')}
                     </SortHeader>
                   )}
                   <SortHeader
@@ -543,6 +589,11 @@ export default function PulseLeaderboardPanel({
                           {p.rd != null && <span className="pulse-mode-detail"> ±{p.rd.toFixed(0)}</span>}
                         </td>
                       )}
+                      {showShield && (
+                        <td className="col-center cell-nowrap">
+                          <ShieldCell charges={p.upset_shield} maxShield={board.max_upset_shield} provisional={p.provisional} />
+                        </td>
+                      )}
                       <td className="col-center cell-nowrap">
                         <InactivityBadge tier={p.inactivity_tier} penalty={p.inactivity_penalty} />
                       </td>
@@ -617,6 +668,11 @@ export default function PulseLeaderboardPanel({
                         <td className="num cell-nowrap">
                           {r.rating.toFixed(0)}
                           {r.rd != null && <span className="pulse-mode-detail"> ±{r.rd.toFixed(0)}</span>}
+                        </td>
+                      )}
+                      {showShield && (
+                        <td className="col-center cell-nowrap">
+                          <ShieldCell charges={r.upset_shield} maxShield={board.max_upset_shield} provisional={r.provisional} />
                         </td>
                       )}
                       <td className="col-center cell-nowrap">

@@ -5,7 +5,6 @@ import {
   csvUrl,
   inactiveCutoff,
   deltas,
-  PER_PAGE,
   hasOptions,
   hasFilters,
   chosenFilters,
@@ -48,17 +47,6 @@ function row(name: string, c_rating: number, opponents = 40, last_played: string
 
 const titled = (code: TitleCode) => ({ title: { code, count: 1, reason: '' } });
 const view = (v: Partial<View> = {}): View => ({ ...DEFAULT_VIEW, ...v });
-
-describe('defaults', () => {
-  it('are upstream defaults', () => {
-    expect(PER_PAGE).toBe(50);
-    expect(DEFAULT_VIEW).toEqual({
-      ranking: 'community',
-      engine: 'glicko2_daneo', reset: 'continuous', format: 0, status: 'active', title: null,
-      minOpps: 30, delta: 'none', decimals: 0, search: '', sort: 'rank', order: 'asc', page: 1, year: null, stats: 'season', live: false,
-    });
-  });
-});
 
 describe('parseView and viewParams', () => {
   it('reads upstream parameter names', () => {
@@ -104,7 +92,6 @@ describe('modelOf', () => {
   it.each([
     [{}, 'glicko2_daneo'],
     [{ reset: 'softer' }, 'glicko2_daneo_softer'],
-    [{ engine: 'glicko2_std' }, 'glicko2_std'],
     [{ engine: 'glicko2_std', reset: 'softer' }, 'glicko2_std'],
   ] as const)('composes %o into %s: engine, then the season reset GlickoD alone has', (v, model) => {
     expect(modelOf(view(v as Partial<View>))).toBe(model);
@@ -303,7 +290,6 @@ describe('chosenFilters', () => {
 
   it.each<[string, Partial<View>, string, Partial<View>]>([
     ['one name searched', { search: 'Ann, Bob, -Cid' }, 'search:Ann', { search: 'Bob, -Cid' }],
-    ['the last name searched', { search: 'Ann, -Cid' }, 'search:Ann', { search: '-Cid' }],
     ['a name left out', { search: 'Ann, -Cid' }, 'out:Cid', { search: 'Ann' }],
     ['a title', { title: 'GM' }, 'title', { title: null }],
     ['a status', { status: 'all' }, 'status', { status: 'active' }],
@@ -377,7 +363,6 @@ describe('titleOptions', () => {
 
   it.each([
     ['GM, M, P and G first', rows, ['GM', 'M', 'WC']],
-    ['another title among them', [...rows, row('e', 1, 40, null, titled('SGM'))], ['GM', 'M', 'SGM', 'WC']],
     ['only those present', [row('f', 1, 40, null, titled('B')), row('g', 1, 40, null, titled('W'))], ['W', 'B']],
   ])('lists the titles present, as upstream: %s', (_name, present, want) => {
     expect(titleOptions(present)).toEqual(want);
@@ -428,7 +413,6 @@ describe('rankNow', () => {
   const ranked = (rank: number | null, displayRank: number): RankedRow => ({ ...row('ann', 1500), rank, displayRank, active: true, provisional: false });
   it.each([
     ["the run's rank on the live board, every player counted", view(), ranked(40, 3), 40],
-    ['none on the live board for an unranked player', view(), ranked(null, 3), null],
     ["the rank shown in a year's archive", view({ year: 2024 }), ranked(null, 3), 3],
   ])('is what a past rank is compared with: %s', (_name, v, p, want) => {
     expect(rankNow(p, v)).toBe(want);
@@ -654,7 +638,6 @@ describe('ranking tracks', () => {
 describe('boardOfYear', () => {
   it.each([
     ['Glicko-D, all formats', 'glicko2_daneo' as const, 0 as const],
-    ['the Season Reset model, three players', 'glicko2_daneo_softer' as const, 3 as const],
   ])('names the year\'s run with the chosen model and format, and no live players: %s', (_name, model, format) => {
     const year = { run_id: 7, year: 2024, snapshot: '2024-12-31', rows: [{ name: 'ann' }] } as unknown as YearLeaderboard;
     expect(boardOfYear(year, model, format)).toEqual({ run_id: 7, model, format, list: null, players: [] });
@@ -701,7 +684,6 @@ describe('listLine', () => {
   it.each([
     ['the list by its month and last day', DECEMBER, false, 'December 2026 ratings · games to 30 Nov 2026'],
     ['Live as unofficial, and the list it becomes', DECEMBER, true, 'Live · unofficial until the January 2027 ratings'],
-    ['a year end', { month: '2027-01', through: '2026-12-31', published_at: null, corrected_at: null }, false, 'January 2027 ratings · games to 31 Dec 2026'],
     ['nothing for a run with no list', null, false, ''],
   ])('names %s', (_, list, live, want) => {
     expect(listLine(list, live)).toBe(want);

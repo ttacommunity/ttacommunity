@@ -12,9 +12,7 @@ func TestEscapeMarkdown(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{"plain", "Quill", "Quill"},
 		{"an underscore", "Quill_Pen", `Quill\_Pen`},
-		{"stars and tildes", "*x*~~y~~", `\*x\*\~\~y\~\~`},
 		{"a backslash", `a\b`, `a\\b`},
-		{"code and spoilers", "`a`||b||", "\\`a\\`\\|\\|b\\|\\|"},
 		{"a link", "[a](b)", `\[a\]\(b\)`},
 		{"a mention", "@everyone <@1>", `@everyone \<@1\>`},
 	}

@@ -198,6 +198,7 @@ def input_fingerprint(conn: DictConnection, ranking_id: int) -> str | None:
                                          t.level_places)::text FROM rulesets t
                 UNION ALL SELECT 'e' || t::text FROM tournaments t
                 UNION ALL SELECT 'a' || t::text FROM stages t
+                UNION ALL SELECT 'P' || t::text FROM stage_pools t
                 UNION ALL SELECT 'G' || (t.group_id, t.stage_id, t.cge_group, t.cge_state)::text FROM groups t
                 UNION ALL SELECT 'S' || (t.cge_tournament, t.series_id, t.cge_state)::text FROM cge_tournaments t
                 UNION ALL SELECT 'b' || (m.match_id, r.tournament_id, r.number, r.kind, m.slot, m.result,

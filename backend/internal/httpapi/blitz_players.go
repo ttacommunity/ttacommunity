@@ -90,6 +90,9 @@ func (s *server) GetMyBlitzMatch(ctx context.Context, req GetMyBlitzMatchRequest
 	var body MyBlitz
 	if l.Member != nil {
 		body.Match = myBlitzMatch(ed, l.Member.ID)
+		if c := opponentChoice(ed); c != nil && body.Match != nil && c.Match == body.Match.Id {
+			body.Choice = c
+		}
 	}
 	if body.Match != nil && body.Match.B != nil {
 		g, err := s.ratings.BlitzCGEGame(ctx, body.Match.Id, s.now())
@@ -101,7 +104,7 @@ func (s *server) GetMyBlitzMatch(ctx context.Context, req GetMyBlitzMatchRequest
 	return GetMyBlitzMatch200JSONResponse{Body: body, Headers: GetMyBlitzMatch200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
 
-// blitzRefusal is the status and message for a player's refused answer to best of 3 or ready; 0 for an error that
+// blitzRefusal is the status and message for a player's refused answer to best of 3, ready or choice of opponent; 0 for an error that
 // is not a refusal.
 func blitzRefusal(err error) (int, string) {
 	switch {
@@ -109,17 +112,18 @@ func blitzRefusal(err error) (int, string) {
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, store.ErrNoSession):
 		return http.StatusUnauthorized, "not signed in"
-	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrNotYourMatch):
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrNotYourMatch),
+		errors.Is(err, store.ErrBlitzNoChoice):
 		return http.StatusForbidden, err.Error()
 	case errors.Is(err, store.ErrNoBlitzEdition):
 		return http.StatusNotFound, "no such blitz edition"
 	case errors.Is(err, store.ErrNoBlitzMatch):
 		return http.StatusNotFound, "no such match"
-	case errors.Is(err, store.ErrBadBlitzBestOf):
+	case errors.Is(err, store.ErrBadBlitzBestOf), errors.Is(err, store.ErrBadBlitzChoice):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, store.ErrBlitzRoundClosed), errors.Is(err, store.ErrBlitzGameNotNeeded),
 		errors.Is(err, store.ErrBlitzBestOfNotOffered), errors.Is(err, store.ErrBlitzBestOfClosed),
-		errors.Is(err, store.ErrBlitzGameStarted):
+		errors.Is(err, store.ErrBlitzGameStarted), errors.Is(err, store.ErrBlitzChoiceEarly):
 		return http.StatusConflict, err.Error()
 	}
 	return 0, ""

@@ -1,7 +1,7 @@
 /** The admin page's tabs: which a role sees, and which one the address opens. Rating runs sit in Data. */
 
 export type Role = 'admin' | 'organiser';
-export type TabKey = 'tournaments' | 'cards' | 'rulesets' | 'faq' | 'community' | 'blitz' | 'seeding' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'movies' | 'images' | 'news' | 'titles' | 'admins' | 'notifications' | 'bot' | 'audit';
+export type TabKey = 'tournaments' | 'cards' | 'rulesets' | 'faq' | 'community' | 'blitz' | 'seeding' | 'signups' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'movies' | 'images' | 'news' | 'titles' | 'admins' | 'notifications' | 'bot' | 'features' | 'audit';
 
 /** TABS are admin's tabs in order; adminOnly ones an organiser does not see. */
 export const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
@@ -12,6 +12,7 @@ export const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
   { key: 'community', label: 'Community', adminOnly: true },
   { key: 'blitz', label: 'Blitz', adminOnly: false },
   { key: 'seeding', label: 'Seeding', adminOnly: false },
+  { key: 'signups', label: 'Sign-ups', adminOnly: false },
   { key: 'pulse', label: 'Pulse', adminOnly: false },
   { key: 'challenges', label: 'Challenges', adminOnly: false },
   { key: 'nostradamus', label: 'Nostradamus', adminOnly: false },
@@ -25,15 +26,16 @@ export const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
   { key: 'admins', label: 'Admins', adminOnly: true },
   { key: 'notifications', label: 'Notifications', adminOnly: true },
   { key: 'bot', label: 'Discord bot', adminOnly: true },
+  { key: 'features', label: 'Features', adminOnly: true },
   { key: 'audit', label: 'Audit', adminOnly: true },
 ];
 
 /** GROUPS are the header's menus, each holding tabs in TABS's order. */
 const GROUPS: { label: string; tabs: TabKey[] }[] = [
-  { label: 'Tournaments', tabs: ['tournaments', 'cards', 'rulesets', 'faq', 'community', 'blitz', 'seeding', 'pulse'] },
+  { label: 'Tournaments', tabs: ['tournaments', 'cards', 'rulesets', 'faq', 'community', 'blitz', 'seeding', 'signups', 'pulse'] },
   { label: 'Bread & Circuses', tabs: ['challenges', 'nostradamus'] },
   { label: 'Players', tabs: ['members', 'feedback', 'titles'] },
-  { label: 'Site', tabs: ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'audit'] },
+  { label: 'Site', tabs: ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'features', 'audit'] },
 ];
 
 /** groupsFor returns the header's menus holding the given tabs, each with the total of its tabs' counts; a menu left with no tab is dropped. */
@@ -58,7 +60,7 @@ export function tabFrom(hash: string, role: Role): TabKey {
   return tabsFor(role).find((t) => `#${t.key}` === named)?.key ?? 'tournaments';
 }
 
-export type Panel = 'tournaments' | 'cards' | 'rulesets' | 'faq' | 'community' | 'blitz' | 'seeding' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'games' | 'runs' | 'standings' | 'card-import' | 'replay-codes' | 'card-sprites' | 'movies' | 'images' | 'news' | 'titles' | 'badges' | 'admins' | 'notifications' | 'bot' | 'audit';
+export type Panel = 'tournaments' | 'cards' | 'rulesets' | 'faq' | 'community' | 'blitz' | 'seeding' | 'signups' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'games' | 'runs' | 'standings' | 'card-import' | 'replay-codes' | 'card-sprites' | 'movies' | 'images' | 'news' | 'titles' | 'badges' | 'admins' | 'notifications' | 'bot' | 'features' | 'audit';
 
 /** panelsFor returns the panels a tab shows role, in order: rating runs, replay codes, card import and card sprites only to an admin. Data shows its panels as sub tabs (dataTabs). */
 export function panelsFor(tab: TabKey, role: Role): Panel[] {

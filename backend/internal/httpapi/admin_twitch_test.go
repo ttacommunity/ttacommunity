@@ -185,6 +185,9 @@ func TestAFeedsMatchIsAllOrAny(t *testing.T) {
 			if rec.Code != tt.want || !strings.Contains(f.feedOptions, tt.wantStored) {
 				t.Errorf("POST = %d, stored %q; want %d, %q", rec.Code, f.feedOptions, tt.want, tt.wantStored)
 			}
+			if tt.wantStored == "" && f.feedOptions != "" {
+				t.Errorf("a refused match stored %q, want nothing", f.feedOptions)
+			}
 		})
 	}
 }

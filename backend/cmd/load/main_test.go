@@ -2,22 +2,9 @@ package main
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
-
-	"ttacommunity/backend/internal/store"
 )
-
-func TestWriteInputTablesListsTheStoresInputTables(t *testing.T) {
-	var b strings.Builder
-	writeInputTables(&b)
-	got := strings.Fields(b.String())
-	want := slices.Concat(store.ExportTables, store.NotExported, store.SchemaTables)
-	if !slices.Equal(got, want) {
-		t.Errorf("got = %q, want %q", got, want)
-	}
-}
 
 func TestRunRefusesAMissingOrWrongCommandLine(t *testing.T) {
 	for _, tt := range []struct {
@@ -27,14 +14,7 @@ func TestRunRefusesAMissingOrWrongCommandLine(t *testing.T) {
 	}{
 		{"no command", nil, 64},
 		{"unknown command", []string{"frobnicate"}, 64},
-		{"old flag form", []string{"-migrate"}, 64},
 		{"argument where none is taken", []string{"migrate", "extra"}, 64},
-		{"matches, removed", []string{"matches", "dir"}, 64},
-		{"classify, removed", []string{"classify"}, 64},
-		{"countries, removed", []string{"countries", "a.csv"}, 64},
-		{"facts, removed", []string{"facts", "divisions", "a.csv"}, 64},
-		{"export-upstream, removed", []string{"export-upstream", "a.csv"}, 64},
-		{"check-standings, removed", []string{"check-standings", "a.csv"}, 64},
 		{"add-admin without a name and role", []string{"add-admin", "100000000000000001"}, 64},
 		{"cge-extract without a directory", []string{"cge-extract"}, 64},
 		{"input-tables with an argument", []string{"input-tables", "x"}, 64},

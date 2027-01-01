@@ -215,9 +215,8 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Errorf("MyPulsePreferences after clear = (%+v, %v), want empty", prefs, err)
 	}
 
-	// Final 2-week entry cutoff: Season 1 ends 2027-03-01, so on 2027-02-20 a newcomer
-	// with 0 finished games is refused (ErrPulseSeasonClosing), while PulseAlpha (who already
-	// finished a game in Season 1) may still join.
+	// Open sealed window: Season 1 ends 2027-03-01, so on 2027-02-20 both a newcomer
+	// with 0 finished games and PulseAlpha may join the queue.
 	atClosing := time.Date(2027, 2, 20, 12, 10, 0, 0, time.UTC)
 	if _, err := pool.Exec(ctx, `INSERT INTO players (name) VALUES ('PulseGamma')`); err != nil {
 		t.Fatalf("insert PulseGamma: %v", err)
@@ -236,8 +235,8 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id, owns_expansion)
 		SELECT 'cge', md5(tta_name), tta_name, now(), now(), l.account_id, true
 		FROM logins l JOIN accounts USING (account_id) JOIN members USING (member_id) WHERE l.subject = '100000000000000103'`)
-	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, nil, false, true, atClosing); !errors.Is(err, ErrPulseSeasonClosing) {
-		t.Errorf("newcomer JoinPulseQueue during final 2 weeks err = %v, want ErrPulseSeasonClosing", err)
+	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
+		t.Errorf("newcomer JoinPulseQueue during sealed window err = %v, want nil", err)
 	}
 	tokA2 := tokenHash("pulse-tok-a-closing")
 	if _, err := players.SignIn(ctx, discordID("100000000000000101", "pulse_a", "PulseA"), tokA2, atClosing); err != nil {
@@ -429,10 +428,10 @@ func TestPulseSeasonSealLeadDays(t *testing.T) {
 		t.Fatalf("newcomer join 3 days before end err = %v, want nil", err)
 	}
 
-	// Newcomer is refused 1 day before end with a 2-day cutoff message; established player may still join.
+	// Both newcomer and established player may still join 1 day before end while calibration is sealed.
 	atClosing := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
-	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, true, atClosing); !errors.Is(err, ErrPulseSeasonClosing) || err.Error() != "new entries for this season are closed during the final 2 days — join next season" {
-		t.Fatalf("newcomer join 1 day before end err = %v, want ErrPulseSeasonClosing(final 2 days)", err)
+	if err := players.JoinPulseQueue(ctx, tokNew, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
+		t.Fatalf("newcomer join 1 day before end err = %v, want nil", err)
 	}
 	if err := players.JoinPulseQueue(ctx, tokEst, []string{"1v1"}, nil, nil, false, true, atClosing); err != nil {
 		t.Fatalf("established join 1 day before end err = %v, want nil", err)
@@ -450,6 +449,22 @@ func TestPulseSeasonSealLeadDays(t *testing.T) {
 		if d.Provisional {
 			t.Fatalf("expected finalized match delta for %+v with seal=2, got provisional", k)
 		}
+	}
+
+	// Crossing a non-:00 seal boundary within the same hour invalidates the cached board immediately.
+	nonHourEnd := time.Date(2027, 1, 1, 0, 30, 0, 0, time.UTC)
+	if _, err := admins.UpdatePulseSeason(ctx, "seal-test", PulseSeasonPatch{EndsAt: &nonHourEnd}); err != nil {
+		t.Fatalf("UpdatePulseSeason(non-hour end): %v", err)
+	}
+	beforeSeal := time.Date(2026, 12, 30, 0, 15, 0, 0, time.UTC)
+	afterSeal := time.Date(2026, 12, 30, 0, 45, 0, 0, time.UTC)
+	unsealedSameHour, err := reader.PulseLeaderboard(ctx, "seal-test", "1v1", beforeSeal)
+	if err != nil || len(unsealedSameHour.Individual) == 0 || unsealedSameHour.Individual[0].RangeLow == nil {
+		t.Fatalf("expected unsealed board before 00:30 boundary, got (%+v, %v)", unsealedSameHour.Individual, err)
+	}
+	sealedSameHour, err := reader.PulseLeaderboard(ctx, "seal-test", "1v1", afterSeal)
+	if err != nil || len(sealedSameHour.Individual) == 0 || sealedSameHour.Individual[0].RangeLow != nil {
+		t.Fatalf("expected sealed board immediately after 00:30 boundary in same hour, got (%+v, %v)", sealedSameHour.Individual, err)
 	}
 
 	// Update seal_lead_days to 0: PulseState updates, newcomer can join, and cached leaderboard invalidates immediately.
@@ -500,8 +515,11 @@ func TestPulseOneAccountConfirmation(t *testing.T) {
 	exec(t, pool, "season 2", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, 'Season 2', $2, $3)",
 		b.n("one-acct-s2"), s2Start, s2Start.Add(48*time.Hour))
 
-	playerID, tok := pulseMember(t, a, p, b, "veteran")
-	var slotID, matchID int64
+	member, tok := pulseMember(t, a, p, b, "veteran")
+	var playerID, slotID, matchID int64
+	if err := pool.QueryRow(ctx, `SELECT player_id FROM members WHERE member_id = $1`, member).Scan(&playerID); err != nil {
+		t.Fatalf("the member's player: %v", err)
+	}
 	if err := pool.QueryRow(ctx, `INSERT INTO pulse_slots (season_id, starts_at, state) VALUES ($1, $2, 'launched') RETURNING slot_id`,
 		s1ID, hour.Add(-30*time.Minute)).Scan(&slotID); err != nil {
 		t.Fatalf("insert slot: %v", err)
@@ -558,5 +576,33 @@ func TestPulseOneAccountConfirmation(t *testing.T) {
 	q, err = p.MyPulseQueue(ctx, tok, atS2)
 	if err != nil || !q.Queued || !q.OneAccountConfirmed {
 		t.Fatalf("after confirmed Season 2 join: q=(queued=%v confirmed=%v) err=%v, want (true, true, nil)", q.Queued, q.OneAccountConfirmed, err)
+	}
+}
+
+func TestPulseLeaderboardDefaultPrefersStartedSeason(t *testing.T) {
+	pool := alone(t) // inserts seasons for default lookup
+	ctx := context.Background()
+	reader := NewRatingsReader(pool)
+
+	s1Start := time.Date(2026, 12, 23, 8, 6, 0, 0, time.UTC)
+	s1End := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	s2End := time.Date(2027, 4, 1, 12, 0, 0, 0, time.UTC)
+	exec(t, pool, "season 1", `INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ('active-s1', 'Season 1', $1, $2)`, s1Start, s1End)
+	exec(t, pool, "season 2", `INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ('next-s2', 'Season 2', $1, $2)`, s1End, s2End)
+
+	before := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	board, err := reader.PulseLeaderboard(ctx, "", "1v1", before)
+	if err != nil || board.SeasonSlug != "active-s1" {
+		t.Fatalf("default board before rollover = (%q, %v), want active-s1", board.SeasonSlug, err)
+	}
+
+	atRollover, err := reader.PulseLeaderboard(ctx, "", "1v1", s1End)
+	if err != nil || atRollover.SeasonSlug != "next-s2" {
+		t.Fatalf("default board at rollover = (%q, %v), want next-s2", atRollover.SeasonSlug, err)
+	}
+
+	explicit, err := reader.PulseLeaderboard(ctx, "next-s2", "1v1", before)
+	if err != nil || explicit.SeasonSlug != "next-s2" {
+		t.Fatalf("explicit next-s2 board before rollover = (%q, %v), want next-s2", explicit.SeasonSlug, err)
 	}
 }

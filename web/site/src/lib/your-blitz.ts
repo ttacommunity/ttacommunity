@@ -1,13 +1,14 @@
-/** A player's own blitz match: reading it, what its box says game by game and about best of 3, its row in the pairings, and the request that answers best of 3. */
+/** A player's own blitz match: reading it, what its box says game by game and about best of 3 and a stepladder's opponent choice, its row in the pairings, and the requests that answer them. */
 import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
-import { bestOfScore, resultSummary, type BlitzPlayedGame, type BlitzResult } from '@ttac/shared/blitz';
+import { bestOfScore, resultSummary, seededName, type BlitzPlayedGame, type BlitzResult } from '@ttac/shared/blitz';
 import { AccountApiError, change, failureMessage, type Done } from './account';
 import type { YourRow } from './blitz';
 
 export type MyBlitzMatch = components['schemas']['MyBlitzMatch'];
 export type MyBlitz = components['schemas']['MyBlitz'];
 export type MyBlitzGame = components['schemas']['MyBlitzGame'];
+export type OpponentChoice = components['schemas']['BlitzOpponentChoice'];
 export type BestOfAction = components['schemas']['BlitzBestOfAction'];
 
 function url(base: string, path: string): string {
@@ -29,6 +30,20 @@ export async function fetchMyBlitz(base: string, slug: string, edition: string, 
 /** answerBestOf proposes best of 3, accepts or declines the opponent's proposal, or withdraws the player's own. */
 export function answerBestOf(base: string, slug: string, edition: string, id: number, answer: BestOfAction, fetchFn: typeof fetch = fetch): Promise<Done> {
   return change(fetchFn, base, 'POST', matchPath(slug, edition, id, 'best-of'), { answer });
+}
+
+/** chooseOpponent says whom the signed-in player, joining a stepladder next, meets: match is the bye they sat out with, opponent the entrant. */
+export function chooseOpponent(base: string, slug: string, edition: string, match: number, opponent: number, fetchFn: typeof fetch = fetch): Promise<Done> {
+  return change(fetchFn, base, 'POST', matchPath(slug, edition, match, 'opponent'), { opponent });
+}
+
+/** choiceText says what the choosing player may do: choose, with who they meet if they do not, or change the choice made. */
+export function choiceText(c: OpponentChoice): string {
+  const name = (p: OpponentChoice['by']) => seededName(p.name, p.seed);
+  const chosen = c.options.find((o) => o.entrant === c.chosen);
+  if (chosen !== undefined) return tr('You chose {player}. You can change it until the organisers pair the next round.', { player: name(chosen) });
+  const fallback = c.options[0];
+  return tr('You join the next round, and as the higher seed you choose your opponent. If you do not choose before the organisers pair it, you meet {player}, the lowest seed left.', { player: fallback === undefined ? '' : name(fallback) });
 }
 
 /** sides names the player and their opponent. */

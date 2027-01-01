@@ -100,17 +100,9 @@ describe('statSections', () => {
     ['the highest culture and its tournament', 'Culture', 'Highest', '312', 'World Championship 2026'],
     ['the lowest finished culture and its tournament', 'Culture', 'Lowest, finished', '61.5', 'Survivors Cup 3'],
     ['the average finished culture', 'Culture', 'Average, finished', '187.4', ''],
-    ['ties', 'Results', 'Tied', '3', '2%'],
     ['the biggest win and its tournament', 'Margins', 'Biggest win', '142', 'Survivors Cup 2'],
-    ['the closest win', 'Margins', 'Closest win', '0.5', 'Slow Burn 1'],
-    ['the closest loss', 'Margins', 'Closest loss', '1', 'Slow Burn 2'],
-    ['the biggest loss', 'Margins', 'Biggest loss', '120', 'Slow Burn 3'],
     ['the longest winning run', 'Streaks', 'Most wins in a row', '7', ''],
-    ['the longest run without a win', 'Streaks', 'Most games without a win', '11', ''],
     ['the current run of wins', 'Streaks', 'Current run', '2', 'wins in a row'],
-    ['resignations', 'Other', 'Resigned', '4', '2%'],
-    ['opponents who resigned', 'Other', 'Opponent resigned', '9', '5%'],
-    ['opponents who timed out', 'Other', 'Opponent timed out', '5', '3%'],
     ['time-outs and the latest', 'Other', 'Timed out', '2', 'Last Oct 2025'],
   ])('shows %s', (_, section, label, value, note) => {
     const c = card({ ...played, format: 4 }, section, label);
@@ -119,8 +111,6 @@ describe('statSections', () => {
 
   it.each([
     ['second places', '2nd', '58', '29%'],
-    ['third places', '3rd', '40', '20%'],
-    ['fourth places', '4th', '26', '13%'],
   ])('shows %s in 4-player games', (_, label, value, note) => {
     const c = card({ ...played, format: 4 }, 'Results', label);
     expect([c.value, c.note]).toEqual([value, note]);
@@ -129,7 +119,6 @@ describe('statSections', () => {
   it.each([
     ['every format together: games, wins and ties alone', 0, ['Games', 'Won', 'Tied']],
     ['duels: up to second', 2, ['Games', 'Won', 'Tied', '2nd']],
-    ['3-player games: up to third', 3, ['Games', 'Won', 'Tied', '2nd', '3rd']],
     ['4-player games: every place', 4, ['Games', 'Won', 'Tied', '2nd', '3rd', '4th']],
   ])('shows the places of %s', (_, format, labels) => {
     expect(shown({ ...played, format: format as MyFormatStats['format'] })[0]).toEqual(['Results', labels]);

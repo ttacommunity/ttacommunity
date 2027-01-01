@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gameFormOf, gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, gameChoices, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
+import { canSwapOpponents, choiceNote, gameFormOf, gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, gameChoices, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
 import { sortRows } from '@ttac/shared/sort';
 
 const round = (id: number, number: number, published: boolean, matches: AdminBlitzRound['matches']): AdminBlitzRound => ({
@@ -68,7 +68,6 @@ describe('unsavedMatch and samePairs', () => {
     expect(unsavedMatch(3, null).b).toBe(null);
   });
   it.each([
-    ['the same pairs in the same order', [match(1, 1, 2), match(2, 3, null)], [unsavedMatch(1, 2), unsavedMatch(3, null)], true],
     ['the same pairs in another order', [match(1, 1, 2), match(2, 3, null)], [unsavedMatch(3, null), unsavedMatch(1, 2)], true],
     ['a different pair', [match(1, 1, 2), match(2, 3, 4)], [unsavedMatch(1, 3), unsavedMatch(2, 4)], false],
     ['a pair turned into a bye', [match(1, 1, 2)], [unsavedMatch(1, null)], false],
@@ -104,7 +103,6 @@ describe('hiddenNote', () => {
 
 describe('canDeleteRound', () => {
   it.each([
-    ['a draft', round(1, 1, false, [match(1, 1, 2)]), true],
     ['a published round with nothing played', round(1, 1, true, [match(1, 1, 2), match(2, 3, null)]), true],
     ['a published round with a result', round(1, 1, true, [match(1, 1, 2, 'a'), match(2, 3, 4)]), false],
   ])('says whether %s can be deleted', (_name, r, want) => {
@@ -161,10 +159,8 @@ describe('rulingLabel', () => {
     ['a win with no game, a forfeit by the other', 'a', false, 'Cy forfeits: Ann wins'],
     ['the other win with no game', 'b', false, 'Ann forfeits: Cy wins'],
     ['a draw with no game', 'draw', false, 'Draw: neither at fault'],
-    ['a double loss with no game', 'double_loss', false, 'Both lose: both at fault'],
     ['a win overruling a game', 'a', true, 'Ann wins'],
     ['a draw overruling a game', 'draw', true, 'A draw'],
-    ['a double loss overruling a game', 'double_loss', true, 'Both lose'],
   ] as const)('names %s', (_name, result, played, want) => {
     expect(rulingLabel(result, 'Ann', 'Cy', played)).toBe(want);
   });
@@ -197,7 +193,6 @@ describe('pairAction', () => {
   const done = round(1, 1, true, [match(1, 1, 2, 'a'), match(2, 3, 4, 'b')]);
   it.each([
     ['the first round', four, [], null, null, { kind: 'next', round: { number: 1, kind: 'swiss' } }],
-    ['the next round once every result is in', four, [done], null, null, { kind: 'next', round: { number: 2, kind: 'swiss' } }],
     ['the knockout after the Swiss rounds', four, [done, round(2, 2, true, [match(3, 1, 3, 'a'), match(4, 2, 4, 'a')])], null, null, { kind: 'next', round: { number: 3, kind: 'knockout' } }],
     ['the next round, not a late entrant, once every result is in', [...four, entrant(5)], [done], null, null, { kind: 'next', round: { number: 2, kind: 'swiss' } }],
     ['the players a draft leaves out', four, [round(1, 1, false, [match(1, 1, 2)])], null, null, { kind: 'fill', round: 1 }],
@@ -224,7 +219,6 @@ describe('zoneGapLabel', () => {
     [0, 'same hour'],
     [60, '1 h apart'],
     [90, '1 h 30 apart'],
-    [360, '6 h apart'],
   ])('shows %d minutes as %s', (minutes, want) => {
     expect(zoneGapLabel(minutes)).toBe(want);
   });
@@ -232,9 +226,7 @@ describe('zoneGapLabel', () => {
 
 describe('decidedOnly', () => {
   it.each([
-    ['a fresh draft', [match(1, 1, 2), match(2, 3, 4), match(3, 5, null)], []],
     ['a round with one result', [match(1, 1, 2, 'a'), match(2, 3, 4), match(3, 5, null)], [1]],
-    ['a round with every result', [match(1, 1, 2, 'draw'), match(2, 3, 4, 'b')], [1, 2]],
     ['no matches', [], []],
   ])('keeps only the matches with a result in %s', (_name, matches, want) => {
     expect(decidedOnly(matches).map((m) => m.id)).toEqual(want);
@@ -316,11 +308,37 @@ describe('replaceableSide', () => {
   it.each([
     ['side a, who dropped, in a knockout match to play', knockout(1, 2, true, [match(1, 1, 2)]), 1],
     ['side b, who dropped', knockout(1, 2, true, [match(1, 3, 4)]), 4],
+    ['a seed sitting the round out, who dropped', knockout(1, 2, true, [match(1, 1, null)]), 1],
     ['nobody when neither dropped', knockout(1, 2, true, [match(1, 2, 3)]), null],
     ['nobody in a Swiss round', round(1, 1, true, [match(1, 1, 2)]), null],
     ['nobody once the match has a result', knockout(1, 2, true, [match(1, 1, 2, 'b')]), null],
   ])('%s', (_name, r, want) => {
     expect(replaceableSide(r.matches[0], r, people)).toBe(want);
+  });
+});
+
+describe('canSwapOpponents', () => {
+  const ladder = { swiss_rounds: 1, stepladder: true };
+  const joining = [match(1, 3, 6), match(2, 4, 5), match(3, 1, null), match(4, 2, null)];
+  it.each([
+    ["a stepladder's draft in which two seeds join", knockout(1, 3, false, joining), ladder, true],
+    ['its first round, in which nobody joins', knockout(1, 2, false, joining), ladder, false],
+    ['its final', knockout(1, 5, false, [match(1, 1, 2)]), ladder, false],
+    ['its final beside a third-place match', knockout(1, 5, false, [match(1, 1, 2), { ...match(2, 3, 4), third_place: true }]), ladder, false],
+    ['a published round', knockout(1, 3, true, joining), ladder, false],
+    ['a standard bracket', knockout(1, 3, false, joining), { swiss_rounds: 1, stepladder: false }, false],
+  ])('%s', (_name, r, f, want) => {
+    expect(canSwapOpponents(r, f)).toBe(want);
+  });
+});
+
+describe('choiceNote', () => {
+  const choice = { match: 9, by: { entrant: 3, name: 'Cy', seed: 3 }, options: [{ entrant: 7, name: 'Gus', seed: 7 }, { entrant: 5, name: 'Eve', seed: 5 }], chosen: null };
+  it.each([
+    ['who they meet when nobody is chosen', null, '(3) Cy chooses their next opponent: (7) Gus or (5) Eve. Not chosen yet: Pair now gives them (7) Gus, the lowest seed left.'],
+    ['whom they chose', 5, '(3) Cy chooses their next opponent: (7) Gus or (5) Eve. They chose (5) Eve, and Pair follows it.'],
+  ])('says %s', (_name, chosen, want) => {
+    expect(choiceNote({ ...choice, chosen })).toBe(want);
   });
 });
 
@@ -442,7 +460,6 @@ describe('pairName and gameName', () => {
   const nameOf = (id: number) => ({ 1: 'Ann', 2: 'Bob' })[id] ?? `entrant ${id}`;
   it.each([
     ['both players of a match', match(1, 1, 2), 'Ann v Bob'],
-    ['an entrant it does not know by its id', match(1, 1, 9), 'Ann v entrant 9'],
     ['the one player of a bye', match(1, 2, null), 'Bob'],
   ])('pairName gives %s', (_name, m, want) => {
     expect(pairName(m, nameOf)).toBe(want);

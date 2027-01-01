@@ -1632,6 +1632,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The features open to everyone, of those admin can hide
+         * @description Cached for a minute, so a feature admin turns on or off changes
+         *     within one. A route of a feature hidden from the caller answers 404.
+         *     One shown to admins and organisers alone answers them when the site
+         *     sends their session cookie; `/v1/me` lists those for them.
+         */
+        get: operations["getFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/current-tournaments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tournaments on CGE's tournaments website that are not over
+         * @description Those taking players, those under way and those between two stages, by
+         *     name, as last read from CGE's API. One whose next stage has not opened,
+         *     or takes only those who got through, is between stages. A feature admin can hide: 404 while
+         *     it is hidden from the caller.
+         */
+        get: operations["getCurrentTournaments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/current-tournaments/{cge_tournament}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tournament that is not over, with who plays in its latest stage
+         * @description Those who joined, the best in the monthly ratings first and those not
+         *     in them last, then those waiting for a place, in CGE's order. A player
+         *     whose CGE account is deleted or banned is left out, though counted.
+         */
+        get: operations["getCurrentTournament"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tournament-faq": {
         parameters: {
             query?: never;
@@ -1989,6 +2057,29 @@ export interface paths {
          *     and ratings stay. Audited by ids alone. The Origin must be the site.
          */
         delete: operations["deleteMe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/current-tournaments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which of the current tournaments the signed-in player is in
+         * @description Those of `/v1/current-tournaments` whose stage shown there they joined or
+         *     wait for a place in, and the knockouts they were eliminated from, by the CGE account they sign in with or that of
+         *     the player they are linked to. Part of the same feature: 404 while it
+         *     is hidden from them. Never cached.
+         */
+        get: operations["getMyCurrentTournaments"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2953,6 +3044,29 @@ export interface paths {
          *     takes a match level after three games.
          */
         post: operations["postMyBlitzBestOf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/opponent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose your next opponent in stepladder finals
+         * @description Audited. The Origin must be the site. For the higher of the two seeds
+         *     joining next, once the round they sat out has both its winners: the
+         *     match is their bye, the opponent one of the two. They may choose
+         *     again until the next round is paired.
+         */
+        post: operations["postMyBlitzOpponent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3932,6 +4046,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/cge-sign-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CGE's tournaments whose stages a sync listed (admins and organisers)
+         * @description Every tournament of CGE's whose stages a sync listed, with CGE's state for it, how many of its stages are past planning and the latest of those with how many players have each status; and whether a sync is running now.
+         */
+        get: operations["getAdminCgeSignUps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/cge-sign-ups/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read sign-ups from CGE's API now (admins and organisers)
+         * @description Starts a Job from the sync's CronJob that reads only sign-ups: it loads no game and rates nothing. With nothing named it lists the stages of the tournaments shared with our application that are new to us or changed since each was last read, and reads the players of each stage that is preparing, once more after it starts, and of a running stage never read. With `cge_tournament`, one we hold, it does so for that tournament, changed or not; with `stage` too, one of its stages past planning, it reads that stage's players, which is how a finished stage's are read. One sync runs at a time. Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminCgeSignUpsFetch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/cge-sign-ups/{tournament}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of CGE's tournaments with its stages (admins and organisers)
+         * @description The tournament's stages as a sync last listed them, the latest first, each with CGE's state for it, when its players were read (absent when they never were) and how many have each status; and whether a sync is running now.
+         */
+        get: operations["getAdminCgeSignUpStages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/cge-sign-ups/{tournament}/stages/{stage}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The players of one of CGE's stages (admins and organisers)
+         * @description The stage's players as a sync last read them, in CGE's order, which is the order those waiting get a free slot in: each one's CGE login, our player of that CGE account when we hold one, where they stand and since when, and the games they timed out of in the last 12 months and in every season of our tournament that CGE's belongs to; with the tournament, the stage and whether a sync is running now. 404 for a stage whose players were never read.
+         */
+        get: operations["getAdminCgeSignUpPlayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/standings-check": {
         parameters: {
             query?: never;
@@ -4375,6 +4569,43 @@ export interface paths {
          * @description Audited. The Origin must be the admin site.
          */
         put: operations["putAdminTournamentFaqOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The features admin can hide, each with who it is shown to (admins only) */
+        get: operations["getAdminFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/features/{feature}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set who a feature is shown to (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        put: operations["putAdminFeature"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4884,9 +5115,13 @@ export interface paths {
          * Seed a list of players and deal them into groups (admins and organisers)
          * @description Stores nothing: asking again draws its lots again. A name is the
          *     player so named now, else the one who last went by it; one that is
-         *     nobody's here is seeded too, as a team's is. The players are dealt
-         *     only when they fill the groups. 404 for an unknown tournament. The
-         *     Origin must be the admin site.
+         *     nobody's here is seeded too, as a team's is. In place of names it
+         *     seeds those who joined a stage on CGE's tournaments website, as last
+         *     read from CGE's API: each is our player of that CGE account, and one
+         *     we do not hold is seeded by their CGE login with no rank; "pasted"
+         *     is then CGE's order. The players are dealt only when they fill the
+         *     groups. 404 for an unknown tournament and for a stage whose players
+         *     were never read. The Origin must be the admin site.
          */
         post: operations["postAdminSeeding"];
         delete?: never;
@@ -5243,6 +5478,28 @@ export interface paths {
          *     draft or published, and only while none of its matches has a result.
          */
         delete: operations["deleteAdminBlitzRound"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Swap the opponents of the two seeds joining a stepladder's draft round
+         * @description Audited. The Origin must be the admin site. For a seed who tells an
+         *     organiser their choice. Only a draft round of stepladder finals in
+         *     which two seeds join: not its first, nor its final.
+         */
+        post: operations["postAdminBlitzRoundSwap"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6007,6 +6264,214 @@ export interface components {
         StartedSync: {
             /** @description The sync Job's name */
             job: string;
+        };
+        AdminCgeSignUps: {
+            /** @description Whether a sync is running now */
+            running: boolean;
+            tournaments: components["schemas"]["AdminCgeSignUpTournament"][];
+        };
+        AdminCgeSignUpTournament: {
+            cge_tournament: number;
+            /** @description CGE's name for the tournament when it was read */
+            name: string;
+            state: components["schemas"]["CgeTournamentState"];
+            /**
+             * Format: date-time
+             * @description When the tournament's stages were last listed, which is when CGE last had it as changed
+             */
+            read_at: string;
+            /**
+             * Format: date-time
+             * @description When CGE was last asked of the tournament, whether or not it had changed
+             */
+            asked_at: string;
+            /**
+             * Format: date-time
+             * @description When the last of its stages to finish did, by CGE; absent when none has
+             */
+            last_finished_at?: string;
+            /** @description How many of its stages are past planning */
+            stages: number;
+            latest?: components["schemas"]["AdminCgeSignUpStage"];
+        };
+        AdminCgeSignUpStages: {
+            /** @description Whether a sync is running now */
+            running: boolean;
+            tournament: components["schemas"]["AdminCgeSignUpTournament"];
+            /** @description The tournament's stages, the latest first */
+            stages: components["schemas"]["AdminCgeSignUpStage"][];
+        };
+        AdminCgeSignUpStage: {
+            /** @description The stage's number in its tournament, from 1 */
+            stage: number;
+            state: components["schemas"]["CgeStageState"];
+            /**
+             * Format: date-time
+             * @description When CGE says the stage started; absent until it has
+             */
+            started_at?: string;
+            /**
+             * Format: date-time
+             * @description When CGE says the stage finished; absent until it has
+             */
+            finished_at?: string;
+            /**
+             * Format: date-time
+             * @description When the stage's players were last read; absent when they never were
+             */
+            players_read_at?: string;
+            players: components["schemas"]["CgeSignUpCounts"];
+        };
+        AdminCgeSignUpPlayers: {
+            /** @description Whether a sync is running now */
+            running: boolean;
+            tournament: components["schemas"]["AdminCgeSignUpTournament"];
+            stage: components["schemas"]["AdminCgeSignUpStage"];
+            /** @description The name of our tournament that CGE's belongs to, whose every season tournament_games counts; absent when it belongs to none */
+            series?: string;
+            /** @description The stage's players, in CGE's order */
+            players: components["schemas"]["AdminCgeSignUpPlayer"][];
+        };
+        AdminCgeSignUpPlayer: {
+            /** @description The player's CGE login when the stage was read; empty for a deleted account */
+            login: string;
+            /** @description The name of our player of that CGE account; absent when we hold none */
+            player?: string;
+            status: components["schemas"]["CgeSignUpStatus"];
+            /**
+             * Format: date-time
+             * @description Since when the player has had the status
+             */
+            changed_at: string;
+            /** @description The games they timed out of in the last 12 months */
+            timed_out: number;
+            /** @description The games they played in the last 12 months; 0 for a player we do not hold */
+            games: number;
+            /** @description The games they timed out of in every season of our tournament, 0 when CGE's belongs to none */
+            tournament_timed_out: number;
+            /** @description The games they played in every season of our tournament, 0 when CGE's belongs to none */
+            tournament_games: number;
+            /** @description The seasons they timed out in, newest first, in the last 12 months and in every season of our tournament */
+            timeouts: components["schemas"]["SeededTimeouts"][];
+        };
+        CgeSignUpsFetch: {
+            /** @description CGE's id of the one tournament to read, changed or not */
+            cge_tournament?: number;
+            /** @description With cge_tournament, the number of the one stage whose players to read, whatever its state */
+            stage?: number;
+        };
+        CurrentTournaments: {
+            tournaments: components["schemas"]["CurrentTournament"][];
+        };
+        CurrentTournament: {
+            /** @description CGE's id for it */
+            cge_tournament: number;
+            name: string;
+            state: components["schemas"]["CgeTournamentState"];
+            /** @description The tournament here it belongs to. Null for none */
+            slug: string | null;
+            /** @description The number of the stage it is at: its latest taking players or played, not one CGE lists with nobody in it yet. Null for none */
+            stage: number | null;
+            season: components["schemas"]["CurrentSeason"];
+            /** @description How many joined that stage. Null when its players were not read */
+            joined: number | null;
+            /** @description How many wait for a place in it. Null when its players were not read */
+            waiting: number | null;
+            /** @description How many players it takes. Null for no limit, or when CGE did not say */
+            places: number | null;
+            /**
+             * Format: date-time
+             * @description When that stage started. Null until it has, or when CGE does not say
+             */
+            started_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the last of its stages to finish did. Null when none has
+             */
+            last_finished_at: string | null;
+            /**
+             * Format: date-time
+             * @description When CGE's API was last asked of it
+             */
+            asked_at: string;
+        };
+        /** @description The season here that stage is, or is part of. Null when we hold none for it, or its tournament is not shown */
+        CurrentSeason: {
+            /** @description The season's label, as the catalogue has it ("32", "2026") */
+            label: string;
+            /** @description What the tournament calls a season */
+            season_name: string;
+            /** @description The stage's label in the season. Empty when it is the season's only or main one */
+            stage: string;
+            /** @description Whether it is the only season the tournament has had */
+            only: boolean;
+            /** @description Whether the stages CGE lists for the tournament are seasons here, as a league's are */
+            stages_are_seasons: boolean;
+        } | null;
+        MyCurrentTournaments: {
+            /** @description Whether a CGE account or a player of theirs is known, without which none can be found */
+            linked: boolean;
+            tournaments: components["schemas"]["MyCurrentTournament"][];
+        };
+        MyCurrentTournament: {
+            /** @description The stage of a knockout they went out in, by its label here. Null for one they are in */
+            eliminated_in: string | null;
+            /** @description CGE's id for it */
+            cge_tournament: number;
+            /** @description Whether they wait for a place rather than having joined */
+            waiting: boolean;
+        };
+        CurrentTournamentPlayers: {
+            tournament: components["schemas"]["CurrentTournament"];
+            /**
+             * Format: date
+             * @description The month of the ratings shown (its first day). Null when there are none
+             */
+            ratings_month: string | null;
+            players: components["schemas"]["CurrentTournamentPlayer"][];
+        };
+        CurrentTournamentPlayer: {
+            /** @description The stage of a knockout they went out in, by its label here. Null for one still in, and in a tournament that is not a knockout. Who went out in the last stage is known once the next one starts */
+            eliminated_in: string | null;
+            /** @description Their name here, or their CGE login when they have no page here */
+            name: string;
+            /** @description Whether they have a page here */
+            known: boolean;
+            /** @description Whether they wait for a place rather than having joined */
+            waiting: boolean;
+            list: components["schemas"]["ListFigures"];
+        };
+        /**
+         * @description CGE's state for a tournament
+         * @enum {string}
+         */
+        CgeTournamentState: "preparing" | "ready" | "running" | "between_stages" | "finished";
+        /**
+         * @description CGE's state for a stage
+         * @enum {string}
+         */
+        CgeStageState: "planned" | "preparing" | "running" | "finished";
+        /**
+         * @description Where a player stands in a stage, in CGE's words
+         * @enum {string}
+         */
+        CgeSignUpStatus: "invited" | "requested" | "joined" | "waiting" | "declined" | "blocked" | "not_participating";
+        /** @description How many of a stage's players have each of CGE's statuses */
+        CgeSignUpCounts: {
+            /** @description Invited by a moderator, no answer yet */
+            invited: number;
+            /** @description Asked to join, waiting for a moderator */
+            requested: number;
+            /** @description Taking part in the stage */
+            joined: number;
+            /** @description Accepted, waiting for a free place */
+            waiting: number;
+            /** @description Declined the invitation */
+            declined: number;
+            /** @description Blocked by a moderator */
+            blocked: number;
+            /** @description Still invited, asking or waiting when the stage started */
+            not_participating: number;
         };
         StandingsCheck: {
             /** @description Every CGE stage both hold, in CGE's order */
@@ -6991,6 +7456,12 @@ export interface components {
         };
         /** @description How a blitz edition runs, Swiss rounds and then a knockout of that many players (0 for none) */
         BlitzFormat: {
+            /**
+             * @description Whether the knockout is stepladder finals, for a knockout of 8 only: seeds 5 to 8 play first, 3 and 4 join
+             *     in the second round and 1 and 2 in the third, the semi-finals, the higher of the two joining choosing their
+             *     opponent. It changes until the knockout starts
+             */
+            stepladder: boolean;
             /** @description Whether the semi-finals' losers play a third-place match beside the final; a knockout of 4 or more only. It changes until the final round is paired */
             third_place: boolean;
             swiss_rounds: number;
@@ -7736,6 +8207,8 @@ export interface components {
             skips: number[];
         };
         AdminBlitzEdition: {
+            /** @description The opponent choice open in stepladder finals, whoever's it is; null for none */
+            choice: components["schemas"]["BlitzOpponentChoice"] | null;
             /** @description Whether the site shows the tournament; its rounds are published only then */
             shown: boolean;
             /** @description The members the Discord thread messages tell players to ping, in the order added */
@@ -7924,7 +8397,42 @@ export interface components {
             turn: number;
         };
         MyBlitz: {
+            /** @description The opponent choice open to the player now; null when none is theirs */
+            choice: components["schemas"]["BlitzOpponentChoice"] | null;
             match: components["schemas"]["MyBlitzMatch"] | null;
+        };
+        /**
+         * @description A choice open in stepladder finals: once a round has both its winners and until the next is paired, the higher of
+         *     the two seeds joining next chooses which winner to meet, and the other seed meets the other. With no
+         *     choice made, they meet the lowest seed left
+         */
+        BlitzOpponentChoice: {
+            /**
+             * Format: int64
+             * @description The bye the choosing player sat the round out with, which the choice is recorded on
+             */
+            match: number;
+            by: components["schemas"]["BlitzSeededPlayer"];
+            /** @description The round's two winners, the lowest seed first */
+            options: components["schemas"]["BlitzSeededPlayer"][];
+            /**
+             * Format: int64
+             * @description The entrant chosen; null for nobody yet
+             */
+            chosen: number | null;
+        };
+        BlitzSeededPlayer: {
+            /** Format: int64 */
+            entrant: number;
+            name: string;
+            seed: number;
+        };
+        BlitzOpponent: {
+            /**
+             * Format: int64
+             * @description The entrant chosen
+             */
+            opponent: number;
         };
         /** @description A signed-in player's match, sides as the match names them, and what they may do with it now */
         MyBlitzMatch: {
@@ -9674,6 +10182,11 @@ export interface components {
             season: string;
             /** @description The season's stages, first to last */
             rounds: components["schemas"]["BracketRound"][];
+            /**
+             * @description True for a blitz edition's stepladder finals, whose top seeds join in later rounds: a round shows each seed sitting
+             *     it out alone in a played group, after its matches. Absent otherwise
+             */
+            stepladder?: boolean;
             /** @description A blitz knockout's third-place match, between the semi-finals' losers, once paired; absent otherwise. Not in rounds, whose last stage is the final */
             third_place?: components["schemas"]["BracketGroup"];
         };
@@ -10072,6 +10585,33 @@ export interface components {
             rating_delta: components["schemas"]["RatingDeltaPreference"];
             member: components["schemas"]["MyMember"] | null;
             admin_role: components["schemas"]["Role"] | null;
+            /** @description The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else */
+            features: string[];
+        };
+        Features: {
+            /** @description The key of each feature open to everyone */
+            features: string[];
+        };
+        /**
+         * @description Who a feature is shown to - nobody (off), signed-in admins and organisers (admins) or everyone (on)
+         * @enum {string}
+         */
+        FeatureSetting: "off" | "admins" | "on";
+        FeatureChange: {
+            setting: components["schemas"]["FeatureSetting"];
+        };
+        AdminFeature: {
+            /** @description Its key */
+            feature: string;
+            name: string;
+            /** @description What it is */
+            about: string;
+            setting: components["schemas"]["FeatureSetting"];
+            /**
+             * Format: date-time
+             * @description When its setting was last changed; null when it never was, and it is off
+             */
+            changed_at: string | null;
         };
         /**
          * @description Where a player signs in
@@ -10424,8 +10964,12 @@ export interface components {
          */
         SeedingDeal: "snake" | "pots" | "together" | "random";
         SeedingRequest: {
-            /** @description The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters */
-            names: string;
+            /** @description The names of players, or teams, separated by commas or new lines; at most 4096, each of at most 100 characters. Either these or cge_tournament and stage */
+            names?: string;
+            /** @description CGE's id of the tournament whose stage's joined players to seed in place of names, with stage */
+            cge_tournament?: number;
+            /** @description With cge_tournament, the number of the stage whose joined players to seed; its players must have been read */
+            stage?: number;
             /** @description How many groups to deal them into; 0 for none, only seeding them */
             groups: number;
             /** @description The players a group holds, 2 to 64 */
@@ -11309,6 +11853,10 @@ export interface components {
             /** @description Change in conservative rating (r - 3*RD) from this match; null until the match finishes */
             conservative_delta?: number | null;
             delta_provisional?: boolean;
+            /** @description Change in Upset Shield charges from this match (+1 earned, -1 to -5 spent); null when unchanged */
+            shield_delta?: number | null;
+            /** @description Upset Shield charges remaining after this match when shield_delta is non-null */
+            shield_after?: number | null;
         };
         /** @enum {string} */
         PulseMatchState: "prepared" | "running" | "finished" | "cancelled" | "failed";
@@ -11538,6 +12086,8 @@ export interface components {
             conservative_rating: number;
             inactivity_tier: number;
             inactivity_penalty: number;
+            /** @description Current Upset Shield charges for this mode; null on overall */
+            upset_shield?: number | null;
             mode_bonus: number;
             /** @enum {string|null} */
             mode_primary?: "1v1" | "3p" | "4p" | null;
@@ -11580,6 +12130,8 @@ export interface components {
             conservative_rating: number;
             inactivity_tier: number;
             inactivity_penalty: number;
+            /** @description Current Upset Shield charges for this fixed pair */
+            upset_shield: number;
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
@@ -11598,6 +12150,7 @@ export interface components {
             calibration_max_per_opponent: number;
             conservative_factor: number;
             max_inactivity_tier: number;
+            max_upset_shield: number;
             entries: components["schemas"]["PulseStandingRow"][];
             pairs: components["schemas"]["PulsePairStandingRow"][];
         };
@@ -12027,6 +12580,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description CGE's id for the tournament */
+        CgeTournament: number;
         NostradamusEditionSlug: string;
         NostradamusRoundId: number;
         NostradamusQuestionId: number;
@@ -14042,6 +14597,74 @@ export interface operations {
             };
         };
     };
+    getFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open features */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Features"];
+                };
+            };
+        };
+    };
+    getCurrentTournaments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tournaments */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentTournaments"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCurrentTournament: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CGE's id for the tournament */
+                cge_tournament: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tournament and its players */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentTournamentPlayers"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     getTournamentFaq: {
         parameters: {
             query?: never;
@@ -14604,6 +15227,29 @@ export interface operations {
             };
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotFromSite"];
+        };
+    };
+    getMyCurrentTournaments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their tournaments */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyCurrentTournaments"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            404: components["responses"]["NotFound"];
         };
     };
     getMyData: {
@@ -16024,6 +16670,39 @@ export interface operations {
         };
         responses: {
             /** @description Answered */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotYourMatch"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postMyBlitzOpponent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                match: components["parameters"]["BlitzMatchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzOpponent"];
+            };
+        };
+        responses: {
+            /** @description Chosen */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -17561,6 +18240,115 @@ export interface operations {
             503: components["responses"]["NotSetUp"];
         };
     };
+    getAdminCgeSignUps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tournaments, the one read last first */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCgeSignUps"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminCgeSignUpsFetch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CgeSignUpsFetch"];
+            };
+        };
+        responses: {
+            /** @description The Job was created */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedSync"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["NotSetUp"];
+        };
+    };
+    getAdminCgeSignUpStages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CGE's id for the tournament */
+                tournament: components["parameters"]["CgeTournament"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tournament and its stages */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCgeSignUpStages"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminCgeSignUpPlayers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CGE's id for the tournament */
+                tournament: components["parameters"]["CgeTournament"];
+                /** @description The stage's number in its tournament, from 1 */
+                stage: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stage's players */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCgeSignUpPlayers"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAdminStandingsCheck: {
         parameters: {
             query?: never;
@@ -18390,6 +19178,58 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The features, in admin's order */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeature"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putAdminFeature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The feature's key */
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureChange"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getAdminNotificationEndpoints: {
@@ -19915,6 +20755,34 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    postAdminBlitzRoundSwap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                round: components["parameters"]["BlitzRoundId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Swapped */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     postAdminBlitzRoundPairing: {
         parameters: {
             query?: never;
@@ -20758,6 +21626,9 @@ export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<component
 export const rankingTrackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankingTrack"]> = ["community", "superblitz", "community_superblitz", "pulse"];
 export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunChangeSection"]["section"]> = ["counts", "results", "titles", "community_leaderboard", "records"];
 export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
+export const cgeTournamentStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeTournamentState"]> = ["preparing", "ready", "running", "between_stages", "finished"];
+export const cgeStageStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeStageState"]> = ["planned", "preparing", "running", "finished"];
+export const cgeSignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeSignUpStatus"]> = ["invited", "requested", "joined", "waiting", "declined", "blocked", "not_participating"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
 export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback", "pulse_pact_report", "blitz_game_failed"];
@@ -20814,6 +21685,7 @@ export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components
 export const tableRowStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["standing"]> = ["through", "contending", "out", "final", "rounds"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];
+export const featureSettingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeatureSetting"]> = ["off", "admins", "on"];
 export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];

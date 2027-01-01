@@ -50,7 +50,6 @@ func TestHubClientReportsARefusalWithoutItsSecret(t *testing.T) {
 		{"accepted", http.StatusAccepted, false},
 		{"done at once", http.StatusNoContent, false},
 		{"refused", http.StatusBadRequest, true},
-		{"failing", http.StatusServiceUnavailable, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

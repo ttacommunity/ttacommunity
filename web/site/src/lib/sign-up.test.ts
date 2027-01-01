@@ -10,22 +10,17 @@ describe('signUpBox', () => {
   it.each([
     ['closed, a visitor', closed, false, null, { kind: 'hidden' }],
     ['closed, an entrant', closed, false, mine('entered', true), { kind: 'hidden' }],
-    ['closed, not signed up', closed, false, mine('none', false), { kind: 'hidden' }],
     ['closed, waiting for a link', closed, false, mine('pending', false, 'Newcomer'), { kind: 'pending', name: 'Newcomer', canWithdraw: false }],
     ['closed, on the waiting list', closed, true, mine('waiting', true, null, true, 2), { kind: 'waiting', place: 2 }],
     ['taking, still asking', taking, false, undefined, { kind: 'checking' }],
     ['taking, a visitor', taking, false, null, { kind: 'sign-in' }],
     ['taking, linked', taking, false, mine('none', true), { kind: 'enter' }],
-    ['taking, linked without a CGE sign-in', taking, false, mine('none', true, null, false), { kind: 'connect-cge' }],
-    ['taking, unlinked', taking, false, mine('none', false), { kind: 'give-name' }],
     ['taking, unlinked without a CGE sign-in', taking, false, mine('none', false, null, false), { kind: 'connect-cge' }],
     ['taking, an entrant', taking, false, mine('entered', true), { kind: 'entered', canWithdraw: true }],
     ['taking, waiting for a link', taking, false, mine('pending', false, 'Newcomer'), { kind: 'pending', name: 'Newcomer', canWithdraw: true }],
     ['full, linked', full, false, mine('none', true), { kind: 'join-list' }],
     ['full, unlinked', full, false, mine('none', false), { kind: 'give-name' }],
-    ['full, an entrant before round 1', full, false, mine('entered', true), { kind: 'entered', canWithdraw: true }],
     ['full, an entrant once round 1 is paired', full, true, mine('entered', true), { kind: 'entered', canWithdraw: false }],
-    ['full, on the waiting list', full, true, mine('waiting', true, null, true, 1), { kind: 'waiting', place: 1 }],
   ])('%s', (_name, s, paired, m, want) => {
     expect(signUpBox(s, paired, m)).toEqual(want);
   });

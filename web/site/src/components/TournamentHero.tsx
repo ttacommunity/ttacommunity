@@ -14,16 +14,20 @@ export default function TournamentHero({
   title,
   subtitle,
   facts,
+  outside,
 }: {
   card: CardView;
   title: string;
   subtitle: ReactNode;
   facts: HeroFact[];
+  /** The header's buttons to the tournament on CGE's website. */
+  outside?: readonly { href: string; label: string }[];
 }) {
   return (
     <PageHeader
       emblem={card.icon}
       tag={card.tagline ?? undefined}
+      outside={outside}
       title={title}
       subtitle={
         <>

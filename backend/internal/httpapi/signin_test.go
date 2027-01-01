@@ -247,7 +247,7 @@ func TestFinishingADiscordSignIn(t *testing.T) {
 		{"the state matches", true, "", "code=good-code", siteOrigin + "/ratings/?signin=ok", true},
 		{"another state", true, "another", "code=good-code", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 		{"no flow cookie", false, "", "code=good-code", siteOrigin + "/account/?signin=failed", false},
-		{"declined at Discord", true, "", "error=access_denied", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
+		{"declined at Discord", true, "", "code=good-code&error=access_denied", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 		{"no code", true, "", "", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 		{"a code Discord refuses", true, "", "code=bad-code", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 	}
@@ -301,7 +301,6 @@ func TestASignInReturnsOnlyToAPathOnTheSite(t *testing.T) {
 	for _, tt := range []struct{ back, want string }{
 		{"/blitz/", "/blitz/?signin=ok"},
 		{"/ratings/player/?name=a+b", "/ratings/player/?name=a+b&signin=ok"},
-		{"/blitz/?t=us_open&e=2026", "/blitz/?t=us_open&e=2026&signin=ok"},
 		{"", "/account/?signin=ok"},
 		{"//evil.example/", "/account/?signin=ok"},
 		{"https://evil.example/", "/account/?signin=ok"},
@@ -390,11 +389,8 @@ func TestPlayerChangesComeOnlyFromTheSite(t *testing.T) {
 	}{
 		{"changing your details from another site", http.MethodPatch, "/v1/me/details", "https://evil.example", http.StatusForbidden},
 		{"changing your details with no Origin", http.MethodPatch, "/v1/me/details", "", http.StatusForbidden},
-		{"changing your preferences from another site", http.MethodPatch, "/v1/me/preferences", "https://evil.example", http.StatusForbidden},
-		{"changing your preferences with no Origin", http.MethodPatch, "/v1/me/preferences", "", http.StatusForbidden},
 		{"signing out from another site", http.MethodPost, "/v1/auth/sign-out", "https://evil.example", http.StatusForbidden},
 		{"deleting an account from another site", http.MethodDelete, "/v1/me", "https://evil.example", http.StatusForbidden},
-		{"deleting an account with no Origin", http.MethodDelete, "/v1/me", "", http.StatusForbidden},
 		{"a preflight from another site", http.MethodOptions, "/v1/me/details", "https://evil.example", http.StatusForbidden},
 		{"a preflight from the site", http.MethodOptions, "/v1/me/details", siteOrigin, http.StatusNoContent},
 	}

@@ -91,6 +91,7 @@ import Segmented, { type Option } from '@ttac/shared/Segmented';
 import type { Track } from '../lib/leaderboard-view';
 import PlayerPulsePanel from './PlayerPulsePanel';
 import {
+  defaultPulseSeasonSlug,
   fetchPulseLeaderboard,
   fetchPulseSeasons,
   type PulseLeaderboard,
@@ -183,7 +184,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
     isPulse && name !== ''
       ? async () => {
           const seasons = await fetchPulseSeasons(apiUrl).catch(() => []);
-          const targetSeason = pulseSeason === 'all' ? undefined : pulseSeason || seasons[0]?.slug || undefined;
+          const targetSeason = pulseSeason === 'all' ? undefined : pulseSeason || defaultPulseSeasonSlug(seasons) || undefined;
           const [boardPairs, matches] = await Promise.all([
             Promise.all(
               PULSE_MODES.map((m) =>

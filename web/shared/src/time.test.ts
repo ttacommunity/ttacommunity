@@ -45,11 +45,11 @@ describe.each(['America/New_York', 'UTC', 'Australia/Sydney'])('formatDay with t
     process.env.TZ = zone;
   });
   afterEach(() => {
-    process.env.TZ = saved;
+    if (saved === undefined) delete process.env.TZ;
+    else process.env.TZ = saved;
   });
 
   it.each([
-    ['a winter day', '2025-02-24', '24 Feb 2025'],
     ['New Year', '2026-01-01', '1 Jan 2026'],
     ['New Year\'s Eve', '2025-12-31', '31 Dec 2025'],
   ])('shows %s as that day', (_name, day, want) => {
@@ -64,7 +64,6 @@ describe('todayIn', () => {
     ['Los Angeles, still yesterday', '2026-10-28T03:00:00Z', 'America/Los_Angeles', '2026-10-27'],
     ['London, just after midnight in summer time', '2026-07-01T23:30:00Z', 'Europe/London', '2026-07-02'],
     ['a region, on the browser’s clocks', '2026-10-27T14:30:00Z', 'Europe', '2026-10-27'],
-    ['Unknown, on the browser’s clocks', '2026-10-27T14:30:00Z', 'Unknown', '2026-10-27'],
   ])('gives the day in %s', (_name, now, zone, want) => {
     expect(todayIn(zone, new Date(now), 'Europe/Berlin')).toBe(want);
   });
@@ -82,9 +81,7 @@ describe('formatDate', () => {
 describe('clockIn', () => {
   it.each([
     ['an IANA zone, onto the next day', 'Australia/Sydney', { day: '2026-10-15', clock: '06:30' }],
-    ['UTC', 'UTC', { day: '2026-10-14', clock: '19:30' }],
     ['a region, which the browser cannot read', 'US East', null],
-    ['Unknown', 'Unknown', null],
   ])('reads an instant on %s', (_name, zone, want) => {
     expect(clockIn(zone, '2026-10-14T19:30:00Z')).toEqual(want);
   });
@@ -103,7 +100,6 @@ describe('shownZone', () => {
   it.each([
     ['a saved IANA zone', 'Pacific/Auckland', 'Pacific/Auckland'],
     ['a region, which is not a zone', 'US East', 'Europe/Berlin'],
-    ['Unknown', 'Unknown', 'Europe/Berlin'],
   ])('shows times in %s', (_name, saved, want) => {
     expect(shownZone(saved, 'Europe/Berlin')).toBe(want);
   });

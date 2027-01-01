@@ -156,5 +156,10 @@
     "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
     "derived": "e4dd14ce566f702cb908eee9c5cc3bd00af73aa31af04c2085c609a8ae3dadc8",
     "note": "a stage can record its champion, which a run names over the one its games give; the invented season records none, so no result of it moved"
+  },
+  "1.41.0": {
+    "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
+    "derived": "e4dd14ce566f702cb908eee9c5cc3bd00af73aa31af04c2085c609a8ae3dadc8",
+    "note": "a pool can send a set number of players more past its second part than its points line does, and puts out who ran out of time in a whole batch; the invented season has no such pool, so no result of it moved"
   }
 }

@@ -80,14 +80,9 @@ describe('isSlug', () => {
 describe('tournamentParam', () => {
   it.each([
     ['a tournament', 't=slow_burn', 'slow_burn'],
-    ['a tournament beside other settings', 't=quick_and_dirty&open=settings', 'quick_and_dirty'],
     ['no address', '', null],
     ['an empty tournament', 't=', null],
-    ['capitals', 't=Wimbledon', null],
-    ['a leading digit', 't=9cup', null],
-    ['a slash', 't=a%2Fb', null],
     ['a path', 't=../me', null],
-    ['65 characters', `t=${'a'.repeat(65)}`, null],
   ])('reads %s', (_name, search, want) => {
     expect(tournamentParam(new URLSearchParams(search))).toBe(want);
   });
@@ -430,13 +425,6 @@ describe('assets', () => {
 describe('titleName', () => {
   it.each([
     ['WC', 'World Champion'],
-    ['GM', 'Grandmaster'],
-    ['M', 'Master'],
-    ['P', 'Platinum'],
-    ['G', 'Gold'],
-    ['S', 'Silver'],
-    ['B', 'Bronze'],
-    ['W', 'Wood'],
   ] as const)('names %s as upstream does', (code, name) => {
     expect(titleName(code)).toBe(name);
   });

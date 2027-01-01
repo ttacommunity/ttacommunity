@@ -19,7 +19,7 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, placeShared, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
+import { cgeButtons, activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, latestPodium, placeLabel, placeNames, placeShared, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
 import { ratedInLists } from '../lib/leaderboard-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
@@ -42,6 +42,7 @@ import StageGroupsSheet from './StageGroupsSheet';
 import { RevealButton, SpoilerButton } from './Spoilers';
 import { useRevealed } from './useSpoilers';
 import HelpButton from './HelpButton';
+import CurrentLinks from './CurrentLinks';
 import SeasonTables from './SeasonTables';
 import { parseTablesView, pickable, tablesHref } from '../lib/season-tables';
 import { openingTab, TOURNAMENT_TABS, type TournamentTab } from '../lib/tournament-tabs';
@@ -250,6 +251,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
       <TournamentHero
         card={card}
         title={content?.name ?? t.name}
+        outside={cgeButtons(t.seasons)}
         subtitle={
           <>
             {card.subtitle !== null && <>{card.subtitle} · </>}
@@ -261,6 +263,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
                 <a href={bracketHref(t.slug)}>{tr('See the bracket')}</a>
               </>
             )}
+            <CurrentLinks apiUrl={apiUrl} slug={t.slug} />
           </>
         }
         facts={[

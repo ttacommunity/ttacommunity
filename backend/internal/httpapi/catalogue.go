@@ -399,6 +399,9 @@ func (s *server) GetSeasonBracket(ctx context.Context, req GetSeasonBracketReque
 		}
 		body.Rounds[i] = round
 	}
+	if got.Stepladder {
+		body.Stepladder = new(true)
+	}
 	if got.ThirdPlace != nil {
 		body.ThirdPlace = new(bracketGroup(*got.ThirdPlace))
 	}

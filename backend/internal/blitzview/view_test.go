@@ -216,7 +216,7 @@ func TestGameThread(t *testing.T) {
 		want   string
 		wantOK bool
 	}{
-		{"a game to play", dated(round(1, "swiss", false, withID(7, match(1, 2, "")), withID(8, match(3, 4, "")))), 8, "Round 1 Game 2 Cid v Dee", true},
+		{"a game to play", dated(round(1, "swiss", false, withID(7, match(3, 4, "")), withID(8, match(1, 2, "")))), 8, "Round 1 Game 2 Ann v Bob", true},
 		{"a round with no deadline", round(1, "swiss", false, withID(7, match(1, 2, ""))), 7, "", false},
 		{"a draft", dated(round(1, "swiss", true, withID(7, match(1, 2, "")))), 7, "", false},
 		{"a game played", dated(round(1, "swiss", false, withID(7, match(1, 2, "a")))), 7, "", false},
@@ -230,8 +230,8 @@ func TestGameThread(t *testing.T) {
 			got := ""
 			if ok {
 				got = threads.Round + " Game " + string(rune('0'+g.Number)) + " " + g.A.Name + " v " + g.B.Name
-				if !threads.Deadline.Equal(deadline) || threads.Text != blitz.DefaultThreadText || g.A.DiscordID != "100000000000000051" && g.A.Name == "Ann" {
-					t.Errorf("threads = %+v, want the round's deadline, the default text and Discord ids", threads)
+				if !threads.Deadline.Equal(deadline) || threads.Text != blitz.DefaultThreadText || g.A.DiscordID != "100000000000000051" {
+					t.Errorf("threads = %+v, game = %+v, want the round's deadline, the default text and Ann's Discord id", threads, g)
 				}
 			}
 			if got != tt.want || ok != tt.wantOK {
@@ -305,5 +305,68 @@ func TestPlacings(t *testing.T) {
 				t.Errorf("Placings = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+// stepladderEdition is an edition of one Swiss round, not played, and a stepladder knockout, its entrants 1 to 8 seeded by
+// their ids and 9 not qualified; its knockout's rounds are the first n, the higher seed of each game winning but for 8,
+// who beats 5.
+func stepladderEdition(n int) store.BlitzEdition {
+	ed := store.BlitzEdition{Points: blitz.FIDEScoring}
+	ed.Format = store.BlitzFormat{SwissRounds: 1, KnockoutSize: 8, Stepladder: true}
+	for id := range int64(9) {
+		ed.Entrants = append(ed.Entrants, store.BlitzEntrant{ID: id + 1, Name: string(rune('A' + id)), Status: "active", StartingRank: int(id) + 1})
+	}
+	m := func(a, b int, result string) store.BlitzMatch { return seeded(int64(a), int64(b), a, b, result) }
+	rest := func(a int) store.BlitzMatch { r := match(int64(a), 0, ""); r.SeedA = &a; return r }
+	rounds := []store.BlitzRound{
+		round(1, "swiss", false),
+		round(2, "knockout", false, m(5, 8, "b"), m(6, 7, "a"), rest(1), rest(2), rest(3), rest(4)),
+		round(3, "knockout", false, m(3, 8, "a"), m(4, 6, "a"), rest(1), rest(2)),
+		round(4, "knockout", false, m(1, 4, "a"), m(2, 3, "a")),
+		round(5, "knockout", false, m(1, 2, "a")),
+	}
+	ed.Rounds = rounds[:n+1]
+	return ed
+}
+
+func TestAStepladderKnockoutPlacesTwoPlayersARound(t *testing.T) {
+	type place struct {
+		id       int64
+		from, to int
+		playing  bool
+	}
+	tests := []struct {
+		name   string
+		rounds int
+		want   []place
+	}{
+		{"after its first round: the top two cannot fall below 4th, nor the next two below 6th", 1,
+			[]place{{1, 1, 4, true}, {2, 1, 4, true}, {3, 1, 6, true}, {4, 1, 6, true}, {6, 1, 6, true}, {8, 1, 6, true}, {5, 7, 8, false}, {7, 7, 8, false}, {9, 9, 9, false}}},
+		{"after its second", 2,
+			[]place{{1, 1, 4, true}, {2, 1, 4, true}, {3, 1, 4, true}, {4, 1, 4, true}, {6, 5, 6, false}, {8, 5, 6, false}, {5, 7, 8, false}, {7, 7, 8, false}, {9, 9, 9, false}}},
+		{"after its final", 4,
+			[]place{{1, 1, 1, false}, {2, 2, 2, false}, {3, 3, 4, false}, {4, 3, 4, false}, {6, 5, 6, false}, {8, 5, 6, false}, {5, 7, 8, false}, {7, 7, 8, false}, {9, 9, 9, false}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []place
+			for _, p := range Placings(stepladderEdition(tt.rounds)) {
+				got = append(got, place{p.ID, p.PlaceFrom, p.PlaceTo, p.Playing})
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Placings = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAStepladderKnockoutsPodiumWaitsForItsFourthRound(t *testing.T) {
+	if _, ok := Podium(stepladderEdition(3)); ok {
+		t.Error("Podium after the semi-finals is finished, want it to wait for the final")
+	}
+	podium, ok := Podium(stepladderEdition(4))
+	if !ok || len(podium) != 3 || podium[0].People[0].Name != "A" || podium[1].People[0].Name != "B" || len(podium[2].People) != 2 {
+		t.Errorf("Podium after the final = %+v, %v; want A, B, and the semi-finals' two losers", podium, ok)
 	}
 }

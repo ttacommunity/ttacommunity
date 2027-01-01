@@ -45,7 +45,8 @@ export function recordCategory(tournament: string): RecordCategory {
 
 export const CATEGORY_ICON: Record<RecordCategory, string> = { wcs: '👑', major: '🏆', ladder: '⚡', slam: '🎾', other: '🔥' };
 
-const CGE = 'https://account.czechgames.com/tournaments/detail/';
+/** CGE is where CGE's tournaments website keeps a tournament's page, by its id. */
+export const CGE = 'https://account.czechgames.com/tournaments/detail/';
 
 // CGE's tournament for each of ours, from our CGE catalogue map: one page, or one page per year.
 const CGE_LEAGUES: [RegExp, number][] = [

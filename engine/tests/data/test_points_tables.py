@@ -107,6 +107,34 @@ def test_a_pool_ranks_its_two_parts_together(name, first, second, want):
     assert got == want, f"{name}: got = {got}, want {want}"
 
 
+EVEN = [beats("Ann", "Dan"), beats("Ann", "Eve"), beats("Ann", "Dan"), beats("Bob", "Dan"), beats("Bob", "Eve"),
+        beats("Cat", "Eve"), beats("Cat", "Dan")]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("name", "more", "first", "second", "want"),
+    [
+        ("nobody more", 0, FIRST, [beats("Cat", "Dan")],
+         ["Ann"]),
+        ("the next in the first part's order, whatever the second gives the others", 1, FIRST,
+         [beats("Cat", "Dan"), beats("Cat", "Eve")],
+         ["Ann", "Bob"]),
+        ("fewer time-outs first among those level", 1, [*EVEN, times_out("Bob", "Eve")], [beats("Bob", "Dan")],
+         ["Ann", "Cat"]),
+        ("not a player out on time-outs", 1,
+         [*FIRST, times_out("Bob", "Cat"), times_out("Bob", "Dan"), times_out("Bob", "Eve")],
+         [beats("Ann", "Dan")], ["Ann", "Cat"]),
+    ],
+)  # fmt: skip
+def test_a_pool_sends_more_through_than_its_points_line(
+    name, more, first, second, want
+):
+    table = pool_table(first, second, POOL._replace(skip_more=more))
+    got = [x.player.name for x in table if x.standing == "through"]
+
+    assert got == want, f"{name}: got = {got}, want {want}"
+
+
 @pytest.mark.parametrize(
     ("name", "games", "want"),
     [
@@ -119,6 +147,28 @@ def test_a_pool_ranks_its_two_parts_together(name, first, second, want):
 )  # fmt: skip
 def test_a_pool_splits_level_players(name, games, want):
     got = [x.player.name for x in pool_table(games, [], POOL)]
+
+    assert got == want, f"{name}: got = {got}, want {want}"
+
+
+@pytest.mark.parametrize(
+    ("name", "batches", "want"),
+    [
+        ("every game of the last batch", [[beats("Ann", "Bob")], [times_out("Ann", "Bob"), times_out("Ann", "Cat")]], ["Ann"]),
+        ("one of the batch's two games", [[times_out("Ann", "Bob"), beats("Ann", "Cat")]], []),
+        ("one so far of a batch others have played two of",
+         [[times_out("Ann", "Bob"), beats("Bob", "Cat")]], []),
+        ("kept in by the organisers: they played on",
+         [[times_out("Ann", "Bob"), times_out("Ann", "Cat")], [beats("Ann", "Bob")]], []),
+        ("one of each of two batches",
+         [[times_out("Ann", "Bob"), beats("Ann", "Cat")], [times_out("Ann", "Cat"), beats("Ann", "Bob")]], []),
+    ],
+)  # fmt: skip
+def test_a_pool_puts_out_who_ran_out_of_time_in_a_whole_batch(name, batches, want):
+    pool = POOL._replace(first_places=9)
+    games = [g for batch in batches for g in batch]
+    table = pool_table(games, [beats("Bob", "Cat")], pool, batches)
+    got = [x.player.name for x in table if x.standing == "out"]
 
     assert got == want, f"{name}: got = {got}, want {want}"
 
@@ -235,16 +285,55 @@ def test_a_run_tables_each_part_of_a_pool_once_the_second_starts(
         "INSERT INTO settings (series_id, points_3p) SELECT series_id, '{5,2,0}' FROM series"
     )
     conn.execute(
-        "INSERT INTO stage_pools (stage_id, first_part, second_part, skip_points, first_places, places, timeouts) "
-        "SELECT stage_id, 'Part A', 'Part B', 9, 3, 2, 3 FROM stages"
+        "INSERT INTO stage_pools (stage_id, first_part, second_part, skip_points, skip_more, first_places, places, timeouts) "
+        "SELECT stage_id, 'Part A', 'Part B', 11, 1, 3, 2, 3 FROM stages"
     )
 
     before = tables()
     play(3, "Part B", "Cat", "Bob", "Dan")
+    play(4, "Part B", "Cat", "Bob", "Dan")
 
     assert before == {"all": "1 Ann 10, 2 Bob 2, 2 Cat 2"}
     assert tables() == {
-        "all": "1 Ann 10, 2 Cat 7, 3 Bob 4, 4 Dan 0",
+        "all": "1 Ann 10, 2 Cat 12, 3 Bob 6, 4 Dan 0",
         "Part A": "1 Ann 10, 2 Bob 2, 2 Cat 2",
-        "Part B": "1 Cat 5, 2 Bob 2, 3 Dan 0",
+        "Part B": "1 Cat 10, 2 Bob 4, 3 Dan 0",
+    }
+
+
+def test_a_run_reads_a_pools_batches_from_its_games_names(conn, add_match, run_id):
+    def play(day, batch, *scores):
+        add_match(*scores, day=date(2024, 1, day), placed="pool", stage="Opening", group="Pool")  # fmt: skip
+        conn.execute(
+            "UPDATE games SET cge_name = %s WHERE game_id = (SELECT max(game_id) FROM games)",
+            (f"Cup {batch} Game {day}",),
+        )
+
+    play(1, "Part A 2p", ("Ann", 90), ("Bob", 80), ("Cat", 70))
+    play(2, "Part A 2p", ("Ann", 90), ("Bob", 80), ("Cat", 70))
+    play(3, "Part A 3p", ("Cat", 90), ("Bob", 80), ("Ann", -1))
+    play(4, "Part A 3p", ("Cat", 90), ("Bob", 80), ("Ann", -1))
+    play(5, "Part B 2p", ("Bob", 90), ("Cat", 80), ("Dan", 70))
+    conn.execute(
+        "UPDATE series SET points_tables = 'groups', ruleset_id = %s WHERE slug = 'pool'",
+        (add_ruleset(conn, "pool", "final_stage"),),
+    )
+    conn.execute(
+        "INSERT INTO settings (series_id, points_3p) SELECT series_id, '{5,2,0}' FROM series"
+    )
+    conn.execute(
+        "INSERT INTO stage_pools (stage_id, first_part, second_part, skip_points, first_places, places, timeouts) "
+        "SELECT stage_id, 'Part A', 'Part B', 99, 3, 2, 3 FROM stages"
+    )
+
+    derive_points_tables(conn=conn, run_id=run_id)
+
+    rows = conn.execute(
+        "SELECT p.name, x.standing FROM points_tables x JOIN players p USING (player_id) WHERE part IS NULL"
+    ).fetchall()
+    assert {r["name"]: r["standing"] for r in rows} == {
+        "Ann": "out",
+        "Bob": "contending",
+        "Cat": "contending",
+        "Dan": "out",
     }

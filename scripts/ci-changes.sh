@@ -22,13 +22,14 @@ if [ "$base" = --local ]; then
 fi
 common='^(mise\.toml|scripts/ci\.sh|scripts/ci-changes\.sh|scripts/install-mise\.sh|\.github/workflows/ci\.yml)$'
 declare -A paths=(
-  [go]='^backend/'
+  [go]='^(backend/|scripts/dev-copy\.sql$)'
   # The engine's tests apply the migrations and share cases with the Go port.
   [engine]='^(engine/|backend/migrations/|backend/internal/ratingdelta/testdata/)'
   # The TS types are generated from the spec; the infra workers' tests run here too.
   [web]='^(web/|backend/api/openapi\.yaml$|checks/(csp-inline\.mjs|shared-look\.(mjs|test\.sh))$|infra/)'
   # The store's integration tests: other packages test against stand-ins, so only these paths can break them.
-  [store]='^backend/(internal/store/|migrations/|go\.(mod|sum)$)'
+  # They run the dev copy's SQL.
+  [store]='^(backend/(internal/store/|migrations/|go\.(mod|sum)$)|scripts/dev-copy\.sql$)'
 )
 
 # Without --no-renames a file moved out of an area is listed only under its new name.

@@ -22,11 +22,19 @@ func TestPublishMakesACompleteRunCurrentAndRefusesOthers(t *testing.T) {
 	if err := a.Publish(ctx, second); err != nil {
 		t.Fatalf("Publish(%d): %v", second, err)
 	}
-	runs, _ := a.Runs(ctx)
+	runs, err := a.Runs(ctx)
+	if err != nil {
+		t.Fatalf("Runs: %v", err)
+	}
+	found := false
 	for _, r := range runs {
+		found = found || r.ID == second
 		if (r.ID == second) != r.Current || (r.ID == second && r.PublishedAt == nil) {
 			t.Errorf("after publishing %d, run %+v", second, r)
 		}
+	}
+	if !found {
+		t.Errorf("after publishing %d, Runs = %+v, want it listed", second, runs)
 	}
 	if err := a.Publish(ctx, first); err != nil {
 		t.Errorf("rolling back to %d: %v", first, err)

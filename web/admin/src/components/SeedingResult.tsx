@@ -13,8 +13,8 @@ import CopyButton from './CopyButton';
 interface Props {
   seeding: Seeding;
   /** The groups it was asked for. */
-  asked: { groups: number; group_size: number; ordering: string; tournament?: string };
-  /** Whether the names or settings have changed since. */
+  asked: { groups: number; group_size: number; ordering: string; tournament?: string; cge_tournament?: number };
+  /** Whether the players or settings have changed since. */
   stale: boolean;
   onDownload: () => void;
 }
@@ -23,16 +23,17 @@ interface Props {
 export default function SeedingResult({ seeding, asked, stale, onDownload }: Props) {
   const [tab, setTab] = useState('seeding');
   const { players, ratings_month: month } = seeding;
+  const signUps = asked.cge_tournament !== undefined;
   const tabs = [
-    { value: 'seeding', label: 'Seeding', panel: <SeedsTable players={players} tournament={asked.tournament !== undefined} /> },
+    { value: 'seeding', label: 'Seeding', panel: <SeedsTable players={players} tournament={asked.tournament !== undefined} signUps={signUps} /> },
     { value: 'groups', label: 'Groups', panel: <GroupsTable players={players} size={asked.group_size} blocker={groupsBlocker(asked, players.length)} /> },
   ];
   return (
     <>
       <AdminCard id="seeded-heading" title={`${players.length} seeded`}>
-        {stale && <Note>The names or settings have changed since. Press Seed to use them.</Note>}
+        {stale && <Note>The players or settings have changed since. Press Seed to use them.</Note>}
         {asked.ordering === 'ratings' && <p className="muted">{month === null ? 'There are no official ratings, so the order is random.' : `By the ${ratingsName(month)}.`}</p>}
-        {toCheck(seeding).map((c) => (
+        {toCheck(seeding, signUps).map((c) => (
           <p key={c.label}>
             {c.label} ({c.names.length}): {c.names.join(', ')}
           </p>
@@ -48,8 +49,8 @@ export default function SeedingResult({ seeding, asked, stale, onDownload }: Pro
   );
 }
 
-/** SeedsTable lists the players in seeding order, or by the column chosen, with their rank, group and timeouts, those in the tournament chosen in a column of their own. */
-function SeedsTable({ players, tournament }: { players: readonly SeededPlayer[]; tournament: boolean }) {
+/** SeedsTable lists the players in seeding order, or by the column chosen, with their rank, group and timeouts, those in the tournament chosen in a column of their own; signUps says they joined a stage on CGE. */
+function SeedsTable({ players, tournament, signUps }: { players: readonly SeededPlayer[]; tournament: boolean; signUps: boolean }) {
   const [rows, sort, sortBy] = useSort(
     players.map((p, i) => ({ ...p, seed: i + 1 })),
     SEED_COLUMNS,
@@ -94,7 +95,7 @@ function SeedsTable({ players, tournament }: { players: readonly SeededPlayer[];
                   </Fragment>
                 ))}
                 <ColumnNote note={timeoutsNote(p.timeouts)} label={`Where ${p.name} timed out`} />
-                {playerNotes(p).map((n) => (
+                {playerNotes(p, signUps).map((n) => (
                   <span key={n} className="row-detail muted">
                     {n}
                   </span>

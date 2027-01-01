@@ -51,6 +51,8 @@ type SignIns interface {
 	// tokenHash; ReadyForBlitzGame says they are ready for its next game on CGE.
 	AnswerBlitzBestOf(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, answer string, now time.Time) error
 	ReadyForBlitzGame(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, now time.Time) (bool, error)
+	// ChooseBlitzOpponent is a stepladder's seed choosing whom they meet next, match being the bye they sat out with.
+	ChooseBlitzOpponent(ctx context.Context, tokenHash []byte, slug, edition string, match, opponent int64, now time.Time) error
 	// SubmitChallengeEntries saves a player's own challenge entries, as the session hashing to tokenHash.
 	SubmitChallengeEntries(ctx context.Context, tokenHash []byte, entries []challenges.Submission, now time.Time) (int, error)
 	// MyNostradamus, RequestNostradamusEntry and SubmitNostradamusAnswers are a player's own Nostradamus: their status
@@ -62,6 +64,8 @@ type SignIns interface {
 	// tokenHash: signing up ("entered" or "pending"), withdrawing, and the sign-up waiting for their account's link.
 	SignUp(ctx context.Context, tokenHash []byte, slug, edition, name string, now time.Time) (string, error)
 	WithdrawSignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) error
+	// OwnCGEID is CGE's id for the account a player signs in with there, or "" for none.
+	OwnCGEID(ctx context.Context, account int64) (string, error)
 	MySignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (store.PendingSignUp, bool, error)
 	MyWaitingPlace(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (int, bool, error)
 	// MyPulseQueue, JoinPulseQueue, LeavePulseQueue, MarkPulseReady and ReportPulsePact manage a player's own TTA Pulse actions.

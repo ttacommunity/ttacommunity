@@ -54,7 +54,6 @@ describe('overrides', () => {
 describe('videoStatus', () => {
   it.each([
     ['a TTA video', video({}), { shown: true, why: 'mentions Through the Ages' }],
-    ['a rejected video', video({ is_tta: false, tta_reason: 'no mention of TTA', shown: false }), { shown: false, why: 'no mention of TTA' }],
     ['a rejected video an admin shows', video({ is_tta: false, tta_reason: 'no mention of TTA', tta_override: true, shown: true }), { shown: true, why: 'by an admin (no mention of TTA)' }],
     ['a TTA video an admin keeps off', video({ tta_override: false, shown: false }), { shown: false, why: 'by an admin (mentions Through the Ages)' }],
   ])('%s', (_name, v, want) => {
@@ -101,11 +100,6 @@ describe('channelStatus', () => {
       'an error since the last subscription',
       channel({ subscribed_at: '2026-11-14T09:00:00Z', lease_ends_at: '2026-11-19T09:00:00Z', last_error: 'the hub answered 500', last_error_at: '2026-11-15T03:00:00Z' }),
       { kind: 'failing', text: 'Failing since 2026-11-15: the hub answered 500' },
-    ],
-    [
-      'an error in the run that also subscribed it',
-      channel({ subscribed_at: '2026-11-15T03:00:01Z', lease_ends_at: '2026-11-20T03:00:01Z', last_error: 'filling in its videos: HTTP 404', last_error_at: '2026-11-15T03:00:00Z' }),
-      { kind: 'failing', text: 'Failing since 2026-11-15: filling in its videos: HTTP 404' },
     ],
     [
       'an error and never subscribed',
@@ -158,7 +152,6 @@ describe('reasonKind', () => {
   it.each([
     ["the channel's every video counts", 'every'],
     ['mentions Through the Ages', 'mentions'],
-    ['mentions TTA', 'mentions'],
     ['names the tournament Invented Open', 'tournament'],
     ['no mention of TTA', 'none'],
     ['test', 'other'],

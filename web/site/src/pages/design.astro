@@ -5,6 +5,7 @@ import '../components/Blitz.css';
 import Segmented from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
 import Tip, { ColumnNote } from '@ttac/shared/Tip';
+import CatalogueButton from '../components/CatalogueButton';
 import TitleSearch from '../components/TitleSearch';
 import CheckOption from '../components/CheckOption';
 import InstallSite from '../components/InstallSite';
@@ -55,6 +56,7 @@ import AccountMenu from '@ttac/shared/AccountMenu';
 import GameSeats from '../components/GameSeats';
 import GameStateAside from '../components/GameStateAside';
 import ReadyBar from '../components/ReadyBar';
+import ChooseOpponent from '../components/ChooseOpponent';
 import AssetsTable from '../components/AssetsTable';
 import GameSeatFields from '@ttac/shared/GameSeatFields';
 import GameCodeSample from '../components/GameCodeSample';
@@ -502,6 +504,23 @@ const rows = [
         />
       </DesignSection>
 
+      <DesignSection title="Choice of opponent">
+        <p slot="about">A stepladder's seed choosing who they meet next, the one chosen pressed.</p>
+        <ChooseOpponent
+          busy={false}
+          onChoose={() => {}}
+          choice={{
+            match: 1,
+            by: { entrant: 3, name: 'Sample Player Three', seed: 3 },
+            options: [
+              { entrant: 8, name: 'Sample Player Eight', seed: 8 },
+              { entrant: 6, name: 'Sample Player Six', seed: 6 },
+            ],
+            chosen: 6,
+          }}
+        />
+      </DesignSection>
+
       <DesignSection title="Dialog">
         <DialogSamples client:only="react" />
       </DesignSection>
@@ -516,6 +535,12 @@ const rows = [
 
       <DesignSection title="Page header with a tag" onPage>
         <PageHeader tag="Annual sample" emblem="🏆" title="Sample tournament" subtitle="A tournament's header carries its tagline at the top right, and its icon as an emblem beside the title." />
+      </DesignSection>
+
+      <DesignSection title="Page header with a button to another website" onPage>
+        <PageHeader title="Sample tournament" subtitle="Its page on CGE's tournaments website is one button away, at the top right." outside={[{ href: 'https://account.czechgames.com/tournaments', label: 'CGE' }]}>
+          <CatalogueButton slug="sample" />
+        </PageHeader>
       </DesignSection>
 
       <DesignSection title="Home header" onPage>

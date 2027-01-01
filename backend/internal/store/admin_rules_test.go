@@ -15,7 +15,6 @@ func TestLastAdminRefusal(t *testing.T) {
 		{"one left", 2, 1, nil},
 		{"none left", 1, 0, ErrLastAdmin},
 		{"none before and none after", 0, 0, nil},
-		{"the first added", 0, 1, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -76,7 +76,8 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
 
   useEffect(() => announceFormat(window, format), [format]);
 
-  useEffect(() => {
+  // A layout effect, so the chart exists before the one below fills it.
+  useIsomorphicLayoutEffect(() => {
     if (canvas.current === null || !ready) return;
     const theme = chartTheme(documentTokens);
     const { grid, ticks } = theme;

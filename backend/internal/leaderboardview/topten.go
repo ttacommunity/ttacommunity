@@ -16,7 +16,7 @@ const DefaultMinOpps = 30
 // TopTen returns the names of the ten best players on rows as the site first shows them: by the run's list,
 // those active since inactiveOnOrBefore (ActiveFrom) with DefaultMinOpps opponents or more, best first.
 func TopTen(rows []store.LeaderboardRow, inactiveOnOrBefore time.Time) []string {
-	shown := Select(rows, Query{Status: "active", MinOpps: DefaultMinOpps, Sort: "rank", Order: "asc", InactiveOnOrBefore: inactiveOnOrBefore})
+	shown := boardOf(rows, inactiveOnOrBefore)
 	var names []string
 	for _, r := range shown[:min(10, len(shown))] {
 		names = append(names, r.Name)

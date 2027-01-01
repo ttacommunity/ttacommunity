@@ -262,7 +262,7 @@ function PairingPanel({ at, ed, onReload, outcome, say }: Props) {
   );
 }
 
-/** FormatPanel sets the edition's Swiss rounds and knockout size until the knockout starts, and its third-place match until the final is paired. */
+/** FormatPanel sets the edition's Swiss rounds and knockout until the knockout starts, and its third-place match until the final is paired. */
 function FormatPanel({ at, ed, onReload, outcome, say }: Props) {
   const [format, setFormat] = useState(ed.format);
   const locks = formatLocks(ed);
@@ -296,13 +296,17 @@ function FormatPanel({ at, ed, onReload, outcome, say }: Props) {
         </label>
         <label>
           Knockout
-          <select className="input-antique" value={format.knockout_size} disabled={locked} onChange={(e) => setFormat({ ...format, knockout_size: Number(e.target.value) })}>
+          <select className="input-antique" value={format.knockout_size} disabled={locked} onChange={(e) => setFormat({ ...format, knockout_size: Number(e.target.value), stepladder: format.stepladder && Number(e.target.value) === 8 })}>
             {KNOCKOUTS.map((n) => (
               <option key={n} value={n}>
                 {n === 0 ? 'none' : `top ${n}`}
               </option>
             ))}
           </select>
+        </label>
+        <label className="check-inline">
+          <input type="checkbox" checked={format.stepladder} disabled={locked || format.knockout_size !== 8} onChange={(e) => setFormat({ ...format, stepladder: e.target.checked })} />
+          <span>Stepladder finals</span>
         </label>
         <label className="check-inline" title="The semi-finals' losers play for third, beside the final">
           <input
@@ -318,6 +322,11 @@ function FormatPanel({ at, ed, onReload, outcome, say }: Props) {
         </button>
       </form>
       <Notice outcome={shownAt(outcome, 'format')} onClose={() => say(null)} />
+      {!locked && format.knockout_size === 8 && (
+        <p className="muted round-hint">
+          Stepladder finals take four rounds, not three: 5 v 8 and 6 v 7; then seeds 3 and 4 join; then 1 and 2, in the semi-finals; then the final. The higher of the two joining chooses their opponent.
+        </p>
+      )}
       {!locked && (
         <p className="muted round-hint">
           Up to {advice.limit} Swiss {plural(advice.limit, 'round')} can always be paired without anyone meeting twice.

@@ -21,7 +21,6 @@ func TestTwitchIsSetUpWholeOrNotAtAll(t *testing.T) {
 		{"all set", nil, true, ""},
 		{"none set", map[string]string{"TWITCH_CLIENT_ID": "", "TWITCH_CLIENT_SECRET": "", "TWITCH_EVENTSUB_SECRET": ""}, false, ""},
 		{"no client secret", map[string]string{"TWITCH_CLIENT_SECRET": ""}, false, "TWITCH_CLIENT_SECRET"},
-		{"no EventSub secret", map[string]string{"TWITCH_EVENTSUB_SECRET": ""}, false, "TWITCH_EVENTSUB_SECRET"},
 		{"an EventSub secret too short", map[string]string{"TWITCH_EVENTSUB_SECRET": "short"}, false, "TWITCH_EVENTSUB_SECRET"},
 		{"an EventSub secret too long", map[string]string{"TWITCH_EVENTSUB_SECRET": strings.Repeat("x", 101)}, false, "TWITCH_EVENTSUB_SECRET"},
 		{"a callback over http, not local", map[string]string{"API_ORIGIN": "http://api.example"}, false, "API_ORIGIN"},

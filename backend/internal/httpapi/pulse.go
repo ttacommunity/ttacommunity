@@ -115,7 +115,7 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 		return PutMyPulseQueue401JSONResponse{signedOut401("not signed in")}, nil
 	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrPulseNoPlayer), errors.Is(err, store.ErrPulseCGEBlocked):
 		return PutMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
-	case errors.Is(err, store.ErrPulseNoSeason), errors.Is(err, store.ErrPulseSlotLocked), errors.Is(err, store.ErrPulseSeasonClosing), errors.Is(err, store.ErrPulseOneAccountRequired):
+	case errors.Is(err, store.ErrPulseNoSeason), errors.Is(err, store.ErrPulseSlotLocked), errors.Is(err, store.ErrPulseOneAccountRequired):
 		return PutMyPulseQueue409JSONResponse{conflict409(err.Error())}, nil
 	}
 	return nil, err
@@ -667,6 +667,7 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			ConservativeRating:   float32(r.ConservativeRating),
 			InactivityTier:       r.InactivityTier,
 			InactivityPenalty:    float32(r.InactivityPenalty),
+			UpsetShield:          r.UpsetShield,
 			ModeBonus:            float32(r.ModeBonus),
 			ModePrimary:          modePrimary,
 			Mode1v1Score:         floatPtr32(r.Mode1v1Score),
@@ -707,6 +708,7 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			ConservativeRating:   float32(p.ConservativeRating),
 			InactivityTier:       p.InactivityTier,
 			InactivityPenalty:    float32(p.InactivityPenalty),
+			UpsetShield:          p.UpsetShield,
 			Provisional:          p.Provisional,
 			CalibrationGames:     p.CalibrationGames,
 			CalibrationTarget:    p.CalibrationTarget,
@@ -727,6 +729,7 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			CalibrationMaxPerOpponent: board.CalibrationMaxPerOpponent,
 			ConservativeFactor:        float32(board.ConservativeFactor),
 			MaxInactivityTier:         board.MaxInactivityTier,
+			MaxUpsetShield:            board.MaxUpsetShield,
 			Entries:                   entries,
 			Pairs:                     pairs,
 		},
@@ -750,6 +753,8 @@ func toPulseMatch(m store.PulseMatchRow) PulseMatch {
 			RatingDelta:       floatPtr32(p.RatingDelta),
 			ConservativeDelta: floatPtr32(p.ConservativeDelta),
 			DeltaProvisional:  boolPtr(p.DeltaProvisional),
+			ShieldDelta:       p.ShieldDelta,
+			ShieldAfter:       p.ShieldAfter,
 		}
 	}
 	var teamOutcome *PulseMatchTeamOutcome

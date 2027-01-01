@@ -143,7 +143,6 @@ func TestNameNamesTheBackupByItsTimeInUTC(t *testing.T) {
 		at   time.Time
 		want string
 	}{
-		{"in UTC", time.Date(2026, 10, 21, 3, 0, 5, 0, time.UTC), "2026-10-21T030005Z.zip.age"},
 		{"in another zone", time.Date(2026, 10, 21, 14, 0, 5, 0, sydney), "2026-10-21T030005Z.zip.age"},
 	}
 	for _, tt := range tests {

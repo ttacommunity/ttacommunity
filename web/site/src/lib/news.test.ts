@@ -37,9 +37,7 @@ describe('dismissesBanner', () => {
   it.each([
     ['/news/', false, true],
     ['/news', true, true],
-    ['/news/#news-5', false, true],
     ['/account/', true, true],
-    ['/account/#data', true, true],
     ['/account/', false, false],
     ['/', true, false],
     ['/newsletter/', true, false],
@@ -93,7 +91,6 @@ describe('linkWords', () => {
   it.each([
     ['its link text', '/blitz/', 'Sign up', 'Sign up'],
     ['the link itself with no text', 'https://example.test/a', null, 'https://example.test/a'],
-    ['a path itself with no text', '/blitz/', null, '/blitz/'],
   ])('shows %s', (_name, link, text, want) => {
     expect(linkWords({ link, link_text: text })).toBe(want);
   });

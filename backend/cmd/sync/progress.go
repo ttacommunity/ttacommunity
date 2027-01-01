@@ -18,6 +18,7 @@ const (
 	stepAnonymise
 	stepRate
 	stepCleanUp
+	stepSignUps
 )
 
 var stepNames = map[int]string{
@@ -26,6 +27,7 @@ var stepNames = map[int]string{
 	stepAnonymise: "Anonymising deleted accounts",
 	stepRate:      "Rating and publishing",
 	stepCleanUp:   "Deleting old runs",
+	stepSignUps:   "Reading sign-ups",
 }
 
 // progress writes a sync's summary to out and, for a sync that is recorded (id not 0), keeps its step, how far

@@ -142,7 +142,7 @@ func TestASignedInPlayerCountsTheNewsTheyHaveMissedAndKeepsTheBannerTheyClosed(t
 	pool := alone(t) // the count is over every item
 	_, a, p, b := playersFixture(t)
 	ctx := context.Background()
-	l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+	l := addSignedIn(t, p.pool, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
 	exec(t, pool, "dating the account", "UPDATE accounts SET created_at = $2 WHERE account_id = $1", l.ID, signInAt)
 	ids := addNews(t, a, newsAt("before the account", "site", signInAt.Add(-time.Hour)),
 		newsAt("one", "players", signInAt.Add(time.Hour)), newsAt("two", "news_page", signInAt.Add(2*time.Hour)),
@@ -188,9 +188,9 @@ func TestAdminCountsThePlayersWhoHaveSeenEachItem(t *testing.T) {
 	alone(t) // the counts are over every account
 	_, a, p, b := playersFixture(t)
 	ctx := context.Background()
-	one := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token-1"))
-	two := signedIn(t, p, discordID(b.id("100000000000000002"), b.n("player_two"), ""), b.n("token-2"))
-	three := signedIn(t, p, discordID(b.id("100000000000000003"), b.n("player_three"), ""), b.n("token-3"))
+	one := addSignedIn(t, p.pool, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token-1"))
+	two := addSignedIn(t, p.pool, discordID(b.id("100000000000000002"), b.n("player_two"), ""), b.n("token-2"))
+	three := addSignedIn(t, p.pool, discordID(b.id("100000000000000003"), b.n("player_three"), ""), b.n("token-3"))
 	ids := addNews(t, a, newsAt("page", "news_page", signInAt.Add(time.Hour)), newsAt("banner", "site", signInAt.Add(3*time.Hour)))
 	if err := p.MarkNewsSeen(ctx, one.ID, signInAt.Add(2*time.Hour)); err != nil {
 		t.Fatalf("MarkNewsSeen: %v", err)
@@ -231,8 +231,8 @@ func TestAdminCountsThePlayersWhoHaveSeenEachItem(t *testing.T) {
 func TestAPlayerDismissesNewsFromTheirAccountPageUntilTheItemIsRemoved(t *testing.T) {
 	_, a, p, b := playersFixture(t)
 	ctx := context.Background()
-	l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
-	other := signedIn(t, p, discordID(b.id("100000000000000002"), b.n("player_two"), ""), b.n("token-2"))
+	l := addSignedIn(t, p.pool, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+	other := addSignedIn(t, p.pool, discordID(b.id("100000000000000002"), b.n("player_two"), ""), b.n("token-2"))
 	ids := addNews(t, a, newsAt(b.n("kept"), "players", signInAt), newsAt(b.n("dismissed"), "site", signInAt))
 	for range 2 {
 		if err := p.DismissNews(ctx, l.ID, ids[1]); err != nil {

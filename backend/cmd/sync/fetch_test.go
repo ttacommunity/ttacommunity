@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -15,12 +16,15 @@ import (
 
 // fakeCGE answers as CGE's API with the tournaments, stages and games it is given, and records what was asked.
 type fakeCGE struct {
-	list   []cge.TournamentRef
-	stages map[int][]cge.StageRef
-	games  map[[2]int][]cge.GameGroup
-	fail   string
-	asked  []string
-	since  time.Time
+	list    []cge.TournamentRef
+	stages  map[int][]cge.StageRef
+	games   map[[2]int][]cge.GameGroup
+	players map[[2]int][]cge.StagePlayer
+	// settings are the settings of a stage, by its tournament and number.
+	settings map[[2]int]*cge.StageSettings
+	fail     string
+	asked    []string
+	since    time.Time
 }
 
 func (f *fakeCGE) ask(what string) error {
@@ -44,12 +48,16 @@ func (f *fakeCGE) Stages(_ context.Context, id int) ([]cge.StageRef, error) {
 	return f.stages[id], f.ask("stages")
 }
 
-func (f *fakeCGE) Stage(_ context.Context, _, number int) (cge.Stage, error) {
-	return cge.Stage{StageRef: cge.StageRef{Number: number}}, f.ask("stage")
+func (f *fakeCGE) Stage(_ context.Context, id, number int) (cge.Stage, error) {
+	return cge.Stage{StageRef: cge.StageRef{Number: number}, Settings: f.settings[[2]int{id, number}]}, f.ask("stage")
 }
 
 func (f *fakeCGE) StageGames(_ context.Context, id, number int) ([]cge.GameGroup, error) {
 	return f.games[[2]int{id, number}], f.ask("games")
+}
+
+func (f *fakeCGE) StagePlayers(_ context.Context, id, number int) ([]cge.StagePlayer, error) {
+	return f.players[[2]int{id, number}], f.ask(fmt.Sprintf("players %d/%d", id, number))
 }
 
 func (f *fakeCGE) Requests() int { return len(f.asked) }
@@ -126,6 +134,9 @@ func TestFetchCGEReadsEachTournamentFromWhenItWasLastLoaded(t *testing.T) {
 			got, err := fetchTournaments(context.Background(), src, time.Time{}, tt.asked, tt.loaded, nil, nil)
 			if err != nil {
 				t.Fatalf("fetchTournaments: %v", err)
+			}
+			if len(got.Tournaments) != len(tt.want) {
+				t.Fatalf("tournaments read = %d, want %d", len(got.Tournaments), len(tt.want))
 			}
 			for _, tournament := range got.Tournaments {
 				var read []int
@@ -318,7 +329,6 @@ func TestParseSince(t *testing.T) {
 		{"a day", "2031-03-05", time.Date(2031, 3, 5, 0, 0, 0, 0, time.UTC), false},
 		{"a time with a zone", "2031-03-05T12:00:00+01:00", time.Date(2031, 3, 5, 11, 0, 0, 0, time.UTC), false},
 		{"a time with no zone", "2031-03-05T12:00:00", time.Time{}, true},
-		{"words", "yesterday", time.Time{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -90,7 +90,7 @@ func TestFinishingAMicrosoftOrGoogleSignIn(t *testing.T) {
 		{"the state matches", true, "", "code=good-code", siteOrigin + "/ratings/?signin=ok", true},
 		{"another state", true, "another", "code=good-code", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 		{"no flow cookie", false, "", "code=good-code", siteOrigin + "/account/?signin=failed", false},
-		{"declined there", true, "", "error=access_denied", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
+		{"declined there", true, "", "code=good-code&error=access_denied", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 		{"a code it refuses", true, "", "code=bad-code", siteOrigin + "/account/?back=%2Fratings%2F&signin=failed", false},
 	}
 	for _, p := range openIDProviders {

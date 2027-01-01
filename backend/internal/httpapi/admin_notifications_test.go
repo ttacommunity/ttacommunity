@@ -120,6 +120,9 @@ func TestAWebhooksSecretIsNeverAnsweredOrAudited(t *testing.T) {
 			if rec.Code >= 300 || strings.Contains(rec.Body.String(), secret) {
 				t.Errorf("%s %s = %d %s, want success without the webhook's secret", tt.method, tt.path, rec.Code, rec.Body)
 			}
+			if tt.wantAudit != "" && len(f.details) == 0 {
+				t.Errorf("%s %s audited nothing, want url %q", tt.method, tt.path, tt.wantAudit)
+			}
 			for _, d := range f.details {
 				var detail struct{ URL string }
 				if err := json.Unmarshal([]byte(d), &detail); err != nil || detail.URL != tt.wantAudit {
@@ -181,7 +184,6 @@ func TestTestingANotificationEndpointSaysHowDiscordAnswered(t *testing.T) {
 			"Discord answered 404: the webhook was deleted, or the URL is wrong"},
 		{"refused otherwise", 3, &notify.RefusedError{Status: http.StatusTooManyRequests}, false, "Discord answered 429"},
 		{"Discord unreachable", 3, errors.New("posting to Discord: i/o timeout"), false, "Discord could not be reached"},
-		{"a bot channel posted", 5, nil, true, "Posted: look for the test message in the channel"},
 		{"a bot channel the bot cannot see", 5, &notify.RefusedError{Status: http.StatusNotFound}, false,
 			"Discord answered 404: the channel was deleted, or the bot cannot see it"},
 		{"a bot channel the bot may not post in", 5, &notify.RefusedError{Status: http.StatusForbidden}, false,

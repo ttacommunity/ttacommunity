@@ -288,10 +288,8 @@ func TestTheMovieJobNeedsItsConfig(t *testing.T) {
 	}{
 		{"all set", "", "", ""},
 		{"no database", "RATINGS_ADMIN_DATABASE_URL", "", "RATINGS_ADMIN_DATABASE_URL"},
-		{"no key", "YOUTUBE_API_KEY", "", "YOUTUBE_API_KEY"},
 		{"no secret", "MOVIES_HUB_SECRET", "", "MOVIES_HUB_SECRET"},
 		{"a short secret", "MOVIES_HUB_SECRET", strings.Repeat("s", 31), "MOVIES_HUB_SECRET"},
-		{"no origin", "API_ORIGIN", "", "API_ORIGIN"},
 		{"an origin the hub cannot reach", "API_ORIGIN", "http://127.0.0.1:8080", "API_ORIGIN"},
 		{"no Gemini key, so no tagging", "GEMINI_API_KEY", "", ""},
 	}

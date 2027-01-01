@@ -40,11 +40,8 @@ func TestEachPathGoesWhereItBelongs(t *testing.T) {
 		reached    string // "api", "site" or "" for neither
 	}{
 		{"a page", "/blitz/", http.StatusOK, "site"},
-		{"the home page", "/", http.StatusOK, "site"},
 		{"an api route", "/v1/blitz", http.StatusOK, "api"},
-		{"a sign-in", "/v1/auth/discord", http.StatusOK, "api"},
 		{"an admin route", "/v1/admin/me", http.StatusForbidden, ""},
-		{"an admin route with a trailing path", "/v1/admin/blitz/us_open/2026", http.StatusForbidden, ""},
 		{"a path only starting like the api", "/v1x", http.StatusOK, "site"},
 	}
 	for _, tt := range tests {

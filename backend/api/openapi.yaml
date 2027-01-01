@@ -2311,6 +2311,78 @@ paths:
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+  /v1/features:
+    get:
+      operationId: getFeatures
+      tags: [site]
+      summary: The features open to everyone, of those admin can hide
+      description: |
+        Cached for a minute, so a feature admin turns on or off changes
+        within one. A route of a feature hidden from the caller answers 404.
+        One shown to admins and organisers alone answers them when the site
+        sends their session cookie; `/v1/me` lists those for them.
+      responses:
+        "200":
+          description: The open features
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Features"
+  /v1/current-tournaments:
+    get:
+      operationId: getCurrentTournaments
+      tags: [community]
+      summary: The tournaments on CGE's tournaments website that are not over
+      description: |
+        Those taking players, those under way and those between two stages, by
+        name, as last read from CGE's API. One whose next stage has not opened,
+        or takes only those who got through, is between stages. A feature admin can hide: 404 while
+        it is hidden from the caller.
+      responses:
+        "200":
+          description: The tournaments
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentTournaments"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/current-tournaments/{cge_tournament}:
+    get:
+      operationId: getCurrentTournament
+      tags: [community]
+      summary: A tournament that is not over, with who plays in its latest stage
+      description: |
+        Those who joined, the best in the monthly ratings first and those not
+        in them last, then those waiting for a place, in CGE's order. A player
+        whose CGE account is deleted or banned is left out, though counted.
+      parameters:
+        - name: cge_tournament
+          in: path
+          required: true
+          description: CGE's id for the tournament
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+      responses:
+        "200":
+          description: The tournament and its players
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentTournamentPlayers"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/tournament-faq:
     get:
       operationId: getTournamentFaq
@@ -3071,6 +3143,30 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotFromSite"
+  /v1/me/current-tournaments:
+    get:
+      operationId: getMyCurrentTournaments
+      tags: [players]
+      summary: Which of the current tournaments the signed-in player is in
+      description: |
+        Those of `/v1/current-tournaments` whose stage shown there they joined or
+        wait for a place in, and the knockouts they were eliminated from, by the CGE account they sign in with or that of
+        the player they are linked to. Part of the same feature: 404 while it
+        is hidden from them. Never cached.
+      responses:
+        "200":
+          description: Their tournaments
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyCurrentTournaments"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/data:
     get:
       operationId: getMyData
@@ -4511,6 +4607,39 @@ paths:
       responses:
         "204":
           description: Answered
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotYourMatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/me/blitz/{tournament}/{edition}/matches/{match}/opponent:
+    post:
+      operationId: postMyBlitzOpponent
+      tags: [players]
+      summary: Choose your next opponent in stepladder finals
+      description: |
+        Audited. The Origin must be the site. For the higher of the two seeds
+        joining next, once the round they sat out has both its winners: the
+        match is their bye, the opponent one of the two. They may choose
+        again until the next round is paired.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+        - $ref: "#/components/parameters/BlitzMatchId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzOpponent"
+      responses:
+        "204":
+          description: Chosen
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6067,6 +6196,130 @@ paths:
           $ref: "#/components/responses/Conflict"
         "503":
           $ref: "#/components/responses/NotSetUp"
+  /v1/admin/cge-sign-ups:
+    get:
+      operationId: getAdminCgeSignUps
+      tags: [admin]
+      summary: CGE's tournaments whose stages a sync listed (admins and organisers)
+      description: >-
+        Every tournament of CGE's whose stages a sync listed, with CGE's state for it, how many of its
+        stages are past planning and the latest of those with how many players have each status; and
+        whether a sync is running now.
+      responses:
+        "200":
+          description: The tournaments, the one read last first
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCgeSignUps"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/cge-sign-ups/fetch:
+    post:
+      operationId: postAdminCgeSignUpsFetch
+      tags: [admin]
+      summary: Read sign-ups from CGE's API now (admins and organisers)
+      description: >-
+        Starts a Job from the sync's CronJob that reads only sign-ups: it loads no game and rates nothing.
+        With nothing named it lists the stages of the tournaments shared with our application that are new
+        to us or changed since each was last read, and reads the players of each stage that is preparing,
+        once more after it starts, and of a running stage never read. With `cge_tournament`, one we hold,
+        it does so for that tournament, changed or not; with `stage` too, one of its stages past
+        planning, it reads that stage's players, which is how a finished stage's are read. One sync
+        runs at a time. Audited. The Origin must be the admin site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CgeSignUpsFetch"
+      responses:
+        "202":
+          description: The Job was created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StartedSync"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/NotSetUp"
+  /v1/admin/cge-sign-ups/{tournament}:
+    get:
+      operationId: getAdminCgeSignUpStages
+      tags: [admin]
+      summary: One of CGE's tournaments with its stages (admins and organisers)
+      description: >-
+        The tournament's stages as a sync last listed them, the latest first, each with CGE's state for
+        it, when its players were read (absent when they never were) and how many have each status; and
+        whether a sync is running now.
+      parameters:
+        - $ref: "#/components/parameters/CgeTournament"
+      responses:
+        "200":
+          description: The tournament and its stages
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCgeSignUpStages"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/cge-sign-ups/{tournament}/stages/{stage}:
+    get:
+      operationId: getAdminCgeSignUpPlayers
+      tags: [admin]
+      summary: The players of one of CGE's stages (admins and organisers)
+      description: >-
+        The stage's players as a sync last read them, in CGE's order, which is the order those waiting get
+        a free slot in: each one's CGE login, our player of that CGE account when we hold one, where they
+        stand and since when, and the games they timed out of in the last 12 months and in every season of
+        our tournament that CGE's belongs to; with the tournament, the stage and whether a sync is running
+        now. 404 for a stage whose players were never read.
+      parameters:
+        - $ref: "#/components/parameters/CgeTournament"
+        - name: stage
+          in: path
+          required: true
+          description: The stage's number in its tournament, from 1
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: The stage's players
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCgeSignUpPlayers"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/standings-check:
     get:
       operationId: getAdminStandingsCheck
@@ -6879,6 +7132,57 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/admin/features:
+    get:
+      operationId: getAdminFeatures
+      tags: [admin]
+      summary: The features admin can hide, each with who it is shown to (admins only)
+      responses:
+        "200":
+          description: The features, in admin's order
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminFeature"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/features/{feature}:
+    put:
+      operationId: putAdminFeature
+      tags: [admin]
+      summary: Set who a feature is shown to (admins only)
+      description: Audited. The Origin must be the admin site.
+      parameters:
+        - name: feature
+          in: path
+          required: true
+          description: The feature's key
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeatureChange"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/notification-endpoints:
     get:
       operationId: getAdminNotificationEndpoints
@@ -7770,9 +8074,13 @@ paths:
       description: |
         Stores nothing: asking again draws its lots again. A name is the
         player so named now, else the one who last went by it; one that is
-        nobody's here is seeded too, as a team's is. The players are dealt
-        only when they fill the groups. 404 for an unknown tournament. The
-        Origin must be the admin site.
+        nobody's here is seeded too, as a team's is. In place of names it
+        seeds those who joined a stage on CGE's tournaments website, as last
+        read from CGE's API: each is our player of that CGE account, and one
+        we do not hold is seeded by their CGE login with no rank; "pasted"
+        is then CGE's order. The players are dealt only when they fill the
+        groups. 404 for an unknown tournament and for a stage whose players
+        were never read. The Origin must be the admin site.
       requestBody:
         required: true
         content:
@@ -8344,6 +8652,30 @@ paths:
       responses:
         "204":
           description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/swap:
+    post:
+      operationId: postAdminBlitzRoundSwap
+      tags: [admin]
+      summary: Swap the opponents of the two seeds joining a stepladder's draft round
+      description: |
+        Audited. The Origin must be the admin site. For a seed who tells an
+        organiser their choice. Only a draft round of stepladder finals in
+        which two seeds join: not its first, nor its final.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+        - $ref: "#/components/parameters/BlitzRoundId"
+      responses:
+        "204":
+          description: Swapped
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -9140,6 +9472,14 @@ paths:
           $ref: "#/components/responses/NotFound"
 components:
   parameters:
+    CgeTournament:
+      name: tournament
+      in: path
+      required: true
+      description: CGE's id for the tournament
+      schema:
+        type: integer
+        minimum: 1
     NostradamusEditionSlug:
       name: edition
       in: path
@@ -9940,6 +10280,325 @@ components:
         job:
           description: The sync Job's name
           type: string
+    AdminCgeSignUps:
+      type: object
+      required: [running, tournaments]
+      properties:
+        running:
+          description: Whether a sync is running now
+          type: boolean
+        tournaments:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCgeSignUpTournament"
+    AdminCgeSignUpTournament:
+      type: object
+      required: [cge_tournament, name, state, read_at, asked_at, stages]
+      properties:
+        cge_tournament:
+          type: integer
+        name:
+          description: CGE's name for the tournament when it was read
+          type: string
+        state:
+          $ref: "#/components/schemas/CgeTournamentState"
+        read_at:
+          description: When the tournament's stages were last listed, which is when CGE last had it as changed
+          type: string
+          format: date-time
+        asked_at:
+          description: When CGE was last asked of the tournament, whether or not it had changed
+          type: string
+          format: date-time
+        last_finished_at:
+          description: When the last of its stages to finish did, by CGE; absent when none has
+          type: string
+          format: date-time
+        stages:
+          description: How many of its stages are past planning
+          type: integer
+        latest:
+          $ref: "#/components/schemas/AdminCgeSignUpStage"
+    AdminCgeSignUpStages:
+      type: object
+      required: [running, tournament, stages]
+      properties:
+        running:
+          description: Whether a sync is running now
+          type: boolean
+        tournament:
+          $ref: "#/components/schemas/AdminCgeSignUpTournament"
+        stages:
+          description: The tournament's stages, the latest first
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCgeSignUpStage"
+    AdminCgeSignUpStage:
+      type: object
+      required: [stage, state, players]
+      properties:
+        stage:
+          description: The stage's number in its tournament, from 1
+          type: integer
+        state:
+          $ref: "#/components/schemas/CgeStageState"
+        started_at:
+          description: When CGE says the stage started; absent until it has
+          type: string
+          format: date-time
+        finished_at:
+          description: When CGE says the stage finished; absent until it has
+          type: string
+          format: date-time
+        players_read_at:
+          description: When the stage's players were last read; absent when they never were
+          type: string
+          format: date-time
+        players:
+          $ref: "#/components/schemas/CgeSignUpCounts"
+    AdminCgeSignUpPlayers:
+      type: object
+      required: [running, tournament, stage, players]
+      properties:
+        running:
+          description: Whether a sync is running now
+          type: boolean
+        tournament:
+          $ref: "#/components/schemas/AdminCgeSignUpTournament"
+        stage:
+          $ref: "#/components/schemas/AdminCgeSignUpStage"
+        series:
+          description: The name of our tournament that CGE's belongs to, whose every season tournament_games counts; absent when it belongs to none
+          type: string
+        players:
+          description: The stage's players, in CGE's order
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCgeSignUpPlayer"
+    AdminCgeSignUpPlayer:
+      type: object
+      required: [login, status, changed_at, timed_out, games, tournament_timed_out, tournament_games, timeouts]
+      properties:
+        login:
+          description: The player's CGE login when the stage was read; empty for a deleted account
+          type: string
+        player:
+          description: The name of our player of that CGE account; absent when we hold none
+          type: string
+        status:
+          $ref: "#/components/schemas/CgeSignUpStatus"
+        changed_at:
+          description: Since when the player has had the status
+          type: string
+          format: date-time
+        timed_out:
+          description: The games they timed out of in the last 12 months
+          type: integer
+        games:
+          description: The games they played in the last 12 months; 0 for a player we do not hold
+          type: integer
+        tournament_timed_out:
+          description: The games they timed out of in every season of our tournament, 0 when CGE's belongs to none
+          type: integer
+        tournament_games:
+          description: The games they played in every season of our tournament, 0 when CGE's belongs to none
+          type: integer
+        timeouts:
+          description: The seasons they timed out in, newest first, in the last 12 months and in every season of our tournament
+          type: array
+          items:
+            $ref: "#/components/schemas/SeededTimeouts"
+    CgeSignUpsFetch:
+      type: object
+      properties:
+        cge_tournament:
+          description: CGE's id of the one tournament to read, changed or not
+          type: integer
+          minimum: 1
+        stage:
+          description: With cge_tournament, the number of the one stage whose players to read, whatever its state
+          type: integer
+          minimum: 1
+    CurrentTournaments:
+      type: object
+      required: [tournaments]
+      properties:
+        tournaments:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrentTournament"
+    CurrentTournament:
+      type: object
+      required: [cge_tournament, name, state, slug, stage, season, joined, waiting, places, started_at, last_finished_at, asked_at]
+      properties:
+        cge_tournament:
+          description: CGE's id for it
+          type: integer
+        name:
+          type: string
+        state:
+          $ref: "#/components/schemas/CgeTournamentState"
+        slug:
+          description: The tournament here it belongs to. Null for none
+          type: string
+          nullable: true
+        stage:
+          description: >-
+            The number of the stage it is at: its latest taking players or
+            played, not one CGE lists with nobody in it yet. Null for none
+          type: integer
+          nullable: true
+        season:
+          $ref: "#/components/schemas/CurrentSeason"
+        joined:
+          description: How many joined that stage. Null when its players were not read
+          type: integer
+          nullable: true
+        waiting:
+          description: How many wait for a place in it. Null when its players were not read
+          type: integer
+          nullable: true
+        places:
+          description: How many players it takes. Null for no limit, or when CGE did not say
+          type: integer
+          nullable: true
+        started_at:
+          description: When that stage started. Null until it has, or when CGE does not say
+          type: string
+          format: date-time
+          nullable: true
+        last_finished_at:
+          description: When the last of its stages to finish did. Null when none has
+          type: string
+          format: date-time
+          nullable: true
+        asked_at:
+          description: When CGE's API was last asked of it
+          type: string
+          format: date-time
+    CurrentSeason:
+      description: >-
+        The season here that stage is, or is part of. Null when we hold none
+        for it, or its tournament is not shown
+      type: object
+      nullable: true
+      required: [label, season_name, stage, only, stages_are_seasons]
+      properties:
+        label:
+          description: The season's label, as the catalogue has it ("32", "2026")
+          type: string
+        season_name:
+          description: What the tournament calls a season
+          type: string
+        stage:
+          description: The stage's label in the season. Empty when it is the season's only or main one
+          type: string
+        only:
+          description: Whether it is the only season the tournament has had
+          type: boolean
+        stages_are_seasons:
+          description: Whether the stages CGE lists for the tournament are seasons here, as a league's are
+          type: boolean
+    MyCurrentTournaments:
+      type: object
+      required: [linked, tournaments]
+      properties:
+        linked:
+          description: Whether a CGE account or a player of theirs is known, without which none can be found
+          type: boolean
+        tournaments:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyCurrentTournament"
+    MyCurrentTournament:
+      type: object
+      required: [cge_tournament, waiting, eliminated_in]
+      properties:
+        eliminated_in:
+          description: The stage of a knockout they went out in, by its label here. Null for one they are in
+          type: string
+          nullable: true
+        cge_tournament:
+          description: CGE's id for it
+          type: integer
+        waiting:
+          description: Whether they wait for a place rather than having joined
+          type: boolean
+    CurrentTournamentPlayers:
+      type: object
+      required: [tournament, ratings_month, players]
+      properties:
+        tournament:
+          $ref: "#/components/schemas/CurrentTournament"
+        ratings_month:
+          description: The month of the ratings shown (its first day). Null when there are none
+          type: string
+          format: date
+          nullable: true
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrentTournamentPlayer"
+    CurrentTournamentPlayer:
+      type: object
+      required: [name, known, waiting, eliminated_in, list]
+      properties:
+        eliminated_in:
+          description: >-
+            The stage of a knockout they went out in, by its label here. Null
+            for one still in, and in a tournament that is not a knockout. Who went
+            out in the last stage is known once the next one starts
+          type: string
+          nullable: true
+        name:
+          description: Their name here, or their CGE login when they have no page here
+          type: string
+        known:
+          description: Whether they have a page here
+          type: boolean
+        waiting:
+          description: Whether they wait for a place rather than having joined
+          type: boolean
+        list:
+          $ref: "#/components/schemas/ListFigures"
+    CgeTournamentState:
+      description: CGE's state for a tournament
+      type: string
+      enum: [preparing, ready, running, between_stages, finished]
+    CgeStageState:
+      description: CGE's state for a stage
+      type: string
+      enum: [planned, preparing, running, finished]
+    CgeSignUpStatus:
+      description: Where a player stands in a stage, in CGE's words
+      type: string
+      enum: [invited, requested, joined, waiting, declined, blocked, not_participating]
+    CgeSignUpCounts:
+      description: How many of a stage's players have each of CGE's statuses
+      type: object
+      required: [invited, requested, joined, waiting, declined, blocked, not_participating]
+      properties:
+        invited:
+          description: Invited by a moderator, no answer yet
+          type: integer
+        requested:
+          description: Asked to join, waiting for a moderator
+          type: integer
+        joined:
+          description: Taking part in the stage
+          type: integer
+        waiting:
+          description: Accepted, waiting for a free place
+          type: integer
+        declined:
+          description: Declined the invitation
+          type: integer
+        blocked:
+          description: Blocked by a moderator
+          type: integer
+        not_participating:
+          description: Still invited, asking or waiting when the stage started
+          type: integer
     StandingsCheck:
       type: object
       required: [stages, stages_only_on_cge]
@@ -11668,8 +12327,14 @@ components:
       description: How a blitz edition runs, Swiss rounds and then a knockout of that many players (0 for none)
       type: object
       additionalProperties: false
-      required: [swiss_rounds, knockout_size, third_place]
+      required: [swiss_rounds, knockout_size, third_place, stepladder]
       properties:
+        stepladder:
+          description: |
+            Whether the knockout is stepladder finals, for a knockout of 8 only: seeds 5 to 8 play first, 3 and 4 join
+            in the second round and 1 and 2 in the third, the semi-finals, the higher of the two joining choosing their
+            opponent. It changes until the knockout starts
+          type: boolean
         third_place:
           description: Whether the semi-finals' losers play a third-place match beside the final; a knockout of 4 or more only. It changes until the final round is paired
           type: boolean
@@ -12926,8 +13591,13 @@ components:
             type: integer
     AdminBlitzEdition:
       type: object
-      required: [tournament, name, edition, format, points, fide_points, pairing, ranks_fixed_by, entrants, rounds, standings, champion, organisers, thread_text, shown]
+      required: [tournament, name, edition, format, points, fide_points, pairing, ranks_fixed_by, entrants, rounds, choice, standings, champion, organisers, thread_text, shown]
       properties:
+        choice:
+          description: The opponent choice open in stepladder finals, whoever's it is; null for none
+          allOf:
+            - $ref: "#/components/schemas/BlitzOpponentChoice"
+          nullable: true
         shown:
           description: Whether the site shows the tournament; its rounds are published only then
           type: boolean
@@ -13278,12 +13948,61 @@ components:
           maximum: 4
     MyBlitz:
       type: object
-      required: [match]
+      required: [match, choice]
       properties:
+        choice:
+          description: The opponent choice open to the player now; null when none is theirs
+          allOf:
+            - $ref: "#/components/schemas/BlitzOpponentChoice"
+          nullable: true
         match:
           allOf:
             - $ref: "#/components/schemas/MyBlitzMatch"
           nullable: true
+    BlitzOpponentChoice:
+      description: |
+        A choice open in stepladder finals: once a round has both its winners and until the next is paired, the higher of
+        the two seeds joining next chooses which winner to meet, and the other seed meets the other. With no
+        choice made, they meet the lowest seed left
+      type: object
+      required: [match, by, options, chosen]
+      properties:
+        match:
+          description: The bye the choosing player sat the round out with, which the choice is recorded on
+          type: integer
+          format: int64
+        by:
+          $ref: "#/components/schemas/BlitzSeededPlayer"
+        options:
+          description: The round's two winners, the lowest seed first
+          type: array
+          items:
+            $ref: "#/components/schemas/BlitzSeededPlayer"
+        chosen:
+          description: The entrant chosen; null for nobody yet
+          type: integer
+          format: int64
+          nullable: true
+    BlitzSeededPlayer:
+      type: object
+      required: [entrant, name, seed]
+      properties:
+        entrant:
+          type: integer
+          format: int64
+        name:
+          type: string
+        seed:
+          type: integer
+    BlitzOpponent:
+      type: object
+      additionalProperties: false
+      required: [opponent]
+      properties:
+        opponent:
+          description: The entrant chosen
+          type: integer
+          format: int64
     MyBlitzMatch:
       description: A signed-in player's match, sides as the match names them, and what they may do with it now
       type: object
@@ -16279,6 +16998,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BracketRound"
+        stepladder:
+          description: |
+            True for a blitz edition's stepladder finals, whose top seeds join in later rounds: a round shows each seed sitting
+            it out alone in a played group, after its matches. Absent otherwise
+          type: boolean
         third_place:
           description: A blitz knockout's third-place match, between the semi-finals' losers, once paired; absent otherwise. Not in rounds, whose last stage is the final
           allOf:
@@ -16948,7 +17672,7 @@ components:
         The signed-in player: where this session signed in and their names there, every way into their account, the
         member they are linked to (null until linked), and their role in admin (null if none)
       type: object
-      required: [provider, username, display_name, logins, member, admin_role, country, zone, cge_ready, rating_decimals, rating_delta]
+      required: [provider, username, display_name, logins, member, admin_role, features, country, zone, cge_ready, rating_decimals, rating_delta]
       properties:
         provider:
           $ref: "#/components/schemas/LoginProvider"
@@ -16996,6 +17720,50 @@ components:
         admin_role:
           allOf:
             - $ref: "#/components/schemas/Role"
+          nullable: true
+        features:
+          description: The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else
+          type: array
+          items:
+            type: string
+    Features:
+      type: object
+      required: [features]
+      properties:
+        features:
+          description: The key of each feature open to everyone
+          type: array
+          items:
+            type: string
+    FeatureSetting:
+      description: Who a feature is shown to - nobody (off), signed-in admins and organisers (admins) or everyone (on)
+      type: string
+      enum: ["off", admins, "on"]
+    FeatureChange:
+      type: object
+      additionalProperties: false
+      required: [setting]
+      properties:
+        setting:
+          $ref: "#/components/schemas/FeatureSetting"
+    AdminFeature:
+      type: object
+      required: [feature, name, about, setting, changed_at]
+      properties:
+        feature:
+          description: Its key
+          type: string
+        name:
+          type: string
+        about:
+          description: What it is
+          type: string
+        setting:
+          $ref: "#/components/schemas/FeatureSetting"
+        changed_at:
+          description: When its setting was last changed; null when it never was, and it is off
+          type: string
+          format: date-time
           nullable: true
     LoginProvider:
       description: Where a player signs in
@@ -17588,11 +18356,19 @@ components:
     SeedingRequest:
       type: object
       additionalProperties: false
-      required: [names, groups, group_size, ordering, deal]
+      required: [groups, group_size, ordering, deal]
       properties:
         names:
-          description: The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters
+          description: The names of players, or teams, separated by commas or new lines; at most 4096, each of at most 100 characters. Either these or cge_tournament and stage
           type: string
+        cge_tournament:
+          description: CGE's id of the tournament whose stage's joined players to seed in place of names, with stage
+          type: integer
+          minimum: 1
+        stage:
+          description: With cge_tournament, the number of the stage whose joined players to seed; its players must have been read
+          type: integer
+          minimum: 1
         groups:
           description: How many groups to deal them into; 0 for none, only seeding them
           type: integer
@@ -19318,6 +20094,14 @@ components:
           description: Change in conservative rating (r - 3*RD) from this match; null until the match finishes
         delta_provisional:
           type: boolean
+        shield_delta:
+          type: integer
+          nullable: true
+          description: Change in Upset Shield charges from this match (+1 earned, -1 to -5 spent); null when unchanged
+        shield_after:
+          type: integer
+          nullable: true
+          description: Upset Shield charges remaining after this match when shield_delta is non-null
     PulseMatchState:
       type: string
       enum: [prepared, running, finished, cancelled, failed]
@@ -19794,6 +20578,12 @@ components:
           maximum: 5
         inactivity_penalty:
           type: number
+        upset_shield:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 10
+          description: Current Upset Shield charges for this mode; null on overall
         mode_bonus:
           type: number
         mode_primary:
@@ -19867,7 +20657,7 @@ components:
     PulsePairStandingRow:
       type: object
       additionalProperties: false
-      required: [rank, player_a, player_b, rating, conservative_rating, inactivity_tier, inactivity_penalty, provisional, calibration_games, calibration_target, calibration_opponents, games, wins, draws, losses]
+      required: [rank, player_a, player_b, rating, conservative_rating, inactivity_tier, inactivity_penalty, upset_shield, provisional, calibration_games, calibration_target, calibration_opponents, games, wins, draws, losses]
       properties:
         rank:
           type: integer
@@ -19899,6 +20689,11 @@ components:
           maximum: 5
         inactivity_penalty:
           type: number
+        upset_shield:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: Current Upset Shield charges for this fixed pair
         provisional:
           type: boolean
         calibration_games:
@@ -19919,7 +20714,7 @@ components:
     PulseLeaderboard:
       type: object
       additionalProperties: false
-      required: [season_slug, season_name, mode, calibrated_count, calibration_target, calibration_max_per_opponent, conservative_factor, max_inactivity_tier, entries, pairs]
+      required: [season_slug, season_name, mode, calibrated_count, calibration_target, calibration_max_per_opponent, conservative_factor, max_inactivity_tier, max_upset_shield, entries, pairs]
       properties:
         season_slug:
           type: string
@@ -19937,6 +20732,8 @@ components:
         conservative_factor:
           type: number
         max_inactivity_tier:
+          type: integer
+        max_upset_shield:
           type: integer
         entries:
           type: array

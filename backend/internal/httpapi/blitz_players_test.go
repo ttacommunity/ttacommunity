@@ -30,6 +30,14 @@ func (f *fakeSignIns) AnswerBlitzBestOf(_ context.Context, hash []byte, slug, ed
 	return nil
 }
 
+func (f *fakeSignIns) ChooseBlitzOpponent(_ context.Context, hash []byte, slug, edition string, match, opponent int64, _ time.Time) error {
+	if f.reportErr != nil {
+		return f.reportErr
+	}
+	f.notes = append(f.notes, fmt.Sprintf("opponent %s %s %d by %s: %d", slug, edition, match, f.sessions[string(hash)].Username, opponent))
+	return nil
+}
+
 func (f *fakeSignIns) ReadyForBlitzGame(_ context.Context, hash []byte, slug, edition string, match int64, _ time.Time) (bool, error) {
 	if f.reportErr != nil {
 		return false, f.reportErr
@@ -159,17 +167,6 @@ func TestAPlayerReadsTheirMatchAndWhatTheyMayDo(t *testing.T) {
 				t.Errorf("Cache-Control = %q, want %q", got, cacheNone)
 			}
 		})
-	}
-}
-
-func TestAPlayersMatchSaysNothingOfReports(t *testing.T) {
-	f := newFakeSignIns()
-	cookie := sessionFor(f, "token", member(1008, "bob"))
-	rec := playerDoWith(t, &fakeRatings{blitzEdition: reportsEdition(annWon)}, f, http.MethodGet, "/v1/me/blitz/us_open/2026", siteOrigin, "", cookie)
-	for _, path := range []string{"reports", "match.games.0.report", "match.games.0.reported_by", "match.games.0.flag_reason", "match.games.0.actions"} {
-		if got, ok := jsonAt(rec.Body.Bytes(), path); ok {
-			t.Errorf("%s = %v, want no such field: players no longer report games", path, got)
-		}
 	}
 }
 

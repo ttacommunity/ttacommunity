@@ -536,8 +536,8 @@ job. It fetches the tournaments shared with our application from CGE's API
 (`CGE_CLIENT_ID` and `CGE_CLIENT_SECRET` of an application allowed
 `tournaments:read` and `deleted-players:read`) and loads their games as one
 import batch, then anonymises the players who deleted their CGE account.
-When the load changed a game or a stage's settings, it then rates each
-ranking of `-rankings` (Standard, SuperBlitz, then Standard + SuperBlitz
+When the load changed a game or a stage's settings, or gave a group CGE's
+id, it then rates each ranking of `-rankings` (Standard, SuperBlitz, then Standard + SuperBlitz
 unless told) with the engine and publishes each run, with no news of it
 posted. One that fails does not keep the others from being rated, but the
 sync counts as not completed; a sync after one that did
@@ -548,6 +548,22 @@ Job of the CronJob `ENGINE_CRONJOB` names; on your machine, as a command in
 the folder `ENGINE_DIR` names. Admin's Data card starts the same sync with
 **Sync with CGE now**, where the api's `SYNC_CRONJOB` names the sync's
 CronJob.
+Last of all it reads the sign-ups: for each tournament CGE lists that it has
+not read before or that changed since, its stages with CGE's state and
+dates for each, and the players of each stage that is preparing, with where each stands
+(invited, asked to join, joined, waiting, declined, blocked, not taking
+part), replacing the stage's players held; once more those of a stage that
+has started since; and once those of a running stage it never read. A
+finished stage is listed without its players. It also records when CGE was
+asked of each tournament, changed or not. A failure there is reported
+and the sync still completes. `-sign-ups` reads the sign-ups alone: no game
+is loaded, nothing is rated and the sync is not recorded. With
+`-tournament <CGE's id>` it reads that tournament, changed or not, and with
+`-stage <number>` too the players of that stage whatever its state, which
+is how a finished stage's players are read. Admin's Sign-ups tab starts
+each: **Fetch now** on the tab and on a tournament's page, **Fetch past**
+beside a stage. It asks CGE only for the tournaments and stages CGE's own
+lists name.
 Each sync that writes is recorded, and the next asks only for the
 tournaments changed since it started; `-all` lists every tournament again
 (the daily sync, for the edits CGE does not report as a change). Of each
@@ -565,12 +581,15 @@ one. Names lose the white space CGE sends around them. A seat CGE lists as
 timed out is left out of its game when the stage lists the player nowhere
 (in no group's standings, and not among the players of a bye or dropped
 group): they were taken out before the game started. A player who abandons
-a tournament is moved to its dropped group, and their time-outs stay. A group of ours keeps our name and holds CGE's name
-for it beside it (`cge_name`), which is how a CGE group is found, with its
-CGE tournament and stage number, until CGE's API gives groups an id. The
-sync takes CGE's name for a group of ours from the games it links: when
-every linked game of a CGE group sits in one group of ours, and that group
-holds no other CGE group's, that is its group. A game we lack is added, in
+a tournament is moved to its dropped group, and their time-outs stay. A group of CGE's is
+our group with the same id (`cge_group`), whatever its name: ours keeps our
+name and holds CGE's name beside it (`cge_name`). A group of ours without an
+id takes it from the games linked, when every linked game of a CGE group sits
+in it and no other CGE group's does; else by CGE's name, when no other group of
+the stage has it. When neither tells, the group's new games are held back.
+While CGE prepares a stage it may remove groups: ours for one it no longer
+lists is deleted when it holds no game, and kept and counted when it does. A
+game we lack is added, in
 its group, which is made with its stage as the extract load makes them. While
 a game of ours is prepared or running it takes CGE's state and result; a
 played game keeps its result, and each stage takes CGE's settings and
@@ -849,11 +868,22 @@ The cluster's `ratings` database rebuilt from an export, with the
 port-forward and `RATINGS_DATABASE_URL` above. The dev site's `ratings_dev`
 is usually refreshed from production instead, with
 `scripts/seed-dev-db.sh --replace`: the inputs and the current run by
-default, or `--no-runs` (inputs only) or `--all-runs`. It can be rebuilt
-from an export the same way: its owner is `ratings_dev`, its logins
-`ratings_dev_api` and `ratings_dev_admin_api`, and its `RATINGS_DATABASE_URL`
-is in the `ratings-dev-engine` Secret. The api serves errors from step 4
-until step 8.
+default, or `--no-runs` (inputs only) or `--all-runs`. The copy is made
+beside the old `ratings_dev` and then takes its place, so a failure leaves
+dev as it was; `--check` makes it, prints what it holds and drops it. CGE
+gives each application its own id for a player, so the copy takes dev's from
+the old database (`scripts/dev-copy.sql`). It leaves out what would act for
+production's players: queues, open games, sessions, webhooks and push
+subscriptions. A player who signs in with CGE alone, and whom dev does not
+know, signs in on dev as new. While dev has run a migration production has
+not (a branch being tried there), `--replace` refuses: the copy would lose
+that branch's data, and `api-dev` does not start on it while the branch
+numbers one below production's newest. `--drop-dev-only` goes ahead.
+
+`ratings_dev` can also be rebuilt from an export the same way: its owner is
+`ratings_dev`, its logins `ratings_dev_api` and `ratings_dev_admin_api`, and
+its `RATINGS_DATABASE_URL` is in the `ratings-dev-engine` Secret. The api
+serves errors from step 4 until step 8.
 
 **What an export does not hold**, and where it comes from in a rebuild:
 

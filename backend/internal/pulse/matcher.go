@@ -10,11 +10,12 @@ import (
 )
 
 const (
-	rematchMaxAvoidProb  = 0.95
-	rematchGameDecayRate = 0.45             // ~37% of max after 2 games, ~10% after 5 games
-	rematchTimeDecayRate = 0.02888113252333 // ln(2) / 24h: half-life of 24 hours
-	rematchSoftPenalty   = 150.0            // rating-equivalent cost when rematch override triggers
-	sitoutPriorityBonus  = 500.0            // per missed slot, below strandPenalty (1000)
+	rematchMaxAvoidProb     = 0.95
+	rematchGameDecayRate    = 0.45             // ~37% of max after 2 games, ~10% after 5 games
+	rematchTimeDecayRate    = 0.02888113252333 // ln(2) / 24h: half-life of 24 hours
+	rematchSoftPenalty      = 150.0            // rating-equivalent cost when rematch override triggers
+	sealedSeparationPenalty = 350.0            // below sitoutPriorityBonus (500) and strandPenalty (1000)
+	sitoutPriorityBonus     = 500.0            // per missed slot, below strandPenalty (1000)
 )
 
 // PairKey identifies an unordered pair of members for rematch-avoidance history.
@@ -49,6 +50,8 @@ type Config struct {
 	Seating2v2 SeatingPolicy
 	// History maps unordered MemberID pairs to their most recent 1v1 or 2v2 meeting as opponents.
 	History map[PairKey]LastMeeting
+	// SeparateCalibrated softly avoids mixing calibrated and uncalibrated entries once the season seals.
+	SeparateCalibrated bool
 }
 
 // DefaultConfig returns the standard Pulse matchmaking settings.
@@ -64,6 +67,7 @@ type Entry struct {
 	MemberID      int64
 	Name          string
 	Rating        float64
+	Calibrated    bool
 	Modes         []PreferenceMode
 	FallbackModes []PreferenceMode
 	PartnerIDs    []int64
@@ -142,6 +146,7 @@ func rescueWithFFAFallback(entries []Entry, base Result, cfg Config, rng *rand.R
 	seed1, seed2 := rng.Uint64(), rng.Uint64()
 	best := base
 	bestFallbackSeats := math.MaxInt
+	bestMixPenalty := math.Inf(1)
 	bestSpread := math.Inf(1)
 
 	for _, sp := range specs {
@@ -179,15 +184,18 @@ func rescueWithFFAFallback(entries []Entry, base Result, cfg Config, rng *rand.R
 			if len(rem.Unmatched) >= len(base.Unmatched) {
 				continue
 			}
+			mixPenalty := groupSealedMixPenalty(win, cfg.SeparateCalibrated)
 			spread := win[len(win)-1].Rating - win[0].Rating
 			better := len(rem.Unmatched) < len(best.Unmatched) ||
 				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats < bestFallbackSeats) ||
-				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && spread < bestSpread)
+				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && mixPenalty < bestMixPenalty) ||
+				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && mixPenalty == bestMixPenalty && spread < bestSpread)
 			if better {
 				prop := buildFFA(sp.match, win, subRNG)
 				matches := append([]MatchProposal{prop}, rem.Matches...)
 				best = Result{Matches: matches, Unmatched: rem.Unmatched}
 				bestFallbackSeats = fbSeats
+				bestMixPenalty = mixPenalty
 				bestSpread = spread
 			}
 		}
@@ -215,10 +223,10 @@ func matchOnce(entries []Entry, cfg Config, rng *rand.Rand) Result {
 
 	// 1. Identify mutual fixed pairs where at least one partner ranks 2v2_fixed above 1v1.
 	priorityFixed, deferredFixed := findMutualFixedPairs(entries, byID)
-	matches = append(matches, matchFixedTeams(priorityFixed, entries, used, avoid, cfg.Seating2v2, rng)...)
+	matches = append(matches, matchFixedTeams(priorityFixed, entries, used, avoid, cfg.SeparateCalibrated, cfg.Seating2v2, rng)...)
 
 	// 2. Match remaining players across 1v1, 3p, 4p and 2v2_random.
-	matches = append(matches, matchRemaining(entries, deferredFixed, used, avoid, cfg.Seating2v2, rng)...)
+	matches = append(matches, matchRemaining(entries, deferredFixed, used, avoid, cfg.SeparateCalibrated, cfg.Seating2v2, rng)...)
 
 	var unmatched []Entry
 	for _, e := range entries {
@@ -349,6 +357,30 @@ func rollRematchAvoidance(history map[PairKey]LastMeeting, rng *rand.Rand) map[P
 	return avoid
 }
 
+func groupSealedMixPenalty(win []Entry, separate bool) float64 {
+	if !separate || len(win) < 2 {
+		return 0
+	}
+	first := win[0].Calibrated
+	for _, e := range win[1:] {
+		if e.Calibrated != first {
+			return sealedSeparationPenalty
+		}
+	}
+	return 0
+}
+
+func teamSealedMixPenalty(t1, t2 teamUnit, separate bool) float64 {
+	if !separate {
+		return 0
+	}
+	first := t1.a.Calibrated
+	if t1.b.Calibrated != first || t2.a.Calibrated != first || t2.b.Calibrated != first {
+		return sealedSeparationPenalty
+	}
+	return 0
+}
+
 func teamRematchPenalty(t1, t2 teamUnit, avoid map[PairKey]bool) float64 {
 	if len(avoid) == 0 {
 		return 0
@@ -368,9 +400,9 @@ func teamPriorityBonus(t teamUnit) float64 {
 	return float64(max(0, t.a.Priority)+max(0, t.b.Priority)) * sitoutPriorityBonus
 }
 
-func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, avoid map[PairKey]bool, policy SeatingPolicy, rng *rand.Rand) []MatchProposal {
+func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, avoid map[PairKey]bool, separate bool, policy SeatingPolicy, rng *rand.Rand) []MatchProposal {
 	var out []MatchProposal
-	// First pair fixed teams against each other by closest average rating, rematch penalty and sit-out priority.
+	// First pair fixed teams against each other by closest average rating, rematch penalty, sealed separation and sit-out priority.
 	for i := 0; i < len(fixed); i++ {
 		if used[fixed[i].a.MemberID] || used[fixed[i].b.MemberID] {
 			continue
@@ -381,7 +413,7 @@ func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, avoid m
 			if used[fixed[j].a.MemberID] || used[fixed[j].b.MemberID] {
 				continue
 			}
-			cost := math.Abs(fixed[i].avg-fixed[j].avg) + teamRematchPenalty(fixed[i], fixed[j], avoid) - teamPriorityBonus(fixed[j])
+			cost := math.Abs(fixed[i].avg-fixed[j].avg) + teamRematchPenalty(fixed[i], fixed[j], avoid) + teamSealedMixPenalty(fixed[i], fixed[j], separate) - teamPriorityBonus(fixed[j])
 			if cost < bestCost {
 				bestCost = cost
 				bestJ = j
@@ -393,7 +425,7 @@ func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, avoid m
 			continue
 		}
 		// Otherwise try matching this fixed team against two 2v2_random players.
-		if opp, ok := pickRandomTeam(all, used, fixed[i], avoid); ok {
+		if opp, ok := pickRandomTeam(all, used, fixed[i], avoid, separate); ok {
 			out = append(out, build2v2(fixed[i], opp, policy, rng))
 			markUsed(used, fixed[i].a, fixed[i].b, opp.a, opp.b)
 		}
@@ -401,7 +433,7 @@ func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, avoid m
 	return out
 }
 
-func pickRandomTeam(all []Entry, used map[int64]bool, fixed teamUnit, avoid map[PairKey]bool) (teamUnit, bool) {
+func pickRandomTeam(all []Entry, used map[int64]bool, fixed teamUnit, avoid map[PairKey]bool, separate bool) (teamUnit, bool) {
 	var cand []Entry
 	for _, e := range all {
 		if used[e.MemberID] || e.MemberID == fixed.a.MemberID || e.MemberID == fixed.b.MemberID {
@@ -422,7 +454,7 @@ func pickRandomTeam(all []Entry, used map[int64]bool, fixed teamUnit, avoid map[
 			team := teamUnit{a: cand[i], b: cand[j], isFixed: false, avg: avg}
 			score := math.Abs(avg-fixed.avg) + 0.25*math.Abs(cand[i].Rating-cand[j].Rating) +
 				float64(modeRank(cand[i], Mode2v2Random)+modeRank(cand[j], Mode2v2Random))*50 +
-				teamRematchPenalty(fixed, team, avoid) - teamPriorityBonus(team)
+				teamRematchPenalty(fixed, team, avoid) + teamSealedMixPenalty(fixed, team, separate) - teamPriorityBonus(team)
 			if score < bestScore {
 				bestScore = score
 				best = team
@@ -438,7 +470,7 @@ type candidateGroup struct {
 	cost    float64
 }
 
-func matchRemaining(all []Entry, deferredFixed []teamUnit, used map[int64]bool, avoid map[PairKey]bool, policy SeatingPolicy, rng *rand.Rand) []MatchProposal {
+func matchRemaining(all []Entry, deferredFixed []teamUnit, used map[int64]bool, avoid map[PairKey]bool, separate bool, policy SeatingPolicy, rng *rand.Rand) []MatchProposal {
 	var out []MatchProposal
 	for {
 		avail := remainingEntries(all, used)
@@ -451,10 +483,10 @@ func matchRemaining(all []Entry, deferredFixed []teamUnit, used map[int64]bool, 
 			markUsed(used, avail...)
 			break
 		}
-		best, ok := bestNextGroup(avail, avoid, rng)
+		best, ok := bestNextGroup(avail, avoid, separate, rng)
 		if !ok {
 			// Try any deferred fixed pairs if they can still form a 2v2 match.
-			extra := matchFixedTeams(deferredFixed, all, used, avoid, policy, rng)
+			extra := matchFixedTeams(deferredFixed, all, used, avoid, separate, policy, rng)
 			if len(extra) == 0 {
 				break
 			}
@@ -472,7 +504,7 @@ func matchRemaining(all []Entry, deferredFixed []teamUnit, used map[int64]bool, 
 	return out
 }
 
-func bestNextGroup(avail []Entry, avoid map[PairKey]bool, rng *rand.Rand) (candidateGroup, bool) {
+func bestNextGroup(avail []Entry, avoid map[PairKey]bool, separate bool, rng *rand.Rand) (candidateGroup, bool) {
 	specs := []struct {
 		pref MatchMode
 		mode PreferenceMode
@@ -493,17 +525,10 @@ func bestNextGroup(avail []Entry, avoid map[PairKey]bool, rng *rand.Rand) (candi
 		if len(eligible) < sp.size {
 			continue
 		}
-		slices.SortFunc(eligible, func(a, b Entry) int { return cmp.Compare(a.Rating, b.Rating) })
-		for i := 0; i <= len(eligible)-sp.size; i++ {
-			win := eligible[i : i+sp.size]
-			rematchPenalty := 0.0
-			if sp.pref == Match1v1 && avoid[NewPairKey(win[0].MemberID, win[1].MemberID)] {
-				rematchPenalty = rematchSoftPenalty
-			} else if sp.pref == Match2v2 && len(avoid) > 0 {
-				t1, t2 := splitIntoBalancedTeams(win, avoid)
-				rematchPenalty = teamRematchPenalty(t1, t2, avoid)
-			}
-			cost := groupCost(win, sp.mode, len(avail)-sp.size, rematchPenalty) + rng.Float64()*1e-3
+		for _, win := range partitionEligible(eligible, sp.pref, sp.mode, sp.size, avoid, separate, rng) {
+			rematchPenalty := groupRematchPenalty(win, sp.pref, avoid)
+			mixPenalty := groupSealedMixPenalty(win, separate)
+			cost := groupCost(win, sp.mode, len(avail)-sp.size, rematchPenalty+mixPenalty) + rng.Float64()*1e-3
 			if !found || cost < best.cost {
 				found = true
 				best = candidateGroup{
@@ -517,15 +542,162 @@ func bestNextGroup(avail []Entry, avoid map[PairKey]bool, rng *rand.Rand) (candi
 	return best, found
 }
 
+func groupRematchPenalty(win []Entry, pref MatchMode, avoid map[PairKey]bool) float64 {
+	if len(avoid) == 0 {
+		return 0
+	}
+	if pref == Match1v1 && avoid[NewPairKey(win[0].MemberID, win[1].MemberID)] {
+		return rematchSoftPenalty
+	}
+	if pref == Match2v2 {
+		t1, t2 := splitIntoBalancedTeams(win, avoid)
+		return teamRematchPenalty(t1, t2, avoid)
+	}
+	return 0
+}
+
+func blockCost(win []Entry, pref MatchMode, mode PreferenceMode, avoid map[PairKey]bool, separate bool) float64 {
+	var tierSum float64
+	lo, hi := win[0].Rating, win[0].Rating
+	for _, e := range win {
+		tierSum += float64(modeTier(e, mode))
+		lo = min(lo, e.Rating)
+		hi = max(hi, e.Rating)
+	}
+	avgTier := tierSum / float64(len(win))
+	return avgTier*200 + (hi - lo) + groupRematchPenalty(win, pref, avoid) + groupSealedMixPenalty(win, separate)
+}
+
+// partitionEligible finds a minimum-cost partition of eligible into groups of size (skipping len%size entries)
+// so greedy mode selection never peels a tight middle pair and strands the extremes. When separate is true
+// and both calibrated and uncalibrated players are present, it also tries partitioning by (Calibrated, Rating)
+// so interleaved ratings cleanly separate when the separation penalty outweighs rating spread.
+func partitionEligible(eligible []Entry, pref MatchMode, mode PreferenceMode, size int, avoid map[PairKey]bool, separate bool, rng *rand.Rand) [][]Entry {
+	byRating := append([]Entry(nil), eligible...)
+	slices.SortFunc(byRating, func(a, b Entry) int {
+		if c := cmp.Compare(a.Rating, b.Rating); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.MemberID, b.MemberID)
+	})
+	groups, bestCost := partitionSorted(byRating, pref, mode, size, avoid, separate, rng)
+	if separate && hasMixedCalibration(eligible) {
+		byCal := append([]Entry(nil), eligible...)
+		slices.SortFunc(byCal, func(a, b Entry) int {
+			if a.Calibrated != b.Calibrated {
+				if !a.Calibrated {
+					return -1
+				}
+				return 1
+			}
+			if c := cmp.Compare(a.Rating, b.Rating); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.MemberID, b.MemberID)
+		})
+		calGroups, calCost := partitionSorted(byCal, pref, mode, size, avoid, separate, rng)
+		if calCost < bestCost {
+			return calGroups
+		}
+	}
+	return groups
+}
+
+func hasMixedCalibration(entries []Entry) bool {
+	if len(entries) < 2 {
+		return false
+	}
+	first := entries[0].Calibrated
+	for _, e := range entries[1:] {
+		if e.Calibrated != first {
+			return true
+		}
+	}
+	return false
+}
+
+func partitionSorted(sorted []Entry, pref MatchMode, mode PreferenceMode, size int, avoid map[PairKey]bool, separate bool, rng *rand.Rand) ([][]Entry, float64) {
+	n := len(sorted)
+	rem := n % size
+	stride := rem + 1
+	states := (n + 1) * stride
+	idx := func(pos, skipped int) int { return pos*stride + skipped }
+
+	cost := make([]float64, states)
+	for i := range cost {
+		cost[i] = math.Inf(1)
+	}
+	type dpStep struct {
+		nextPos  int
+		nextSkip int
+		groups   [][]Entry
+	}
+	choice := make([]dpStep, states)
+	cost[idx(n, rem)] = 0
+
+	consider := func(pos, skipped, npos, nskip int, stepCost float64, groups [][]Entry) {
+		total := stepCost + cost[idx(npos, nskip)]
+		cur := idx(pos, skipped)
+		if total < cost[cur] {
+			cost[cur] = total
+			choice[cur] = dpStep{nextPos: npos, nextSkip: nskip, groups: groups}
+		}
+	}
+
+	skipCost := func(pos int) float64 {
+		return float64(max(0, sorted[pos].Priority)) * sitoutPriorityBonus
+	}
+
+	for pos := n - 1; pos >= 0; pos-- {
+		for skipped := rem; skipped >= 0; skipped-- {
+			if skipped < rem {
+				consider(pos, skipped, pos+1, skipped+1, skipCost(pos)+rng.Float64()*1e-3, nil)
+			}
+			if pos+size <= n {
+				win := sorted[pos : pos+size]
+				consider(pos, skipped, pos+size, skipped, blockCost(win, pref, mode, avoid, separate)+rng.Float64()*1e-3, [][]Entry{win})
+			}
+			if size == 2 && len(avoid) > 0 {
+				if pos+4 <= n {
+					swaps := [][2][]Entry{
+						{{sorted[pos], sorted[pos+2]}, {sorted[pos+1], sorted[pos+3]}},
+						{{sorted[pos], sorted[pos+3]}, {sorted[pos+1], sorted[pos+2]}},
+					}
+					for _, sw := range swaps {
+						c := blockCost(sw[0], pref, mode, avoid, separate) + blockCost(sw[1], pref, mode, avoid, separate) + rng.Float64()*1e-3
+						consider(pos, skipped, pos+4, skipped, c, [][]Entry{sw[0], sw[1]})
+					}
+				}
+				if skipped < rem && pos+3 <= n {
+					pair := []Entry{sorted[pos], sorted[pos+2]}
+					c := skipCost(pos+1) + blockCost(pair, pref, mode, avoid, separate) + rng.Float64()*1e-3
+					consider(pos, skipped, pos+3, skipped+1, c, [][]Entry{pair})
+				}
+			}
+		}
+	}
+
+	var out [][]Entry
+	for pos, skipped := 0, 0; pos < n; {
+		st := choice[idx(pos, skipped)]
+		out = append(out, st.groups...)
+		pos, skipped = st.nextPos, st.nextSkip
+	}
+	return out, cost[idx(0, 0)]
+}
+
 func groupCost(group []Entry, mode PreferenceMode, leftover int, rematchPenalty float64) float64 {
 	var tierSum float64
 	var prioritySum int
+	lo, hi := group[0].Rating, group[0].Rating
 	for _, e := range group {
 		tierSum += float64(modeTier(e, mode))
 		prioritySum += max(0, e.Priority)
+		lo = min(lo, e.Rating)
+		hi = max(hi, e.Rating)
 	}
 	avgTier := tierSum / float64(len(group))
-	spread := group[len(group)-1].Rating - group[0].Rating
+	spread := hi - lo
 	// Strongly penalize leaving exactly 1 player stranded when a clean partition exists.
 	strandPenalty := 0.0
 	if leftover == 1 {

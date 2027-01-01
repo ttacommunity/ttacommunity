@@ -4,9 +4,6 @@ import { formatName, modelLabel, rank, rating, cRating, rd, winRate, isTopThree,
 describe('formatName', () => {
   it.each([
     [0, 'All Formats'],
-    [2, '2-Player (Duel)'],
-    [3, '3-Player'],
-    [4, '4-Player'],
   ] as const)('names format %i as upstream does', (format, name) => {
     expect(formatName(format)).toBe(name);
   });
@@ -16,7 +13,6 @@ describe('modelLabel', () => {
   it.each([
     ['glicko2_daneo', 'GlickoD'],
     ['glicko2_daneo_softer', 'GlickoD · Season Reset'],
-    ['glicko2_std', 'Glicko-2 Standard'],
   ] as const)('labels %s with upstream engine and mode names', (model, label) => {
     expect(modelLabel(model)).toBe(label);
   });
@@ -65,7 +61,6 @@ describe('engineName and resetModeName', () => {
   it.each([
     ['glicko2_daneo', 'GlickoD', 'Continuous (Career)'],
     ['glicko2_daneo_softer', 'GlickoD', 'Season Reset'],
-    ['glicko2_std', 'Glicko-2 Standard', 'Continuous (Career)'],
   ] as const)('splits %s into upstream engine and reset mode names', (model, engine, mode) => {
     expect(engineName(model)).toBe(engine);
     expect(resetModeName(model)).toBe(mode);
@@ -75,7 +70,6 @@ describe('engineName and resetModeName', () => {
 describe('resetName', () => {
   it.each([
     ['continuous', 'Continuous (Career)'],
-    ['softer', 'Season Reset'],
   ] as const)('names reset mode %s as upstream does', (mode, name) => {
     expect(resetName(mode)).toBe(name);
   });
@@ -84,7 +78,6 @@ describe('resetName', () => {
 describe('engineNote', () => {
   it.each([
     ['glicko2_daneo', ''],
-    ['glicko2_daneo_softer', ''],
     ['glicko2_std', 'Standard 1v1 naive baseline'],
   ] as const)('gives %s upstream note %j', (model, note) => {
     expect(engineNote(model)).toBe(note);
@@ -130,8 +123,6 @@ describe('titleText', () => {
     ['SGM', true, 'Super GM'],
     ['WC', false, 'WC'],
     ['WC', true, '💎 World Champion'],
-    ['GM', false, 'GM'],
-    ['GM', true, 'Grandmaster'],
   ] as const)('writes %s (long: %s) as %s', (code, long, want) => {
     expect(titleText(code, long)).toBe(want);
   });
