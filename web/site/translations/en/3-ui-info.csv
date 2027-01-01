@@ -1342,3 +1342,7 @@
 "TTA Pulse","Calibration seals: {time} ({zone})",""
 "TTA Pulse","Queueing is not open for this season yet. Check back when it starts.",""
 "TTA Pulse","You are viewing standings and games from a completed season. Queueing is closed, and any games still in progress finish normally and count toward this season.",""
+"TTA Pulse","Loading season awards...",""
+"TTA Pulse","Could not load season awards: {reason}",""
+"TTA Pulse","Final season awards will appear here once the last in-progress games finish.",""
+"TTA Pulse","No season awards were triggered for this season (requires more than 3 calibrated players).",""

@@ -83,6 +83,8 @@ import type { SearchPlayer } from './PlayerSearch';
 import PulseSoundButton from './PulseSoundButton';
 import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
+import PulseSeasonAwards from './PulseSeasonAwards';
+import { fetchPulseSeasonAchievements, type PulseSeasonAchievements } from '../lib/pulse-achievements';
 import ReadyBar from './ReadyBar';
 import PulseQueueBanner from './PulseQueueBanner';
 import PulseLaunchFailureSheet from './PulseLaunchFailureSheet';
@@ -104,6 +106,12 @@ export default function PulsePage({ apiUrl }: Props) {
   const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
   const [seasonsLoaded, setSeasonsLoaded] = useState(false);
   const [selectedSeasonSlug, setSelectedSeasonSlug] = useState('');
+  const [seasonAwards, setSeasonAwards] = useState<{ slug: string; data: PulseSeasonAchievements | null; loading: boolean; error: string | null }>({
+    slug: '',
+    data: null,
+    loading: false,
+    error: null,
+  });
   const [knownPlayers, setKnownPlayers] = useState<SearchPlayer[]>([]);
   const mergeKnownPlayers = useCallback((incoming: readonly SearchPlayer[]) => {
     if (incoming.length === 0) return;
@@ -465,6 +473,25 @@ export default function PulsePage({ apiUrl }: Props) {
   const activeMatchSeason = selectedSeason ?? state?.season ?? null;
   const seasonWindow = selectedSeason ? formatPulseSeasonWindow(selectedSeason, clockNow, zone) : null;
 
+  useEffect(() => {
+    if (selectedStatus !== 'finished' || !selectedSeason) return undefined;
+    const slug = selectedSeason.slug;
+    let active = true;
+    setSeasonAwards({ slug, data: null, loading: true, error: null });
+    fetchPulseSeasonAchievements(apiUrl, slug)
+      .then((data) => {
+        if (active) setSeasonAwards({ slug, data, loading: false, error: null });
+      })
+      .catch((err) => {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : tr('Unknown error');
+        setSeasonAwards({ slug, data: null, loading: false, error: msg });
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiUrl, selectedStatus, selectedSeason?.slug]);
+
   return (
     <>
       <PageHeader
@@ -544,6 +571,13 @@ export default function PulsePage({ apiUrl }: Props) {
                 ? tr('Queueing is not open for this season yet. Check back when it starts.')
                 : tr('You are viewing standings and games from a completed season. Queueing is closed, and any games still in progress finish normally and count toward this season.')}
             </Note>
+            {selectedStatus === 'finished' && (
+              <PulseSeasonAwards
+                data={seasonAwards.slug === selectedSeason.slug ? seasonAwards.data : null}
+                loading={seasonAwards.slug !== selectedSeason.slug || seasonAwards.loading}
+                error={seasonAwards.slug === selectedSeason.slug ? seasonAwards.error : null}
+              />
+            )}
           </Panel>
         )}
 

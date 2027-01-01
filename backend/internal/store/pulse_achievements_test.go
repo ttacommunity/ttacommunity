@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -81,5 +82,36 @@ func TestPulsePlayerAchievementsAndUnseen(t *testing.T) {
 	unseenNone, err := reader.UnseenPulseAchievements(ctx, "AchP1", &seenAt, end.Add(time.Hour))
 	if err != nil || unseenNone != 0 {
 		t.Fatalf("unseenNone = %d err=%v, want 0", unseenNone, err)
+	}
+
+	if _, err := reader.PulseSeasonAchievements(ctx, "no-such-season", end.Add(time.Hour)); !errors.Is(err, ErrPulseSeasonNotFound) {
+		t.Fatalf("unknown season err = %v, want ErrPulseSeasonNotFound", err)
+	}
+	seasonAwards, err := reader.PulseSeasonAchievements(ctx, "s1", end.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("PulseSeasonAchievements s1: %v", err)
+	}
+	if seasonAwards.PendingMatches {
+		t.Fatalf("expected PendingMatches=false, got true")
+	}
+	if !slices.ContainsFunc(seasonAwards.Awards, func(a PulseSeasonAward) bool {
+		return a.Player == "AchP1" && a.Achievement.Code == pulse.AchSeasonGold && a.Achievement.Mode == "1v1"
+	}) {
+		t.Fatalf("expected AchP1 Gold 1v1 in season awards, got %+v", seasonAwards.Awards)
+	}
+
+	var runID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, started_at)
+		VALUES ($1, $2, '1v1', 'ach-running', 'Running Test', 'running', $3) RETURNING match_id`,
+		seasonID, slotID, end.Add(-time.Minute)).Scan(&runID); err != nil {
+		t.Fatalf("insert running match: %v", err)
+	}
+	pending, err := reader.PulseSeasonAchievements(ctx, "s1", end.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("PulseSeasonAchievements pending: %v", err)
+	}
+	if !pending.PendingMatches || len(pending.Awards) != 0 {
+		t.Fatalf("expected PendingMatches=true with no awards, got %+v", pending)
 	}
 }

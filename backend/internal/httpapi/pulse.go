@@ -575,6 +575,50 @@ func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestOb
 	}, nil
 }
 
+// GetPulseSeasonAchievements returns all seasonal badges awarded for a finished Pulse season.
+func (s *server) GetPulseSeasonAchievements(ctx context.Context, req GetPulseSeasonAchievementsRequestObject) (GetPulseSeasonAchievementsResponseObject, error) {
+	res, err := s.ratings.PulseSeasonAchievements(ctx, req.Slug, s.now().UTC())
+	if errors.Is(err, store.ErrPulseSeasonNotFound) {
+		return GetPulseSeasonAchievements404JSONResponse{notFound404("no pulse season has that slug")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PulseSeasonAward, len(res.Awards))
+	for i, item := range res.Awards {
+		out[i] = toPulseSeasonAward(item)
+	}
+	return GetPulseSeasonAchievements200JSONResponse{
+		Body: PulseSeasonAchievements{
+			SeasonSlug:     res.SeasonSlug,
+			SeasonName:     res.SeasonName,
+			PendingMatches: res.PendingMatches,
+			Awards:         out,
+		},
+		Headers: GetPulseSeasonAchievements200ResponseHeaders{CacheControl: cacheCurrent},
+	}, nil
+}
+
+func toPulseSeasonAward(item store.PulseSeasonAward) PulseSeasonAward {
+	a := toPulseAchievement(item.Achievement)
+	return PulseSeasonAward{
+		Player:     item.Player,
+		Code:       a.Code,
+		Category:   a.Category,
+		SeasonSlug: a.SeasonSlug,
+		SeasonName: a.SeasonName,
+		Mode:       a.Mode,
+		Rank:       a.Rank,
+		Tier:       a.Tier,
+		Value:      a.Value,
+		Threshold:  a.Threshold,
+		FieldSize:  a.FieldSize,
+		Partner:    a.Partner,
+		TeamName:   a.TeamName,
+		EarnedAt:   a.EarnedAt,
+	}
+}
+
 // GetPulsePlayerAchievements returns a player's earned Pulse awards and live milestones.
 func (s *server) GetPulsePlayerAchievements(ctx context.Context, req GetPulsePlayerAchievementsRequestObject) (GetPulsePlayerAchievementsResponseObject, error) {
 	list, err := s.ratings.PulsePlayerAchievements(ctx, req.Name, s.now().UTC())

@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   achievementTone,
   achievementTooltip,
+  groupSeasonPodiums,
+  groupSeasonSpecialAwards,
   isAchievementNew,
   matchesSelectedSeason,
   summarizePulseAchievements,
   type PulseAchievement,
+  type PulseSeasonAward,
 } from './pulse-achievements';
 
 const base = (over: Partial<PulseAchievement>): PulseAchievement => ({
@@ -55,5 +58,30 @@ describe('pulse-achievements helpers', () => {
     expect(achievementTone(base({ code: 'season_bronze' }))).toBe('bronze');
     expect(achievementTone(base({ code: 'full_shield' }))).toBe('calibration');
     expect(achievementTone(base({ code: 'ironman' }))).toBe('win');
+  });
+
+  it('groups podiums by mode, deduplicates 2v2 fixed pairs, and merges tied special awards', () => {
+    const mk = (player: string, over: Partial<PulseSeasonAward>): PulseSeasonAward => ({
+      player,
+      ...base(over),
+    });
+    const list: PulseSeasonAward[] = [
+      mk('Alice', { code: 'season_gold', mode: '1v1', rank: 1 }),
+      mk('Bob', { code: 'season_silver', mode: '1v1', rank: 2 }),
+      mk('Carol', { code: 'season_top10', mode: '1v1', rank: 4, field_size: 12 }),
+      mk('Dan', { code: 'season_gold', mode: '2v2_pairs', rank: 1, partner: 'Eve', team_name: 'Duo' }),
+      mk('Eve', { code: 'season_gold', mode: '2v2_pairs', rank: 1, partner: 'Dan', team_name: 'Duo' }),
+      mk('hq2021', { code: 'biggest_winstreak', category: 'season_award', mode: undefined, value: 7 }),
+      mk('ben0728', { code: 'biggest_winstreak', category: 'season_award', mode: undefined, value: 7 }),
+    ];
+    const podiums = groupSeasonPodiums(list);
+    expect(podiums.map((g) => g.mode)).toEqual(['1v1', '2v2_pairs']);
+    expect(podiums[0].podium.map((p) => p.player)).toEqual(['Alice', 'Bob']);
+    expect(podiums[0].top10.map((p) => p.player)).toEqual(['Carol']);
+    expect(podiums[1].podium).toHaveLength(1);
+
+    const awards = groupSeasonSpecialAwards(list);
+    expect(awards).toHaveLength(1);
+    expect(awards[0].winners).toEqual(['ben0728', 'hq2021']);
   });
 });

@@ -2274,6 +2274,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pulse/seasons/{slug}/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All seasonal badges awarded for a finished TTA Pulse season
+         * @description Returns every season_result and season_award badge earned for the named
+         *     season, along with its recipient player name. Empty while a season is
+         *     still active or has matches still in progress.
+         */
+        get: operations["getPulseSeasonAchievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pulse/players/{name}/achievements": {
         parameters: {
             query?: never;
@@ -12571,6 +12593,29 @@ export interface components {
             player: string;
             achievements: components["schemas"]["PulseAchievement"][];
         };
+        PulseSeasonAward: {
+            player: string;
+            code: components["schemas"]["PulseAchievementCode"];
+            category: components["schemas"]["PulseAchievementCategory"];
+            season_slug?: string;
+            season_name?: string;
+            mode?: string;
+            rank?: number;
+            tier?: number;
+            value?: number;
+            threshold?: number;
+            field_size?: number;
+            partner?: string;
+            team_name?: string;
+            /** Format: date-time */
+            earned_at: string;
+        };
+        PulseSeasonAchievements: {
+            season_slug: string;
+            season_name: string;
+            pending_matches: boolean;
+            awards: components["schemas"]["PulseSeasonAward"][];
+        };
     };
     responses: {
         /** @description A service this needs is not set up here or cannot be reached */
@@ -15515,6 +15560,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PulseLeaderboard"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPulseSeasonAchievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The season's awarded badges */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseSeasonAchievements"];
                 };
             };
             404: components["responses"]["NotFound"];

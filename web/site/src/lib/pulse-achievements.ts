@@ -6,6 +6,19 @@ export type PulseAchievement = components['schemas']['PulseAchievement'];
 export type PulseAchievementCode = components['schemas']['PulseAchievementCode'];
 export type PulseAchievementCategory = components['schemas']['PulseAchievementCategory'];
 export type PulsePlayerAchievements = components['schemas']['PulsePlayerAchievements'];
+export type PulseSeasonAward = components['schemas']['PulseSeasonAward'];
+export type PulseSeasonAchievements = components['schemas']['PulseSeasonAchievements'];
+
+export interface SeasonPodiumGroup {
+  mode: string;
+  podium: PulseSeasonAward[];
+  top10: PulseSeasonAward[];
+}
+
+export interface SeasonAwardGroup {
+  sample: PulseSeasonAward;
+  winners: string[];
+}
 
 export type AchievementTone = 'gold' | 'silver' | 'bronze' | 'accent' | 'tier' | 'win' | 'calibration';
 
@@ -21,6 +34,71 @@ export async function fetchPulsePlayerAchievements(apiUrl: string, name: string)
   const res = await fetch(`${apiUrl}/v1/pulse/players/${encodeURIComponent(name)}/achievements`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as PulsePlayerAchievements;
+}
+
+/** fetchPulseSeasonAchievements fetches all seasonal badges awarded for season slug. */
+export async function fetchPulseSeasonAchievements(apiUrl: string, slug: string): Promise<PulseSeasonAchievements> {
+  const res = await fetch(`${apiUrl}/v1/pulse/seasons/${encodeURIComponent(slug)}/achievements`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as PulseSeasonAchievements;
+}
+
+const MODE_ORDER = ['overall', '1v1', '3p', '4p', '2v2', '2v2_pairs'];
+
+function modeRank(mode?: string): number {
+  const idx = MODE_ORDER.indexOf(mode ?? '');
+  return idx === -1 ? MODE_ORDER.length : idx;
+}
+
+/** groupSeasonPodiums groups season_result badges by mode into podium (1-3) and top10 (4-10), deduplicating fixed 2v2 pairs. */
+export function groupSeasonPodiums(awards: readonly PulseSeasonAward[]): SeasonPodiumGroup[] {
+  const byMode = new Map<string, SeasonPodiumGroup>();
+  const seenPairs = new Set<string>();
+  for (const a of awards) {
+    if (a.category !== 'season_result') continue;
+    const mode = a.mode ?? '';
+    if (mode === '2v2_pairs' && a.partner) {
+      const pair = [a.player, a.partner].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase())).join('\0');
+      const key = `${a.rank ?? 0}\0${pair}`;
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+    }
+    let group = byMode.get(mode);
+    if (!group) {
+      group = { mode, podium: [], top10: [] };
+      byMode.set(mode, group);
+    }
+    if ((a.rank ?? 0) <= 3) group.podium.push(a);
+    else group.top10.push(a);
+  }
+  const out = Array.from(byMode.values()).sort((a, b) => modeRank(a.mode) - modeRank(b.mode));
+  for (const g of out) {
+    g.podium.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+    g.top10.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  }
+  return out;
+}
+
+/** groupSeasonSpecialAwards merges tied or multi-winner season_award entries sharing (code, mode) into one card. */
+export function groupSeasonSpecialAwards(awards: readonly PulseSeasonAward[]): SeasonAwardGroup[] {
+  const byKey = new Map<string, SeasonAwardGroup>();
+  for (const a of awards) {
+    if (a.category !== 'season_award') continue;
+    const key = `${a.code}\0${a.mode ?? ''}`;
+    let group = byKey.get(key);
+    if (!group) {
+      group = { sample: a, winners: [] };
+      byKey.set(key, group);
+    }
+    if (!group.winners.includes(a.player)) {
+      group.winners.push(a.player);
+    }
+  }
+  const out = Array.from(byKey.values());
+  for (const g of out) {
+    g.winners.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  }
+  return out;
 }
 
 /** markPulseAchievementsSeen records that the signed-in player viewed their Pulse achievements. */
