@@ -45,8 +45,8 @@ description: Web rules: pnpm checks, static pages, plain CSS, shared components 
   The site has one of each: page header (`PageHeader`; `emblem` for a
   tournament's framed icon), panel and its header (`Panel`, `PanelHeader`;
   `holds="text"` for text to read, in the reading look), table
-  (`.leaderboard-table`, straight on a card; `.row-chosen` for a row
-  singled out for the reader; its sortable headers `SortHeader`, or
+  (`.leaderboard-table`, straight on a card; `.many-columns` for one too wide
+  for a tablet; `.row-chosen` for a row singled out for the reader; its sortable headers `SortHeader`, or
   `SortLink` where the sort is in the page's address; a column's note
   sits behind the ⓘ of `ColumnNote`, never a `title` or a hover-only tip), button row
   (`Segmented`: a choice or a filter; `ToggleGroup` for several), a page's

@@ -1602,7 +1602,7 @@
 "Tournaments and Hall of Fame","Cashback","Column heading: the part of what a player paid that is given back to them later"
 "Tournaments and Hall of Fame","After {stage}","Column heading: a player's chips after a stage, such as ""After Stage 1"""
 "Tournaments and Hall of Fame","{chips} in hand","Under a player's chips: how many they have not staked on their game"
-"Tournaments and Hall of Fame","Pot {chips}","Under what a player has in play: all the chips their table plays for"
+"Tournaments and Hall of Fame","Prize pool {chips}","Under what a player has in play: all the chips their table plays for"
 "Tournaments and Hall of Fame","Too few chips","Why a player is out of a tournament"
 "Tournaments and Hall of Fame","Not seated","Why a player is out: they have enough chips but play at no table of the next stage"
 "Tournaments and Hall of Fame","Out in {stage}: {reason}","Under a player's name, such as ""Out in Stage 2: Too few chips"""

@@ -1,4 +1,4 @@
-/** The cells of a table of chips: a player's chips with what is in hand under them, what they have in play with its pot, and the cashback they are still to be paid. */
+/** The cells of a table of chips: a player's chips with what is in hand under them, what they have in play with its prize pool, and the cashback they are still to be paid. */
 import { tr } from '@ttac/shared/i18n';
 import { count } from '@ttac/shared/numbers';
 import type { ChipPlayer } from '@ttac/shared/ratings';
@@ -24,7 +24,7 @@ export function InPlayCell({ p }: { p: ChipPlayer | null }) {
       {p !== null && p.in_play !== null && p.pot !== null && (
         <>
           {count(p.in_play)}
-          <div className="muted chip-cell-sub">{tr('Pot {chips}', { chips: count(p.pot) })}</div>
+          <div className="muted chip-cell-sub">{tr('Prize pool {chips}', { chips: count(p.pot) })}</div>
         </>
       )}
     </td>

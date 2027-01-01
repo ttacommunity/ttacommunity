@@ -1555,7 +1555,7 @@
 "Tournaments and Hall of Fame","Cashback","","Cashback","","",""
 "Tournaments and Hall of Fame","After {stage}","","Après {stage}","","",""
 "Tournaments and Hall of Fame","{chips} in hand","","{chips} en main","","",""
-"Tournaments and Hall of Fame","Pot {chips}","","Pot {chips}","","",""
+"Tournaments and Hall of Fame","Prize pool {chips}","","Dotation {chips}","","",""
 "Tournaments and Hall of Fame","Too few chips","","Pas assez de jetons","","",""
 "Tournaments and Hall of Fame","Not seated","","Sans table","","",""
 "Tournaments and Hall of Fame","Out in {stage}: {reason}","","Éliminé ({stage}) : {reason}","","",""

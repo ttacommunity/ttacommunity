@@ -1555,7 +1555,7 @@
 "Tournaments and Hall of Fame","Cashback","","返还","","",""
 "Tournaments and Hall of Fame","After {stage}","","{stage}后","","",""
 "Tournaments and Hall of Fame","{chips} in hand","","手中 {chips}","","",""
-"Tournaments and Hall of Fame","Pot {chips}","","底池 {chips}","","",""
+"Tournaments and Hall of Fame","Prize pool {chips}","","奖池 {chips}","","",""
 "Tournaments and Hall of Fame","Too few chips","","筹码不足","","",""
 "Tournaments and Hall of Fame","Not seated","","未入座","","",""
 "Tournaments and Hall of Fame","Out in {stage}: {reason}","","{stage}出局：{reason}","","",""

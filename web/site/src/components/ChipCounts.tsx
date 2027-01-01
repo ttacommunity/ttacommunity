@@ -60,14 +60,14 @@ function Counts({ apiUrl, chips }: { apiUrl: string; chips: SeasonChips }) {
       </p>
       <FindMe player={me} onFind={findMe} note={asked && mine < 0 ? tr('You are not in this tournament.') : undefined} />
       <ScrollTable label={tr('Chip counts')}>
-        <table className="leaderboard-table">
+        <table className="leaderboard-table many-columns">
           <caption className="visually-hidden">{tr('Chip counts')}</caption>
           <thead>
             <tr>
               <th scope="col" className={alignClass('end')}>#</th>
               <SortHeader col="chips" sort={sort} onSort={onSort} align="end">{tr('Chips')}</SortHeader>
               <SortHeader col="player" sort={sort} onSort={onSort}>{tr('Player')}</SortHeader>
-              <SortHeader col="in_play" sort={sort} onSort={onSort} align="end" hint={tr('What a player whose game is still going paid to play it, and the pot the table plays for.')}>{tr('In play')}</SortHeader>
+              <SortHeader col="in_play" sort={sort} onSort={onSort} align="end" hint={tr('What a player whose game is still going paid to play it, and the prize pool the table plays for.')}>{tr('In play')}</SortHeader>
               <SortHeader col="cashback" sort={sort} onSort={onSort} align="end" hint={tr('Earned in the games so far and not paid out yet. It joins the chips when the tournament pays it.')}>{tr('Cashback')}</SortHeader>
               {stages.map((s) => (
                 <th key={s.number} scope="col" className={alignClass('end')}>{tr('After {stage}', { stage: s.label })}</th>
