@@ -20,4 +20,7 @@ const (
 )
 
 // All is every feature admin can hide, in admin's order. A new one starts Off. Never use a key again.
-var All = []Feature{}
+var All = []Feature{
+	{Key: "current-tournaments", Name: "Current tournaments", About: "The tournaments taking players and those under way, with who plays in each",
+		Routes: []string{"GET /v1/current-tournaments", "GET /v1/current-tournaments/{cge_tournament}", "GET /v1/me/current-tournaments"}},
+}

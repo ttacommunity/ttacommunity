@@ -1655,6 +1655,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/current-tournaments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tournaments on CGE's tournaments website that are not over
+         * @description Those taking players, those under way and those between two stages, by
+         *     name, as last read from CGE's API. A feature admin can hide: 404 while
+         *     it is hidden from the caller.
+         */
+        get: operations["getCurrentTournaments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/current-tournaments/{cge_tournament}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tournament that is not over, with who plays in its latest stage
+         * @description Those who joined, the best in the monthly ratings first and those not
+         *     in them last, then those waiting for a place, in CGE's order. A player
+         *     whose CGE account is deleted or banned is left out, though counted.
+         */
+        get: operations["getCurrentTournament"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tournament-faq": {
         parameters: {
             query?: never;
@@ -1891,6 +1935,29 @@ export interface paths {
          *     and ratings stay. Audited by ids alone. The Origin must be the site.
          */
         delete: operations["deleteMe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/current-tournaments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which of the current tournaments the signed-in player is in
+         * @description Those of `/v1/current-tournaments` whose latest stage they joined or
+         *     wait for a place in, by the CGE account they sign in with or that of
+         *     the player they are linked to. Part of the same feature: 404 while it
+         *     is hidden from them. Never cached.
+         */
+        get: operations["getMyCurrentTournaments"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6039,6 +6106,69 @@ export interface components {
             cge_tournament?: number;
             /** @description With cge_tournament, the number of the one stage whose players to read, whatever its state */
             stage?: number;
+        };
+        CurrentTournaments: {
+            tournaments: components["schemas"]["CurrentTournament"][];
+        };
+        CurrentTournament: {
+            /** @description CGE's id for it */
+            cge_tournament: number;
+            name: string;
+            state: components["schemas"]["CgeTournamentState"];
+            /** @description The tournament here it belongs to. Null for none */
+            slug: string | null;
+            /** @description The number of its latest stage taking players or played. Null for none */
+            stage: number | null;
+            /** @description How many joined that stage. Null when its players were not read */
+            joined: number | null;
+            /** @description How many wait for a place in it. Null when its players were not read */
+            waiting: number | null;
+            /** @description How many players it takes. Null for no limit, or when CGE did not say */
+            places: number | null;
+            /**
+             * Format: date-time
+             * @description When that stage started. Null until it has, or when CGE does not say
+             */
+            started_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the last of its stages to finish did. Null when none has
+             */
+            last_finished_at: string | null;
+            /**
+             * Format: date-time
+             * @description When CGE's API was last asked of it
+             */
+            asked_at: string;
+        };
+        MyCurrentTournaments: {
+            /** @description Whether a CGE account or a player of theirs is known, without which none can be found */
+            linked: boolean;
+            tournaments: components["schemas"]["MyCurrentTournament"][];
+        };
+        MyCurrentTournament: {
+            /** @description CGE's id for it */
+            cge_tournament: number;
+            /** @description Whether they wait for a place rather than having joined */
+            waiting: boolean;
+        };
+        CurrentTournamentPlayers: {
+            tournament: components["schemas"]["CurrentTournament"];
+            /**
+             * Format: date
+             * @description The month of the ratings shown (its first day). Null when there are none
+             */
+            ratings_month: string | null;
+            players: components["schemas"]["CurrentTournamentPlayer"][];
+        };
+        CurrentTournamentPlayer: {
+            /** @description Their name here, or their CGE login when they have no page here */
+            name: string;
+            /** @description Whether they have a page here */
+            known: boolean;
+            /** @description Whether they wait for a place rather than having joined */
+            waiting: boolean;
+            list: components["schemas"]["ListFigures"];
         };
         /**
          * @description CGE's state for a tournament
@@ -13865,6 +13995,53 @@ export interface operations {
             };
         };
     };
+    getCurrentTournaments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tournaments */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentTournaments"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCurrentTournament: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CGE's id for the tournament */
+                cge_tournament: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tournament and its players */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentTournamentPlayers"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     getTournamentFaq: {
         parameters: {
             query?: never;
@@ -14160,6 +14337,29 @@ export interface operations {
             };
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotFromSite"];
+        };
+    };
+    getMyCurrentTournaments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their tournaments */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyCurrentTournaments"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            404: components["responses"]["NotFound"];
         };
     };
     getMyData: {

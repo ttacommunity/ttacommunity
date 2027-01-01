@@ -43,6 +43,7 @@ export const sections: readonly NavSection[] = [
     label: 'Tournaments',
     pages: [
       { label: 'All tournaments', href: '/tournaments/', description: 'Every tournament on record' },
+      { label: 'Current tournaments', href: '/tournaments/current/', description: 'Taking players now, and under way', feature: 'current-tournaments' },
       { label: 'Brackets', href: '/tournaments/brackets/', description: 'Grand Slams round by round, to the final' },
       { label: 'Hall of Fame', href: '/tournaments/hall-of-fame/', description: 'Champions and podiums, series by series' },
       { label: 'Player results', href: '/tournaments/results/', description: 'How a player did in every tournament they played in' },

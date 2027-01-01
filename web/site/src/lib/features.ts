@@ -12,7 +12,7 @@ export function shownFeatures(open: readonly string[], me: Me | null): Map<strin
 }
 
 /** withSession is fetch sending the session cookie. */
-const withSession: typeof fetch = (input, init) => fetch(input, { ...init, credentials: 'include' });
+export const withSession: typeof fetch = (input, init) => fetch(input, { ...init, credentials: 'include' });
 
 /** fetchFor is the fetch a feature's requests go through, the same function each time: with the session cookie when only admins see the feature, which the api then asks for. */
 export function fetchFor(audience: Audience): typeof fetch {

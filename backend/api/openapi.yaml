@@ -2325,6 +2325,57 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Features"
+  /v1/current-tournaments:
+    get:
+      operationId: getCurrentTournaments
+      tags: [community]
+      summary: The tournaments on CGE's tournaments website that are not over
+      description: |
+        Those taking players, those under way and those between two stages, by
+        name, as last read from CGE's API. A feature admin can hide: 404 while
+        it is hidden from the caller.
+      responses:
+        "200":
+          description: The tournaments
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentTournaments"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/current-tournaments/{cge_tournament}:
+    get:
+      operationId: getCurrentTournament
+      tags: [community]
+      summary: A tournament that is not over, with who plays in its latest stage
+      description: |
+        Those who joined, the best in the monthly ratings first and those not
+        in them last, then those waiting for a place, in CGE's order. A player
+        whose CGE account is deleted or banned is left out, though counted.
+      parameters:
+        - name: cge_tournament
+          in: path
+          required: true
+          description: CGE's id for the tournament
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+      responses:
+        "200":
+          description: The tournament and its players
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentTournamentPlayers"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/tournament-faq:
     get:
       operationId: getTournamentFaq
@@ -2694,6 +2745,30 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotFromSite"
+  /v1/me/current-tournaments:
+    get:
+      operationId: getMyCurrentTournaments
+      tags: [players]
+      summary: Which of the current tournaments the signed-in player is in
+      description: |
+        Those of `/v1/current-tournaments` whose latest stage they joined or
+        wait for a place in, by the CGE account they sign in with or that of
+        the player they are linked to. Part of the same feature: 404 while it
+        is hidden from them. Never cached.
+      responses:
+        "200":
+          description: Their tournaments
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyCurrentTournaments"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/data:
     get:
       operationId: getMyData
@@ -9612,6 +9687,110 @@ components:
           description: With cge_tournament, the number of the one stage whose players to read, whatever its state
           type: integer
           minimum: 1
+    CurrentTournaments:
+      type: object
+      required: [tournaments]
+      properties:
+        tournaments:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrentTournament"
+    CurrentTournament:
+      type: object
+      required: [cge_tournament, name, state, slug, stage, joined, waiting, places, started_at, last_finished_at, asked_at]
+      properties:
+        cge_tournament:
+          description: CGE's id for it
+          type: integer
+        name:
+          type: string
+        state:
+          $ref: "#/components/schemas/CgeTournamentState"
+        slug:
+          description: The tournament here it belongs to. Null for none
+          type: string
+          nullable: true
+        stage:
+          description: The number of its latest stage taking players or played. Null for none
+          type: integer
+          nullable: true
+        joined:
+          description: How many joined that stage. Null when its players were not read
+          type: integer
+          nullable: true
+        waiting:
+          description: How many wait for a place in it. Null when its players were not read
+          type: integer
+          nullable: true
+        places:
+          description: How many players it takes. Null for no limit, or when CGE did not say
+          type: integer
+          nullable: true
+        started_at:
+          description: When that stage started. Null until it has, or when CGE does not say
+          type: string
+          format: date-time
+          nullable: true
+        last_finished_at:
+          description: When the last of its stages to finish did. Null when none has
+          type: string
+          format: date-time
+          nullable: true
+        asked_at:
+          description: When CGE's API was last asked of it
+          type: string
+          format: date-time
+    MyCurrentTournaments:
+      type: object
+      required: [linked, tournaments]
+      properties:
+        linked:
+          description: Whether a CGE account or a player of theirs is known, without which none can be found
+          type: boolean
+        tournaments:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyCurrentTournament"
+    MyCurrentTournament:
+      type: object
+      required: [cge_tournament, waiting]
+      properties:
+        cge_tournament:
+          description: CGE's id for it
+          type: integer
+        waiting:
+          description: Whether they wait for a place rather than having joined
+          type: boolean
+    CurrentTournamentPlayers:
+      type: object
+      required: [tournament, ratings_month, players]
+      properties:
+        tournament:
+          $ref: "#/components/schemas/CurrentTournament"
+        ratings_month:
+          description: The month of the ratings shown (its first day). Null when there are none
+          type: string
+          format: date
+          nullable: true
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrentTournamentPlayer"
+    CurrentTournamentPlayer:
+      type: object
+      required: [name, known, waiting, list]
+      properties:
+        name:
+          description: Their name here, or their CGE login when they have no page here
+          type: string
+        known:
+          description: Whether they have a page here
+          type: boolean
+        waiting:
+          description: Whether they wait for a place rather than having joined
+          type: boolean
+        list:
+          $ref: "#/components/schemas/ListFigures"
     CgeTournamentState:
       description: CGE's state for a tournament
       type: string

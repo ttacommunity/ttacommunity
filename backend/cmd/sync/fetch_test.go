@@ -20,9 +20,11 @@ type fakeCGE struct {
 	stages  map[int][]cge.StageRef
 	games   map[[2]int][]cge.GameGroup
 	players map[[2]int][]cge.StagePlayer
-	fail    string
-	asked   []string
-	since   time.Time
+	// settings are the settings of a stage, by its tournament and number.
+	settings map[[2]int]*cge.StageSettings
+	fail     string
+	asked    []string
+	since    time.Time
 }
 
 func (f *fakeCGE) ask(what string) error {
@@ -46,8 +48,8 @@ func (f *fakeCGE) Stages(_ context.Context, id int) ([]cge.StageRef, error) {
 	return f.stages[id], f.ask("stages")
 }
 
-func (f *fakeCGE) Stage(_ context.Context, _, number int) (cge.Stage, error) {
-	return cge.Stage{StageRef: cge.StageRef{Number: number}}, f.ask("stage")
+func (f *fakeCGE) Stage(_ context.Context, id, number int) (cge.Stage, error) {
+	return cge.Stage{StageRef: cge.StageRef{Number: number}, Settings: f.settings[[2]int{id, number}]}, f.ask("stage")
 }
 
 func (f *fakeCGE) StageGames(_ context.Context, id, number int) ([]cge.GameGroup, error) {

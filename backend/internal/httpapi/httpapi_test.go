@@ -313,6 +313,7 @@ type readsOnly struct {
 	DiscordReads
 	PulseReads
 	FeatureReads
+	CurrentTournamentReads
 }
 
 type observed struct {

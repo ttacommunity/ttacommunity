@@ -185,9 +185,7 @@ func TestSeedingAStagesSignUpsTakesThoseWhoJoinedByCGEsID(t *testing.T) {
 	addPlayers(t, pool, ann, bob)
 	annID, bobID := cgeIDFrom(ann, "").Subject, cgeIDFrom(bob, "").Subject
 	for name, id := range map[string]string{ann: annID, bob: bobID} {
-		exec(t, pool, "giving a player CGE's id", `
-			WITH ba AS (INSERT INTO import_batches (source) VALUES ('load') RETURNING batch_id)
-			INSERT INTO cge_ids (cge_id, player_id, batch_id) SELECT $2, player_id, batch_id FROM players, ba WHERE name = $1`, name, id)
+		linkCGE(t, pool, name, id)
 	}
 	at := time.Date(2026, 12, 20, 1, 0, 0, 0, time.UTC)
 	writeSignUps(t, pool, at, b.num(71), "Winter Cup", "preparing", listedStage(1, "finished"), readStage(2, "preparing",

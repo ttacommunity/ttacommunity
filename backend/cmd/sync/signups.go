@@ -17,6 +17,7 @@ import (
 type signUpsSource interface {
 	Tournaments(ctx context.Context, since time.Time) ([]cge.TournamentRef, error)
 	Stages(ctx context.Context, id int) ([]cge.StageRef, error)
+	Stage(ctx context.Context, id, number int) (cge.Stage, error)
 	StagePlayers(ctx context.Context, id, number int) ([]cge.StagePlayer, error)
 }
 
@@ -42,7 +43,7 @@ func readsPlayers(state string, held store.CGESignUpStageHeld) bool {
 }
 
 // fetchSignUps reads from src the tournaments it lists that ask and readsSignUps tell: each one's stages, and the
-// players of those ask and readsPlayers tell. It also returns the ids of the tournaments it left alone because
+// players and places of those ask and readsPlayers tell. It also returns the ids of the tournaments it left alone because
 // CGE lists them as not changed. It asks only for the tournaments and stages CGE lists, and it is an error when
 // CGE does not list the tournament or the stage asked for.
 func fetchSignUps(ctx context.Context, src signUpsSource, held map[int]store.CGESignUpsRead, ask signUpsAsk) ([]store.CGESignUps, []int, error) {
@@ -72,6 +73,11 @@ func fetchSignUps(ctx context.Context, src signUpsSource, held map[int]store.CGE
 				if stage.Players, err = src.StagePlayers(ctx, ref.ID, st.Number); err != nil {
 					return nil, nil, err
 				}
+				detail, err := src.Stage(ctx, ref.ID, st.Number)
+				if err != nil {
+					return nil, nil, err
+				}
+				stage.Places = detail.Settings.Places()
 				stage.Read, asked = true, asked || ask.stage == st.Number
 			}
 			got.Stages = append(got.Stages, stage)

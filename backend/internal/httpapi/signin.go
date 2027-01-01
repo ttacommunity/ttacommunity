@@ -58,6 +58,8 @@ type SignIns interface {
 	// tokenHash: signing up ("entered" or "pending"), withdrawing, and the sign-up waiting for their account's link.
 	SignUp(ctx context.Context, tokenHash []byte, slug, edition, name string, now time.Time) (string, error)
 	WithdrawSignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) error
+	// OwnCGEID is CGE's id for the account a player signs in with there, or "" for none.
+	OwnCGEID(ctx context.Context, account int64) (string, error)
 	MySignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (store.PendingSignUp, bool, error)
 	MyWaitingPlace(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (int, bool, error)
 	// MyPulseQueue, JoinPulseQueue, LeavePulseQueue, MarkPulseReady and ReportPulsePact manage a player's own TTA Pulse actions.
