@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from './account';
 import { fetchFor, shownFeatures } from './features';
 
-const me = (features: string[]): Me => ({ provider: 'discord', username: 'player_one', display_name: '', logins: [], member: null, admin_role: null, features, country: null, zone: 'Unknown', cge_ready: true, rating_decimals: 0, rating_delta: 'none' });
+const me = (features: string[]): Me => ({ provider: 'discord', username: 'player_one', display_name: '', logins: [], member: null, admin_role: null, features, country: null, zone: 'Unknown', cge_ready: true, rating_decimals: 0, rating_delta: 'none', language: null });
 
 describe('shownFeatures', () => {
   it.each([

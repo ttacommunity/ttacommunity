@@ -382,54 +382,56 @@ func TestALinkedPlayerSetsTheirOwnCountryAndZone(t *testing.T) {
 }
 
 func TestDisplayPreferences(t *testing.T) {
-	pool, _, p, b := playersFixture(t)
+	_, _, p, b := playersFixture(t)
 	ctx := context.Background()
 	l := signedIn(t, p, discordID(b.id("100000000000000009"), b.n("prefs_player"), ""), b.n("prefs_token"))
-	if l.RatingDecimals != 0 || l.RatingDelta != "none" {
-		t.Fatalf("defaults = (%d, %q), want (0, none)", l.RatingDecimals, l.RatingDelta)
+	if l.RatingDecimals != 0 || l.RatingDelta != "none" || l.Language != "" {
+		t.Fatalf("defaults = (%d, %q, %q), want (0, none, no language)", l.RatingDecimals, l.RatingDelta, l.Language)
 	}
-	one := 1
-	if err := p.SetDisplayPreferences(ctx, l.ID, &one, nil); err != nil {
-		t.Fatalf("SetDisplayPreferences(decimals): %v", err)
-	}
-	got, err := p.Session(ctx, tokenHash(b.n("prefs_token")), signInAt)
-	if err != nil {
-		t.Fatalf("Session: %v", err)
-	}
-	if got.RatingDecimals != 1 || got.RatingDelta != "none" {
-		t.Errorf("after decimals=1: got (%d, %q), want (1, none)", got.RatingDecimals, got.RatingDelta)
-	}
-	month := "month"
-	if err := p.SetDisplayPreferences(ctx, l.ID, nil, &month); err != nil {
-		t.Fatalf("SetDisplayPreferences(delta): %v", err)
-	}
-	got, err = p.Session(ctx, tokenHash(b.n("prefs_token")), signInAt)
-	if err != nil {
-		t.Fatalf("Session: %v", err)
-	}
-	if got.RatingDecimals != 1 || got.RatingDelta != "month" {
-		t.Errorf("after delta=month: got (%d, %q), want (1, month)", got.RatingDecimals, got.RatingDelta)
-	}
-	two := 2
-	bad := "century"
-	for _, tc := range []struct {
-		name string
-		dec  *int
-		del  *string
+	one, month, french := 1, "month", "fr"
+	steps := []struct {
+		name          string
+		change        DisplayPreferences
+		decimals      int
+		delta, speaks string
 	}{
-		{"empty", nil, nil},
-		{"bad decimals", &two, nil},
-		{"bad delta", nil, &bad},
-	} {
-		if err := p.SetDisplayPreferences(ctx, l.ID, tc.dec, tc.del); !errors.Is(err, ErrBadPreference) {
-			t.Errorf("%s: got %v, want ErrBadPreference", tc.name, err)
+		{"decimals alone", DisplayPreferences{Decimals: &one}, 1, "none", ""},
+		{"delta alone", DisplayPreferences{Delta: &month}, 1, "month", ""},
+		{"language alone", DisplayPreferences{Language: &french}, 1, "month", "fr"},
+	}
+	for _, st := range steps {
+		if err := p.SetDisplayPreferences(ctx, l.ID, st.change); err != nil {
+			t.Fatalf("%s: SetDisplayPreferences: %v", st.name, err)
+		}
+		got, err := p.Session(ctx, tokenHash(b.n("prefs_token")), signInAt)
+		if err != nil {
+			t.Fatalf("%s: Session: %v", st.name, err)
+		}
+		if got.RatingDecimals != st.decimals || got.RatingDelta != st.delta || got.Language != st.speaks {
+			t.Errorf("after %s: got (%d, %q, %q), want (%d, %q, %q)", st.name, got.RatingDecimals, got.RatingDelta, got.Language, st.decimals, st.delta, st.speaks)
 		}
 	}
-	if _, err := pool.Exec(ctx, "UPDATE accounts SET rating_decimals = 2 WHERE account_id = $1", l.ID); err == nil {
-		t.Errorf("CHECK constraint allowed rating_decimals = 2")
-	}
-	if _, err := pool.Exec(ctx, "UPDATE accounts SET rating_delta = 'century' WHERE account_id = $1", l.ID); err == nil {
-		t.Errorf("CHECK constraint allowed rating_delta = 'century'")
+}
+
+func TestDisplayPreferencesRefusesWhatTheDatabaseDoesNotAllow(t *testing.T) {
+	_, _, p, b := playersFixture(t)
+	ctx := context.Background()
+	l := signedIn(t, p, discordID(b.id("100000000000000010"), b.n("refused_prefs"), ""), b.n("refused_token"))
+	two, century, german, chinese := 2, "century", "de", "zh-Hans"
+	for _, tc := range []struct {
+		name   string
+		change DisplayPreferences
+		want   error
+	}{
+		{"nothing to change", DisplayPreferences{}, ErrBadPreference},
+		{"decimals of 2", DisplayPreferences{Decimals: &two}, ErrBadPreference},
+		{"a delta we do not offer", DisplayPreferences{Delta: &century}, ErrBadPreference},
+		{"a language we do not offer", DisplayPreferences{Language: &german}, ErrBadPreference},
+		{"Simplified Chinese", DisplayPreferences{Language: &chinese}, nil},
+	} {
+		if err := p.SetDisplayPreferences(ctx, l.ID, tc.change); !errors.Is(err, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, err, tc.want)
+		}
 	}
 }
 

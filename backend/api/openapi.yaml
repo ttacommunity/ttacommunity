@@ -3177,11 +3177,12 @@ paths:
     patch:
       operationId: patchMyPreferences
       tags: [players]
-      summary: Change your own rating display preferences
+      summary: Change your own display preferences
       description: |
-        Saves the rating delta window and the number of decimal places shown on
-        ratings (deltas always stay at one decimal). A field left out stays as
-        it is; at least one is required. The Origin must be the site.
+        Saves the rating delta window, the number of decimal places shown on
+        ratings (deltas always stay at one decimal) and the language the site
+        and what we send you are in. A field left out stays as it is; at least
+        one is required. The Origin must be the site.
       requestBody:
         required: true
         content:
@@ -17703,7 +17704,7 @@ components:
         The signed-in player: where this session signed in and their names there, every way into their account, the
         member they are linked to (null until linked), and their role in admin (null if none)
       type: object
-      required: [provider, username, display_name, logins, member, admin_role, features, country, zone, cge_ready, rating_decimals, rating_delta]
+      required: [provider, username, display_name, logins, member, admin_role, features, country, zone, cge_ready, rating_decimals, rating_delta, language]
       properties:
         provider:
           $ref: "#/components/schemas/LoginProvider"
@@ -17744,6 +17745,11 @@ components:
         rating_delta:
           description: Saved rating delta window for the leaderboard
           $ref: "#/components/schemas/RatingDeltaPreference"
+        language:
+          description: The language they chose for the site and for what we send them; null until they choose
+          allOf:
+            - $ref: "#/components/schemas/Language"
+          nullable: true
         member:
           allOf:
             - $ref: "#/components/schemas/MyMember"
@@ -18190,7 +18196,7 @@ components:
     MyDataAccount:
       description: The account itself
       type: object
-      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta]
+      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta, language]
       properties:
         created_at:
           type: string
@@ -18221,6 +18227,11 @@ components:
         rating_delta:
           description: Saved rating delta window for the leaderboard
           $ref: "#/components/schemas/RatingDeltaPreference"
+        language:
+          description: The language they chose for the site and for what we send them; null until they choose
+          allOf:
+            - $ref: "#/components/schemas/Language"
+          nullable: true
     MyDataLogin:
       description: A way into the account, with everything kept about it
       type: object
@@ -18675,6 +18686,12 @@ components:
           $ref: "#/components/schemas/RatingDecimals"
         rating_delta:
           $ref: "#/components/schemas/RatingDeltaPreference"
+        language:
+          $ref: "#/components/schemas/Language"
+    Language:
+      description: A language the site is offered in
+      type: string
+      enum: [en, fr, zh-Hans]
     AdminAccount:
       description: A player's account, as admin sees it
       type: object

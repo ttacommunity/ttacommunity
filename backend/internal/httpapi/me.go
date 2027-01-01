@@ -22,7 +22,7 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	}
 	me := Me{Provider: LoginProvider(l.Provider), Username: l.Username, DisplayName: l.DisplayName, Country: nullableText(l.Country), Zone: l.Zone,
 		UnseenMovies: &l.UnseenMovies, UnseenNews: &l.UnseenNews, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady(),
-		RatingDecimals: RatingDecimals(l.RatingDecimals), RatingDelta: ratingDelta, Features: []string{}}
+		RatingDecimals: RatingDecimals(l.RatingDecimals), RatingDelta: ratingDelta, Language: languageOrNull(l.Language), Features: []string{}}
 	for i, w := range l.Logins {
 		me.Logins[i] = MyLogin{Provider: LoginProvider(w.Provider), Username: w.Username, DisplayName: w.DisplayName, Email: w.Email, OwnsExpansion: w.OwnsExpansion}
 	}
@@ -57,7 +57,7 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 	}
 	d := MyData{
 		Account: MyDataAccount{CreatedAt: a.CreatedAt, Country: nullableText(a.Country), Zone: nullableText(a.Zone), LinkedAt: a.LinkedAt, AutoLink: a.AutoLink,
-			RatingDecimals: RatingDecimals(a.RatingDecimals), RatingDelta: keptDelta},
+			RatingDecimals: RatingDecimals(a.RatingDecimals), RatingDelta: keptDelta, Language: languageOrNull(a.Language)},
 		Logins: make([]MyDataLogin, len(k.Logins)), SignUps: make([]MyDataSignUp, len(k.SignUps)),
 		Sessions: make([]MyDataSession, len(k.Sessions)), EmailLinks: make([]MyDataEmailLink, len(k.EmailLinks)),
 		Feedback: myFeedback(k.Feedback),
@@ -131,20 +131,23 @@ func (s *server) PatchMyPreferences(ctx context.Context, req PatchMyPreferencesR
 	if err != nil {
 		return nil, err
 	}
-	if req.Body == nil || (req.Body.RatingDecimals == nil && req.Body.RatingDelta == nil) {
-		return PatchMyPreferences400JSONResponse{badRequest400("rating_decimals, rating_delta, or both")}, nil
+	if req.Body == nil || (req.Body.RatingDecimals == nil && req.Body.RatingDelta == nil && req.Body.Language == nil) {
+		return PatchMyPreferences400JSONResponse{badRequest400("rating_decimals, rating_delta, language, or several")}, nil
 	}
-	var decimals *int
+	var p store.DisplayPreferences
 	if req.Body.RatingDecimals != nil {
 		v := int(*req.Body.RatingDecimals)
-		decimals = &v
+		p.Decimals = &v
 	}
-	var delta *string
 	if req.Body.RatingDelta != nil {
 		v := string(*req.Body.RatingDelta)
-		delta = &v
+		p.Delta = &v
 	}
-	err = s.signIns.SetDisplayPreferences(ctx, l.ID, decimals, delta)
+	if req.Body.Language != nil {
+		v := string(*req.Body.Language)
+		p.Language = &v
+	}
+	err = s.signIns.SetDisplayPreferences(ctx, l.ID, p)
 	switch {
 	case errors.Is(err, store.ErrBadPreference):
 		return PatchMyPreferences400JSONResponse{badRequest400(err.Error())}, nil
@@ -156,6 +159,15 @@ func (s *server) PatchMyPreferences(ctx context.Context, req PatchMyPreferencesR
 
 func (s *server) GetCountries(context.Context, GetCountriesRequestObject) (GetCountriesResponseObject, error) {
 	return GetCountries200JSONResponse{Body: store.CountryCodes(), Headers: GetCountries200ResponseHeaders{CacheControl: cacheDay}}, nil
+}
+
+// languageOrNull is a saved language, or null when none was chosen.
+func languageOrNull(code string) *Language {
+	if code == "" {
+		return nil
+	}
+	l := Language(code)
+	return &l
 }
 
 // orNone is list, or an empty one for nil, so JSON holds [] and never null.
