@@ -93,6 +93,13 @@ func TestComputeAchievementsEligibilityGate(t *testing.T) {
 			if top10 != tt.wantTop10 {
 				t.Fatalf("player5 top10 = %v, want %v (got=%+v)", top10, tt.wantTop10, got["Player5"])
 			}
+			for player, list := range got {
+				for _, a := range list {
+					if a.Mode == string(MatchOverall) {
+						t.Fatalf("unexpected overall badge for %s: %+v", player, a)
+					}
+				}
+			}
 		})
 	}
 }
@@ -196,11 +203,26 @@ func TestComputeAchievementsNewcomerMostImprovedAndLiveMilestones(t *testing.T) 
 		{Slug: "s1", Name: "Season 1", StartsAt: s1Start, EndsAt: s1End, Matches: s1Matches},
 		{Slug: "s2", Name: "Season 2", StartsAt: s2Start, EndsAt: s2End, Matches: s2Matches},
 	}, s2End.Add(time.Hour))
-	if _, ok := hasAch(done["Player5"], AchBestNewcomer, ""); !ok {
-		t.Fatalf("expected Player5 Best Newcomer, got %+v", done["Player5"])
+	bn, ok := hasAch(done["Player5"], AchBestNewcomer, "1v1")
+	if !ok {
+		t.Fatalf("expected Player5 Best Newcomer on 1v1, got %+v", done["Player5"])
 	}
-	if _, ok := hasAch(done["Player4"], AchMostImproved, ""); !ok {
-		t.Fatalf("expected Player4 Most Improved, got %+v", done["Player4"])
+	if bn.Mode != string(Match1v1) {
+		t.Fatalf("expected Best Newcomer mode 1v1, got %q", bn.Mode)
+	}
+	mi, ok := hasAch(done["Player4"], AchMostImproved, "1v1")
+	if !ok {
+		t.Fatalf("expected Player4 Most Improved on 1v1, got %+v", done["Player4"])
+	}
+	if mi.Mode != string(Match1v1) {
+		t.Fatalf("expected Most Improved mode 1v1, got %q", mi.Mode)
+	}
+	for player, list := range done {
+		for _, a := range list {
+			if a.Mode == string(MatchOverall) {
+				t.Fatalf("unexpected overall badge for %s: %+v", player, a)
+			}
+		}
 	}
 }
 

@@ -52,6 +52,7 @@ import {
   pulseSeasonOptionLabel,
   pulseSeasonStatus,
   pulseSeasonStatusBadge,
+  pulseSeasonStatusIcon,
   inactivityNote,
   matchesPlayerFilter,
   needsOneAccountConfirmation,
@@ -1327,12 +1328,13 @@ describe('pulseSeasonStatus', () => {
   const season = { name: 'Christmas Season', starts_at: '2026-12-23T08:06:00Z', ends_at: '2027-01-01T12:00:00Z' };
 
   it.each([
-    { name: 'before start is upcoming', now: '2026-12-20T00:00:00Z', status: 'upcoming' as const, label: 'Christmas Season (Upcoming)', tone: 'warn' },
-    { name: 'at start is ongoing', now: '2026-12-23T08:06:00Z', status: 'ongoing' as const, label: 'Christmas Season (Ongoing)', tone: 'good' },
-    { name: 'during season is ongoing', now: '2026-12-30T00:00:00Z', status: 'ongoing' as const, label: 'Christmas Season (Ongoing)', tone: 'good' },
-    { name: 'at end is finished', now: '2027-01-01T12:00:00Z', status: 'finished' as const, label: 'Christmas Season (Finished)', tone: 'muted' },
-  ])('$name', ({ now, status, label, tone }) => {
+    { name: 'before start is upcoming', now: '2026-12-20T00:00:00Z', status: 'upcoming' as const, icon: '⏳', label: '⏳ Christmas Season', tone: 'warn' },
+    { name: 'at start is ongoing', now: '2026-12-23T08:06:00Z', status: 'ongoing' as const, icon: '🟢', label: '🟢 Christmas Season', tone: 'good' },
+    { name: 'during season is ongoing', now: '2026-12-30T00:00:00Z', status: 'ongoing' as const, icon: '🟢', label: '🟢 Christmas Season', tone: 'good' },
+    { name: 'at end is finished', now: '2027-01-01T12:00:00Z', status: 'finished' as const, icon: '🏁', label: '🏁 Christmas Season', tone: 'muted' },
+  ])('$name', ({ now, status, icon, label, tone }) => {
     expect(pulseSeasonStatus(season, Date.parse(now))).toBe(status);
+    expect(pulseSeasonStatusIcon(status)).toBe(icon);
     expect(pulseSeasonOptionLabel(season, Date.parse(now))).toBe(label);
     expect(pulseSeasonStatusBadge(status).tone).toBe(tone);
   });

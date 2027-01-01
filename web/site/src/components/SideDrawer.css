@@ -110,6 +110,10 @@
   gap: 0.5rem;
 }
 
+.options-season-select {
+  width: 100%;
+}
+
 .options-toggle-arrow {
   font-size: 0.75rem;
 }

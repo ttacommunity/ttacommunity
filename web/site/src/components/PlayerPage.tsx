@@ -114,6 +114,7 @@ import {
   buildPulseRivals,
   buildPulseSeats,
   fetchAllPulsePlayerMatches,
+  latestPulseSeasonForMode,
 } from '../lib/pulse-profile';
 import './PulsePage.css';
 import Inset from '@ttac/shared/Inset';
@@ -148,7 +149,7 @@ interface PulseProfileData {
 export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const { view, go, replace, linkTo } = useAddressView(ADDRESS);
   const isPulse = view.ranking === 'pulse';
-  const [pulseSeason, setPulseSeason] = useState('');
+  const [pulseSeason, setPulseSeason] = useState('all');
   const run = useLoad(
     isPulse ? 'community' : String(view.ranking),
     () => currentRun(apiUrl, isPulse ? 'community' : view.ranking).then((r) => r.run_id),
@@ -210,18 +211,22 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
     isPulse && name !== '' ? `pulse|${name}|${pulseSeason}` : '',
     isPulse && name !== ''
       ? async () => {
-          const seasons = await fetchPulseSeasons(apiUrl).catch(() => []);
-          const targetSeason = pulseSeason === 'all' ? undefined : pulseSeason || defaultPulseSeasonSlug(seasons) || undefined;
-          const [boardPairs, matches] = await Promise.all([
-            Promise.all(
-              PULSE_MODES.map((m) =>
-                fetchPulseLeaderboard(apiUrl, m, targetSeason)
-                  .then((b) => [m, b] as const)
-                  .catch(() => [m, null] as const),
-              ),
-            ),
-            fetchAllPulsePlayerMatches(apiUrl, name, targetSeason),
+          const allSeasons = pulseSeason === 'all';
+          const [seasons, matches] = await Promise.all([
+            fetchPulseSeasons(apiUrl).catch(() => []),
+            fetchAllPulsePlayerMatches(apiUrl, name, allSeasons ? undefined : pulseSeason || undefined),
           ]);
+          const fallbackSeason = defaultPulseSeasonSlug(seasons) || undefined;
+          const boardPairs = await Promise.all(
+            PULSE_MODES.map((m) => {
+              const target = allSeasons
+                ? latestPulseSeasonForMode(matches, m, fallbackSeason)
+                : pulseSeason || fallbackSeason;
+              return fetchPulseLeaderboard(apiUrl, m, target)
+                .then((b) => [m, b] as const)
+                .catch(() => [m, null] as const);
+            }),
+          );
           const boards: Partial<Record<PulseLeaderboardMode, PulseLeaderboard | null>> = {};
           for (const [m, b] of boardPairs) boards[m] = b;
           return { seasons, boards, matches };
@@ -311,7 +316,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
 
   const baseProfile = profile.kind === 'ready' ? profile.data : null;
   const p: Player = isPulse && pulseData.kind === 'ready'
-    ? buildPulsePlayer(view.name, pulseData.data.boards, pulseData.data.matches, baseProfile)
+    ? buildPulsePlayer(view.name, pulseData.data.boards, pulseData.data.matches, baseProfile, { allSeasons: pulseSeason === 'all' })
     : (baseProfile as Player);
   const shownHistory: Load<PlayerHistory> = isPulse && pulseData.kind === 'ready'
     ? { kind: 'ready', data: buildPulseHistory(p.name, view.format, pulseData.data.boards, pulseData.data.matches) }
@@ -336,6 +341,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
     setMode('continuous');
     setCurve('expected');
     setEngines(new Set(['glicko2_daneo']));
+    setPulseSeason('all');
     go({ ...view, ranking: 'community', reset: 'continuous', engine: 'glicko2_daneo', matchPage: 1 });
   };
 
@@ -346,26 +352,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
       <Panels>
         <ViewBar
           actions={
-            <>
-              {isPulse && pulseSeasons.length > 0 && (
-                <label className="pulse-season-pick">
-                  <span className="visually-hidden">Pulse season</span>
-                  <select
-                    className="input-antique"
-                    value={pulseSeason || pulseSeasons[0]?.slug || ''}
-                    onChange={(e) => setPulseSeason(e.target.value)}
-                  >
-                    {pulseSeasons.map((s) => (
-                      <option key={s.slug} value={s.slug}>
-                        {s.name}
-                      </option>
-                    ))}
-                    <option value="all">All seasons</option>
-                  </select>
-                </label>
-              )}
-              <OptionsToggle title={tr('Profile options, track, reset mode, and chart controls')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
-            </>
+            <OptionsToggle title={tr('Profile options, track, reset mode, and chart controls')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
           }
         >
           <Segmented
@@ -392,7 +379,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           <PulseAchievementsBox
             playerName={p.name}
             achievements={pulseAchievements.kind === 'ready' ? pulseAchievements.data.achievements : []}
-            selectedSeason={pulseSeason || pulseSeasons[0]?.slug || 'all'}
+            selectedSeason={pulseSeason}
             highlightAfter={pulseSeenAt}
             highlightNew={highlightNewPulse}
             loading={pulseAchievements.kind === 'loading'}
@@ -422,8 +409,15 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           liveAfter={p.list?.through ?? null}
         />
 
-        {isPulse ? (
-          <PlayerPulsePanel apiUrl={apiUrl} playerName={p.name} />
+        {isPulse && pulseData.kind === 'ready' ? (
+          <PlayerPulsePanel
+            apiUrl={apiUrl}
+            playerName={p.name}
+            season={pulseSeason}
+            seasons={pulseSeasons}
+            boards={pulseData.data.boards}
+            allMatches={pulseData.data.matches}
+          />
         ) : (
           <Games
             apiUrl={apiUrl}
@@ -471,6 +465,9 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           setMode={setMode}
           setCurve={setCurve}
           setEngines={chooseEngines}
+          pulseSeasons={pulseSeasons}
+          pulseSeason={pulseSeason}
+          setPulseSeason={setPulseSeason}
           onReset={resetOptions}
           onClose={() => setOptionsOpen(false)}
         />

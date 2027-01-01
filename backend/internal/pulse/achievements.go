@@ -83,10 +83,9 @@ const (
 )
 
 var (
-	indivModes    = []MatchMode{Match1v1, Match3p, Match4p, Match2v2}
-	allBoardModes = []MatchMode{MatchOverall, Match1v1, Match3p, Match4p, Match2v2}
-	veteranTiers  = []int{3, 5, 10}
-	gameTiers     = []int{25, 50, 100, 250}
+	indivModes   = []MatchMode{Match1v1, Match3p, Match4p, Match2v2}
+	veteranTiers = []int{3, 5, 10}
+	gameTiers    = []int{25, 50, 100, 250}
 )
 
 // ComputeAchievements evaluates all seasonal awards and live personal milestones as of asOf.
@@ -133,12 +132,9 @@ func ComputeAchievements(seasons []AchievementSeasonInput, asOf time.Time) map[s
 			}
 			return cmp.Compare(a.MatchID, b.MatchID)
 		})
-		byMode := make(map[MatchMode][]FinishedMatch, len(allBoardModes))
+		byMode := make(map[MatchMode][]FinishedMatch, len(indivModes))
 		for _, m := range matches {
 			byMode[m.Mode] = append(byMode[m.Mode], m)
-			if m.Mode == Match1v1 || m.Mode == Match3p || m.Mode == Match4p {
-				byMode[MatchOverall] = append(byMode[MatchOverall], m)
-			}
 			for _, p := range m.Players {
 				if isDeleted(p.Name, deleted) {
 					continue
@@ -150,9 +146,9 @@ func ComputeAchievements(seasons []AchievementSeasonInput, asOf time.Time) map[s
 			}
 		}
 
-		boards := make(map[MatchMode]SeasonStandings, len(allBoardModes))
-		calByMode := make(map[MatchMode]map[int64]StandingRow, len(allBoardModes))
-		for _, mode := range allBoardModes {
+		boards := make(map[MatchMode]SeasonStandings, len(indivModes))
+		calByMode := make(map[MatchMode]map[int64]StandingRow, len(indivModes))
+		for _, mode := range indivModes {
 			st := engine.RateModeAtSeal(mode, byMode[mode], effAsOf, sealAt)
 			st.Individual = slices.DeleteFunc(st.Individual, func(r StandingRow) bool { return isDeleted(r.Name, deleted) })
 			st.Pairs = slices.DeleteFunc(st.Pairs, func(r PairStandingRow) bool {
@@ -213,7 +209,7 @@ func ComputeAchievements(seasons []AchievementSeasonInput, asOf time.Time) map[s
 				awardedAt = m.FinishedAt
 			}
 		}
-		for _, mode := range allBoardModes {
+		for _, mode := range indivModes {
 			rows := boards[mode].Individual
 			calCount := len(calByMode[mode])
 			if calCount >= minCalibratedPlayers {
@@ -259,7 +255,7 @@ func ComputeAchievements(seasons []AchievementSeasonInput, asOf time.Time) map[s
 		for id := range seasonCal {
 			everCal[id] = true
 		}
-		for _, mode := range allBoardModes {
+		for _, mode := range indivModes {
 			if len(calByMode[mode]) == 0 {
 				continue
 			}
@@ -792,23 +788,16 @@ func awardBestNewcomer(
 	add func(int64, string, Achievement),
 ) {
 	type cand struct {
-		id     int64
-		name   string
-		mode   string
-		rank   int
-		cons   float64
-		isOver bool
+		id   int64
+		name string
+		mode string
+		rank int
+		cons float64
 	}
 	var cands []cand
 	for id := range seasonCal {
 		if everCal[id] {
 			continue
-		}
-		if len(calByMode[MatchOverall]) >= minCalibratedPlayers {
-			if r, ok := calByMode[MatchOverall][id]; ok && r.Rank > 0 {
-				cands = append(cands, cand{id, r.Name, string(MatchOverall), r.Rank, r.ConservativeRating, true})
-				continue
-			}
 		}
 		var best *cand
 		for _, mode := range indivModes {
@@ -819,7 +808,7 @@ func awardBestNewcomer(
 			if !ok || r.Rank <= 0 {
 				continue
 			}
-			c := cand{id, r.Name, string(mode), r.Rank, r.ConservativeRating, false}
+			c := cand{id, r.Name, string(mode), r.Rank, r.ConservativeRating}
 			if best == nil || c.rank < best.rank || (c.rank == best.rank && c.cons > best.cons) {
 				cp := c
 				best = &cp
@@ -833,12 +822,6 @@ func awardBestNewcomer(
 		return
 	}
 	slices.SortFunc(cands, func(a, b cand) int {
-		if a.isOver != b.isOver {
-			if a.isOver {
-				return -1
-			}
-			return 1
-		}
 		if c := cmp.Compare(a.rank, b.rank); c != 0 {
 			return c
 		}
@@ -875,7 +858,7 @@ func awardMostImproved(
 	}
 	bestJump := 0.0
 	var winners []impWinner
-	for _, mode := range allBoardModes {
+	for _, mode := range indivModes {
 		cal := calByMode[mode]
 		if len(cal) < minCalibratedPlayers {
 			continue
