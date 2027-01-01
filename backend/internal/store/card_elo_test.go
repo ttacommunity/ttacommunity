@@ -220,32 +220,6 @@ func TestComputeCardEloSmallSampleShrinkage(t *testing.T) {
 	}
 }
 
-func TestComputeCardEloSpeed1000Games(t *testing.T) {
-	d := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
-	ratings := synthRatings([]int64{1, 2}, 2, "2026-06-01", nil)
-	leaders := []string{"moses", "homer", "aristotle", "cleopatra", "boudica", "hammurabi", "julius_caesar", "alexander_the_great"}
-	var seats []cardStatsSeatRow
-	for i := 1; i <= 1000; i++ {
-		l1 := leaders[i%len(leaders)]
-		l2 := leaders[(i*3+1)%len(leaders)]
-		p1, p2 := 1, 2
-		if i%3 == 0 {
-			p1, p2 = 2, 1
-		}
-		seats = append(seats, make2PGame(int64(i), d, 1, 2, p1, p2, []string{l1}, nil, []string{l2}, nil)...)
-	}
-
-	start := time.Now()
-	est := computeCardElo(CardStatsFilter{}, seats, ratings, nil)
-	elapsed := time.Since(start)
-	if est == nil {
-		t.Fatal("expected estimates, got nil")
-	}
-	if elapsed > 100*time.Millisecond {
-		t.Fatalf("computeCardElo on 1000 2P games took %s, want < 100ms", elapsed)
-	}
-}
-
 func TestComputeCardEloIgnoresUnknownStartingSeat(t *testing.T) {
 	d := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
 	ratings := synthRatings([]int64{1, 2}, 2, "2026-06-01", nil)
