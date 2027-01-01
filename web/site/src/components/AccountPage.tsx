@@ -150,7 +150,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, notice, opening, 
     {
       value: 'notifications' as const,
       label: tr('Notifications'),
-      panel: <AccountNotifications apiUrl={apiUrl} linked={state.kind === 'linked'} />,
+      panel: <AccountNotifications apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />,
     },
     {
       value: 'pulse' as const,

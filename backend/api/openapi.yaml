@@ -3201,6 +3201,107 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotFromSite"
+  /v1/me/blitz/notifications:
+    get:
+      operationId: getMyBlitzNotifications
+      tags: [players]
+      summary: How you hear of your blitz games
+      description: |
+        Your switches for your blitz games: an email to your email sign-in
+        (on until you turn it off), a Discord message from our bot, and your
+        devices. They cover an opponent ready, a game starting, your
+        opponent's proposal or acceptance of a time, and your turn to choose
+        an opponent.
+      responses:
+        "200":
+          description: Your switches
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlitzNotifications"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+    patch:
+      operationId: patchMyBlitzNotifications
+      tags: [players]
+      summary: Change how you hear of your blitz games
+      description: |
+        A switch left out stays as it is; at least one is required. The Origin
+        must be the site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzNotificationsChange"
+      responses:
+        "200":
+          description: Saved, as they now are
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlitzNotifications"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotFromSite"
+  /v1/auth/email/unsubscribe:
+    post:
+      operationId: unsubscribeBlitzEmails
+      tags: [players]
+      summary: Stop blitz emails from an email's link
+      description: |
+        Posted by the site's /account/unsubscribe/ page with the token a blitz
+        email's link carries, when the player asks: a mail scanner opening the
+        link changes nothing. It turns off that account's blitz emails alone;
+        no sign-in is needed. The Origin must be the site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnsubscribeToken"
+      responses:
+        "204":
+          description: The account's blitz emails are off
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/NotFromSite"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/auth/unsubscribe/{token}:
+    post:
+      operationId: unsubscribeBlitzEmailsInOneClick
+      tags: [players]
+      summary: Stop blitz emails from a mail app's unsubscribe button
+      description: |
+        The address in a blitz email's List-Unsubscribe header, which a mail
+        app posts to when the player presses its unsubscribe button (RFC 8058,
+        with the body `List-Unsubscribe=One-Click`, which is not read). It
+        turns off the token's account's blitz emails alone. The token is the
+        only credential, so no Origin or sign-in is asked for.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: The account's unsubscribe token, from the email
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: The account's blitz emails are off
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/logins/email:
     post:
       operationId: postMyEmailLogin
@@ -18468,7 +18569,7 @@ components:
     MyDataAccount:
       description: The account itself
       type: object
-      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta, language]
+      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta, language, blitz_email, blitz_discord, blitz_push]
       properties:
         created_at:
           type: string
@@ -18504,6 +18605,15 @@ components:
           allOf:
             - $ref: "#/components/schemas/Language"
           nullable: true
+        blitz_email:
+          type: boolean
+          description: Whether their blitz games are told to their email sign-in
+        blitz_discord:
+          type: boolean
+          description: Whether their blitz games are told by a Discord message
+        blitz_push:
+          type: boolean
+          description: Whether their blitz games are told on their devices
     MyDataLogin:
       description: A way into the account, with everything kept about it
       type: object
@@ -18950,6 +19060,39 @@ components:
       description: Leaderboard rating delta window saved on an account
       type: string
       enum: [none, last_update, month, quarter, year]
+    BlitzNotifications:
+      description: How a player hears of their blitz games
+      type: object
+      additionalProperties: false
+      required: [email, discord, push]
+      properties:
+        email:
+          type: boolean
+          description: By email, to their email sign-in
+        discord:
+          type: boolean
+          description: By a Discord message from our bot
+        push:
+          type: boolean
+          description: On their devices
+    BlitzNotificationsChange:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: boolean
+        discord:
+          type: boolean
+        push:
+          type: boolean
+    UnsubscribeToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 64
     MyPreferencesChange:
       type: object
       additionalProperties: false

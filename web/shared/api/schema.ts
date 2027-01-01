@@ -2166,6 +2166,82 @@ export interface paths {
         patch: operations["patchMyPreferences"];
         trace?: never;
     };
+    "/v1/me/blitz/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How you hear of your blitz games
+         * @description Your switches for your blitz games: an email to your email sign-in
+         *     (on until you turn it off), a Discord message from our bot, and your
+         *     devices. They cover an opponent ready, a game starting, your
+         *     opponent's proposal or acceptance of a time, and your turn to choose
+         *     an opponent.
+         */
+        get: operations["getMyBlitzNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change how you hear of your blitz games
+         * @description A switch left out stays as it is; at least one is required. The Origin
+         *     must be the site.
+         */
+        patch: operations["patchMyBlitzNotifications"];
+        trace?: never;
+    };
+    "/v1/auth/email/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop blitz emails from an email's link
+         * @description Posted by the site's /account/unsubscribe/ page with the token a blitz
+         *     email's link carries, when the player asks: a mail scanner opening the
+         *     link changes nothing. It turns off that account's blitz emails alone;
+         *     no sign-in is needed. The Origin must be the site.
+         */
+        post: operations["unsubscribeBlitzEmails"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop blitz emails from a mail app's unsubscribe button
+         * @description The address in a blitz email's List-Unsubscribe header, which a mail
+         *     app posts to when the player presses its unsubscribe button (RFC 8058,
+         *     with the body `List-Unsubscribe=One-Click`, which is not read). It
+         *     turns off the token's account's blitz emails alone. The token is the
+         *     only credential, so no Origin or sign-in is asked for.
+         */
+        post: operations["unsubscribeBlitzEmailsInOneClick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/logins/email": {
         parameters: {
             query?: never;
@@ -11107,6 +11183,12 @@ export interface components {
             rating_delta: components["schemas"]["RatingDeltaPreference"];
             /** @description The language they chose for the site and for what we send them; null until they choose */
             language: components["schemas"]["Language"] | null;
+            /** @description Whether their blitz games are told to their email sign-in */
+            blitz_email: boolean;
+            /** @description Whether their blitz games are told by a Discord message */
+            blitz_discord: boolean;
+            /** @description Whether their blitz games are told on their devices */
+            blitz_push: boolean;
         };
         /** @description A way into the account, with everything kept about it */
         MyDataLogin: {
@@ -11396,6 +11478,23 @@ export interface components {
          * @enum {string}
          */
         RatingDeltaPreference: "none" | "last_update" | "month" | "quarter" | "year";
+        /** @description How a player hears of their blitz games */
+        BlitzNotifications: {
+            /** @description By email, to their email sign-in */
+            email: boolean;
+            /** @description By a Discord message from our bot */
+            discord: boolean;
+            /** @description On their devices */
+            push: boolean;
+        };
+        BlitzNotificationsChange: {
+            email?: boolean;
+            discord?: boolean;
+            push?: boolean;
+        };
+        UnsubscribeToken: {
+            token: string;
+        };
         MyPreferencesChange: {
             rating_decimals?: components["schemas"]["RatingDecimals"];
             rating_delta?: components["schemas"]["RatingDeltaPreference"];
@@ -15572,6 +15671,103 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotFromSite"];
+        };
+    };
+    getMyBlitzNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your switches */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlitzNotifications"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+        };
+    };
+    patchMyBlitzNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzNotificationsChange"];
+            };
+        };
+        responses: {
+            /** @description Saved, as they now are */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlitzNotifications"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotFromSite"];
+        };
+    };
+    unsubscribeBlitzEmails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnsubscribeToken"];
+            };
+        };
+        responses: {
+            /** @description The account's blitz emails are off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["NotFromSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    unsubscribeBlitzEmailsInOneClick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's unsubscribe token, from the email */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's blitz emails are off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     postMyEmailLogin: {

@@ -36,6 +36,11 @@ type SignIns interface {
 	DeleteAccount(ctx context.Context, tokenHash []byte, now time.Time) error
 	SetOwnDetails(ctx context.Context, login int64, country, zone *string) error
 	SetDisplayPreferences(ctx context.Context, account int64, p store.DisplayPreferences) error
+	// BlitzNotifications and SetBlitzNotifications are how an account hears of its blitz games;
+	// UnsubscribeBlitzEmails turns its emails off by an email's token, reporting whether one has it.
+	BlitzNotifications(ctx context.Context, account int64) (store.BlitzNotifications, error)
+	SetBlitzNotifications(ctx context.Context, account int64, c store.BlitzNotificationsChange) (store.BlitzNotifications, error)
+	UnsubscribeBlitzEmails(ctx context.Context, token string) (bool, error)
 	MarkMoviesSeen(ctx context.Context, account int64, now time.Time) error
 	MarkPulseAchievementsSeen(ctx context.Context, account int64, now time.Time) error
 	// MarkNewsSeen records now as the player's last visit to the news page; DismissBanner the banner they closed and

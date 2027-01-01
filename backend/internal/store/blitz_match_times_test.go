@@ -101,7 +101,7 @@ func TestTheOtherPlayerIsToldOnceOfEachProposalAndAcceptance(t *testing.T) {
 		t.Fatalf("reading the match's members: %v", err)
 	}
 	if _, err := db(t).Exec(ctx, `
-		WITH bob AS (UPDATE accounts SET language = 'fr' WHERE member_id = $1 RETURNING account_id)
+		WITH bob AS (UPDATE accounts SET language = 'fr', blitz_email = true WHERE member_id = $1 RETURNING account_id)
 		INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id) SELECT 'email', $2, $2, now(), now(), account_id FROM bob`,
 		bobID, b.n("bob")+"@example.test"); err != nil {
 		t.Fatalf("Bob's language and email: %v", err)
@@ -109,7 +109,7 @@ func TestTheOtherPlayerIsToldOnceOfEachProposalAndAcceptance(t *testing.T) {
 	if _, err := db(t).Exec(ctx, "UPDATE members SET zone = 'Europe/Paris' WHERE member_id = $1", bobID); err != nil {
 		t.Fatalf("Bob's zone: %v", err)
 	}
-	if _, err := a.pool.Exec(ctx, "INSERT INTO pulse_preferences (member_id, modes, notify_discord) VALUES ($1, ARRAY['1v1'], true)", annID); err != nil {
+	if _, err := a.pool.Exec(ctx, "UPDATE accounts SET blitz_discord = true WHERE member_id = $1", annID); err != nil {
 		t.Fatalf("Ann's preferences: %v", err)
 	}
 	answer := func(name, what, message string) {
@@ -136,15 +136,23 @@ func TestTheOtherPlayerIsToldOnceOfEachProposalAndAcceptance(t *testing.T) {
 	if bob.MemberID != bobID || bob.Agreed || bob.From != b.n("Ann") || !bob.StartsAt.Equal(evening) || bob.Message != "Evening?" {
 		t.Errorf("Bob is told %+v, want Ann's proposal of %s with \"Evening?\"", bob, evening)
 	}
-	if bob.Language != "fr" || bob.Zone != "Europe/Paris" || bob.Email != b.n("bob")+"@example.test" || bob.DiscordUserID != "" {
-		t.Errorf("Bob is reached in %q, zone %q, at %q and Discord %q, want fr, Europe/Paris, his email and no Discord (he chose no alerts)",
-			bob.Language, bob.Zone, bob.Email, bob.DiscordUserID)
+	if bob.Language != "fr" || bob.Zone != "Europe/Paris" || bob.Email != b.n("bob")+"@example.test" || bob.Unsubscribe == "" || bob.DiscordUserID != "" {
+		t.Errorf("Bob is reached in %q, zone %q, at %q (unsubscribe %q) and Discord %q, want fr, Europe/Paris, his email with its token and no Discord (not chosen)",
+			bob.Language, bob.Zone, bob.Email, bob.Unsubscribe, bob.DiscordUserID)
 	}
 	if bob.Slug != b.slug || bob.Edition != "2026" || bob.Round != 1 {
 		t.Errorf("Bob is told of %s %s round %d, want %s 2026 round 1", bob.Slug, bob.Edition, bob.Round, b.slug)
 	}
 	if got := claim(playersAt.Add(time.Minute)); len(got) != 0 {
 		t.Errorf("claimed again: told %+v, want nobody", got)
+	}
+
+	if _, err := a.pool.Exec(ctx, "UPDATE accounts SET blitz_email = false WHERE member_id = $1", bobID); err != nil {
+		t.Fatalf("Bob turning blitz emails off: %v", err)
+	}
+	answer("Ann", "propose", "")
+	if got := claim(playersAt.Add(90 * time.Second)); len(got) != 0 {
+		t.Errorf("Ann proposing again once Bob turned emails off, with no other way on: told %+v, want nobody", got)
 	}
 
 	answer("Bob", "accept", "")

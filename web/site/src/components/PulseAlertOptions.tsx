@@ -1,4 +1,4 @@
-/** How a linked player hears of TTA Pulse ready checks and of their blitz games: a Discord message, their devices, or both, each saved as it is changed. */
+/** How a linked player hears of TTA Pulse ready checks: a Discord message, their devices, or both, each saved as it is changed. */
 import { tr } from '@ttac/shared/i18n';
 import { ColumnNote } from '@ttac/shared/Tip';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
@@ -6,17 +6,16 @@ import { useEffect, useState } from 'react';
 import CheckOption from './CheckOption';
 import './PulsePage.css';
 import { TTA_DISCORD } from '../lib/links';
-import { discordChoice, fetchMyPulseDiscord, fetchMyPulsePreferences, saveMyPulseAlerts, sendMyPulseTestDiscord, type PulseDiscordStatus } from '../lib/pulse';
+import { discordChoice, fetchMyPulsePreferences, saveMyPulseAlerts, sendMyPulseTestDiscord, type PulseDiscordStatus } from '../lib/pulse';
 
 const CHECKING_DISCORD = { canTick: false, note: tr('Checking whether ready checks can reach you on Discord…'), link: null } as const;
 
 const DISCORD_NOTE =
   tr("Ready checks come as a direct message from our bot. Discord only delivers it to members of the Through The Ages server who allow messages from its members: in Discord, open the server's menu, then Privacy Settings, and turn on Direct Messages. If the test is refused, that setting is usually why.");
 
-/** PulseAlertOptions shows the two switches once the player's choices are known. */
-export default function PulseAlertOptions({ apiUrl }: { apiUrl: string }) {
+/** PulseAlertOptions shows the two switches once the player's choices are known; status is their standing with the official Discord, null while it is checked. */
+export default function PulseAlertOptions({ apiUrl, status }: { apiUrl: string; status: PulseDiscordStatus | null }) {
   const [choices, setChoices] = useState<{ discord: boolean; push: boolean } | null>(null);
-  const [status, setStatus] = useState<PulseDiscordStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [cooldown, setCooldown] = useState(0);
@@ -24,11 +23,10 @@ export default function PulseAlertOptions({ apiUrl }: { apiUrl: string }) {
 
   useEffect(() => {
     let live = true;
-    void Promise.all([fetchMyPulsePreferences(apiUrl), fetchMyPulseDiscord(apiUrl)])
-      .then(([prefs, s]) => {
+    void fetchMyPulsePreferences(apiUrl)
+      .then((prefs) => {
         if (!live) return;
         setChoices({ discord: Boolean(prefs?.notify_discord), push: Boolean(prefs?.notify_push) });
-        setStatus(s);
       })
       .catch(() => live && setChoices({ discord: false, push: false }));
     return () => {

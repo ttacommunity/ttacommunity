@@ -31,6 +31,10 @@ var keptColumns = map[string]string{
 	"accounts.rating_decimals":            "shown: leaderboard rating decimals chosen by the player",
 	"accounts.rating_delta":               "shown: leaderboard rating delta window chosen by the player",
 	"accounts.language":                   "shown: the language the player chose for the site and what we send them",
+	"accounts.blitz_email":                "shown: whether their blitz games are told by email",
+	"accounts.blitz_discord":              "shown: whether their blitz games are told by a Discord message",
+	"accounts.blitz_push":                 "shown: whether their blitz games are told on their devices",
+	"accounts.unsubscribe_token":          "omitted: the secret an email's unsubscribe link carries, which only turns blitz emails off",
 	"news_dismissals.account_id":          "omitted: the account that dismissed the item, theirs",
 	"news_dismissals.news_id":             "omitted: the item dismissed, news for everyone",
 	"logins.login_id":                     "omitted: our own number for the way in",
@@ -272,7 +276,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 
 		k := keptBy(t, p, b.n("discord"))
 		linked := signInAt
-		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true, RatingDelta: "none"}, k.Account); diff != "" {
+		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true, RatingDelta: "none", Blitz: BlitzNotifications{Push: true}}, k.Account); diff != "" {
 			t.Errorf("account (-want +got):\n%s", diff)
 		}
 		wantLogins := []KeptLogin{
@@ -319,7 +323,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 			t.Fatalf("SetOwnDetails: %v", err)
 		}
 		k := keptBy(t, p, b.n("discord"))
-		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true, RatingDelta: "none"}, k.Account); diff != "" {
+		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true, RatingDelta: "none", Blitz: BlitzNotifications{Push: true}}, k.Account); diff != "" {
 			t.Errorf("account (-want +got):\n%s", diff)
 		}
 		if k.Member != nil {

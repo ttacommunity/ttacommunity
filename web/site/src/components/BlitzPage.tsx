@@ -9,6 +9,7 @@ import { EDITION_COLUMNS, ENTRANT_COLUMNS, TIE_BREAKS, UNPLAYED_NOTE, editionHre
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { nextSort, type Sort } from '@ttac/shared/sort';
 import Sheet from '@ttac/shared/Sheet';
+import type { Opener } from '@ttac/shared/modal';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab } from '@ttac/shared/tabs';
 import { BLITZ_GAME_COLUMNS, asksToSignIn, blitzGames, knockoutRule, editionViews, notPlaying, openingView, placeLabel, placingNote, standingsTitle, pairingNotes, ratingText, resultsUpdated, roundOptions, splitRounds, type BlitzGamesFilter, type EditionView } from '../lib/blitz';
@@ -17,6 +18,7 @@ import { yourRow, type MyBlitz } from '../lib/your-blitz';
 import { TTA_DISCORD } from '../lib/links';
 import SignInNote from './SignInNote';
 import SignUpBox from './SignUpBox';
+import BlitzAlertsSheet from './BlitzAlertsSheet';
 import type { YourRow } from '../lib/blitz';
 import { gamesTag, type GamesColumn } from '../lib/games-table';
 import GamesTable from './GamesTable';
@@ -126,6 +128,7 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
   const [mine, setMine] = useState<MyBlitz | null | undefined>(undefined);
   // The dialog opens at its top from the header, or at "How ties are broken" from the standings.
   const [howPaired, setHowPaired] = useState<{ opener: HTMLElement; at: 'top' | 'ties' } | null>(null);
+  const [joined, setJoined] = useState<{ opener: Opener; waiting: boolean } | null>(null);
   // After the player's own change, read past the browser's cached copy, so the page shows it.
   const load = useKeptFound(JSON.stringify([slug, edition, asked]), () => blitzEdition(apiUrl, slug, edition, asked > 0 ? revalidating() : fetch));
   if (load.kind === 'missing') {
@@ -174,7 +177,17 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
       </PageHeader>
       {howPaired !== null && <HowPairedDialog ed={ed} opener={howPaired.opener} at={howPaired.at} onClose={() => setHowPaired(null)} />}
       <Panels>
-        <SignUpBox apiUrl={apiUrl} tournament={slug} season={edition} signUps={ed.sign_ups} entered={ed.entrants.length} paired={ed.rounds.length > 0} onChanged={() => setAsked((n) => n + 1)} />
+        <SignUpBox
+          apiUrl={apiUrl}
+          tournament={slug}
+          season={edition}
+          signUps={ed.sign_ups}
+          entered={ed.entrants.length}
+          paired={ed.rounds.length > 0}
+          onChanged={() => setAsked((n) => n + 1)}
+          onJoined={(opener, waiting) => setJoined({ opener, waiting })}
+        />
+        {joined !== null && <BlitzAlertsSheet apiUrl={apiUrl} opener={joined.opener} waiting={joined.waiting} onClose={() => setJoined(null)} />}
         {ed.rounds.length === 0 && ed.sign_ups.state === 'closed' && (
           <Panel id="blitz-not-started" title={tr('Pairing not started')}>
             <p className="blitz-intro">{tr("Round 1's pairings, the results and the standings appear here once the organisers publish them.")}</p>

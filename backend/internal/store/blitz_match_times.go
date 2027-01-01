@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -92,8 +93,8 @@ func blitzMatchTimes(ctx context.Context, db conn, rounds []int64) (map[int64]Bl
 // BlitzTimeNotice is one player to tell of their opponent's latest answer about their match's time: the opponent
 // proposed a time (with a message, "" for none) or, when Agreed, accepted theirs. It carries the edition (its
 // series' slug and name, and label) and round, the opponent's name, and how to write to the player: their
-// language ("" for none chosen) and zone, and where to reach them (an email address, a Discord id if they chose
-// Pulse's Discord alerts, and devices if they chose its push alerts; each empty for none).
+// language ("" for none chosen) and zone, and where to reach them by the blitz alerts they chose (an email address
+// with the token its unsubscribe link carries, a Discord id and devices; each empty for none).
 type BlitzTimeNotice struct {
 	MatchID, MemberID   int64
 	Slug, Name, Edition string
@@ -103,13 +104,13 @@ type BlitzTimeNotice struct {
 	Message             string
 	Agreed              bool
 	Language, Zone      string
-	Email               string
+	Email, Unsubscribe  string
 	DiscordUserID       string
 	PushTargets         []PulsePushTarget
 }
 
 // ClaimBlitzTimeNotices marks at now each match's time its other player was not told of as told, once, and returns
-// a notice for each still to be played at a time ahead of now.
+// a notice for each still to be played at a time ahead of now whose player left a way to reach them on.
 func (a *AdminStore) ClaimBlitzTimeNotices(ctx context.Context, now time.Time) ([]BlitzTimeNotice, error) {
 	var notices []BlitzTimeNotice
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
@@ -121,12 +122,14 @@ func (a *AdminStore) ClaimBlitzTimeNotices(ctx context.Context, now time.Time) (
 				          mt.proposed_by, CASE WHEN mt.proposed_by = m.entry_a THEN m.entry_b ELSE m.entry_a END AS other)
 			SELECT k.match_id, x.member_id, s.slug, s.name, t.label, r.number, mf.tta_name, k.starts_at, k.message, k.agreed,
 			       coalesce(ac.language, ''), mx.zone,
-			       coalesce((SELECT l.subject FROM logins l WHERE l.account_id = ac.account_id AND l.provider = 'email'
-			                 ORDER BY l.signed_in_at DESC NULLS LAST, l.login_id DESC LIMIT 1), ''),
-			       CASE WHEN pref.notify_discord THEN coalesce((
+			       CASE WHEN ac.blitz_email THEN coalesce((
+			           SELECT l.subject FROM logins l WHERE l.account_id = ac.account_id AND l.provider = 'email'
+			           ORDER BY l.signed_in_at DESC NULLS LAST, l.login_id DESC LIMIT 1), '') ELSE '' END,
+			       coalesce(ac.unsubscribe_token::text, ''),
+			       CASE WHEN ac.blitz_discord THEN coalesce((
 			           SELECT l.subject FROM logins l WHERE l.account_id = ac.account_id AND l.provider = 'discord'
 			           ORDER BY l.signed_in_at DESC NULLS LAST, l.login_id DESC LIMIT 1), '') ELSE '' END,
-			       coalesce(pref.notify_push, false)
+			       coalesce(ac.blitz_push, false)
 			FROM marked k
 			JOIN blitz_entries x ON x.entry_id = CASE WHEN k.agreed THEN k.proposed_by ELSE k.other END
 			JOIN blitz_entries xf ON xf.entry_id = CASE WHEN k.agreed THEN k.other ELSE k.proposed_by END
@@ -134,7 +137,6 @@ func (a *AdminStore) ClaimBlitzTimeNotices(ctx context.Context, now time.Time) (
 			JOIN blitz_rounds r ON r.round_id = k.round_id
 			JOIN tournaments t ON t.tournament_id = r.tournament_id JOIN series s ON s.series_id = t.series_id
 			LEFT JOIN accounts ac ON ac.member_id = x.member_id
-			LEFT JOIN pulse_preferences pref ON pref.member_id = x.member_id
 			WHERE k.result IS NULL AND k.entry_b IS NOT NULL AND k.starts_at > $1
 			ORDER BY k.match_id`, now)
 		if err != nil {
@@ -145,7 +147,7 @@ func (a *AdminStore) ClaimBlitzTimeNotices(ctx context.Context, now time.Time) (
 		var n BlitzTimeNotice
 		var wantsPush bool
 		if _, err := pgx.ForEachRow(rows, []any{&n.MatchID, &n.MemberID, &n.Slug, &n.Name, &n.Edition, &n.Round, &n.From, &n.StartsAt,
-			&n.Message, &n.Agreed, &n.Language, &n.Zone, &n.Email, &n.DiscordUserID, &wantsPush}, func() error {
+			&n.Message, &n.Agreed, &n.Language, &n.Zone, &n.Email, &n.Unsubscribe, &n.DiscordUserID, &wantsPush}, func() error {
 			if wantsPush {
 				push = append(push, n.MemberID)
 				byMember[n.MemberID] = append(byMember[n.MemberID], len(notices))
@@ -169,5 +171,5 @@ func (a *AdminStore) ClaimBlitzTimeNotices(ctx context.Context, now time.Time) (
 	if err != nil {
 		return nil, err
 	}
-	return notices, nil
+	return slices.DeleteFunc(notices, func(n BlitzTimeNotice) bool { return n.Email == "" && n.DiscordUserID == "" && len(n.PushTargets) == 0 }), nil
 }

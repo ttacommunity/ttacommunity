@@ -372,7 +372,7 @@ func TestThePlayersWhoChoseAlertsAreToldOnceWhenTheirGameIsStarting(t *testing.T
 		JOIN blitz_entries xb ON xb.entry_id = bm.entry_b WHERE bm.match_id = $1`, matches[0]).Scan(&annID, &bobID); err != nil {
 		t.Fatalf("reading the match's members: %v", err)
 	}
-	if _, err := a.pool.Exec(ctx, "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", annID); err != nil {
+	if _, err := a.pool.Exec(ctx, "UPDATE accounts SET blitz_push = true WHERE member_id = $1", annID); err != nil {
 		t.Fatalf("Ann's preferences: %v", err)
 	}
 	if _, err := a.pool.Exec(ctx, "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",
@@ -411,7 +411,7 @@ func TestAPlayerWhoChoseAlertsIsToldOnceWhenTheirOpponentIsReady(t *testing.T) {
 		WHERE bm.match_id = $1`, matches[0]).Scan(&annID); err != nil {
 		t.Fatalf("reading Ann's member: %v", err)
 	}
-	if _, err := a.pool.Exec(ctx, "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", annID); err != nil {
+	if _, err := a.pool.Exec(ctx, "UPDATE accounts SET blitz_push = true WHERE member_id = $1", annID); err != nil {
 		t.Fatalf("Ann's preferences: %v", err)
 	}
 	if _, err := a.pool.Exec(ctx, "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",

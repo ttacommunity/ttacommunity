@@ -1,7 +1,8 @@
 /** The sign-up box any tournament page places: how many have signed up and when sign-ups close, then signing in, signing up (with a TTA username when the account is not linked), joining or leaving the waiting list, or withdrawing. It shows itself while sign-ups are not closed, or to a player on the waiting list or whose sign-up waits for a link. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
-import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react';
+import type { Opener } from '@ttac/shared/modal';
 import { viewerZone } from '@ttac/shared/time';
 import { browserStorage } from '@ttac/shared/storage';
 import Note from '@ttac/shared/Note';
@@ -25,10 +26,12 @@ type Props = {
   paired: boolean;
   /** Called after the player signs up or withdraws, so the page reads the tournament again. */
   onChanged: () => void;
+  /** Called once the player has signed up or joined the waiting list with a button, with what takes the focus back (the box's button then) and whether it was the list. */
+  onJoined?: (opener: Opener, waiting: boolean) => void;
 };
 
 /** SignUpBox reads the viewer's sign-up for the tournament and shows the box for it. */
-export default function SignUpBox({ apiUrl, tournament, season, signUps, entered, paired, onChanged }: Props) {
+export default function SignUpBox({ apiUrl, tournament, season, signUps, entered, paired, onChanged, onJoined }: Props) {
   const [mine, setMine] = useState<MySignUp | null | undefined>(undefined);
   const [searching, setSearching] = useState(false);
   const players = usePlayerSearch(apiUrl, searching);
@@ -50,6 +53,7 @@ export default function SignUpBox({ apiUrl, tournament, season, signUps, entered
       count={countLine(entered, signUps)}
       closes={closesLine(signUps, viewerZone())}
       onEnter={async () => after(await signUp(apiUrl, tournament, season, null))}
+      onJoined={onJoined}
       onGiveName={async (name) => after(await signUp(apiUrl, tournament, season, name))}
       onWithdraw={async () => after(await withdraw(apiUrl, tournament, season))}
       players={players}
@@ -64,6 +68,7 @@ type PanelProps = {
   closes: string | null;
   /** Each answers null when done, or why it was refused. */
   onEnter: () => Promise<string | null>;
+  onJoined?: (opener: Opener, waiting: boolean) => void;
   onGiveName: (name: string) => Promise<string | null>;
   onWithdraw: () => Promise<string | null>;
   /** The players the username field suggests, and the call asking for them once someone uses it. */
@@ -72,34 +77,47 @@ type PanelProps = {
 };
 
 /** SignUpPanel is the box as box says, with what to do in it; the page's SignUpBox gives it the viewer's sign-up. */
-export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdraw, players, onSearch }: PanelProps) {
+export function SignUpPanel({ box, count, closes, onEnter, onJoined, onGiveName, onWithdraw, players, onSearch }: PanelProps) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const panel = useRef<HTMLElement>(null);
   if (box.kind === 'hidden') return null;
   const act = async (go: () => Promise<string | null>) => {
     setBusy(true);
-    setRefused(await go());
+    const why = await go();
+    setRefused(why);
     setBusy(false);
+    return why === null;
+  };
+  // The button pressed is gone once the player is in, so the focus goes back to the box's button by then.
+  const back: Opener = {
+    get isConnected() {
+      return panel.current?.isConnected === true;
+    },
+    focus: () => panel.current?.querySelector<HTMLElement>('button')?.focus(),
+  };
+  const join = async (waiting: boolean) => {
+    if (await act(onEnter)) onJoined?.(back, waiting);
   };
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     void act(() => onGiveName(name));
   };
   return (
-    <Panel icon="✍️" title={tr('Sign up')} subtitle={count}>
+    <Panel icon="✍️" title={tr('Sign up')} subtitle={count} ref={panel}>
       {closes !== null && <p className="sign-up-closes">{closes}</p>}
       {box.kind === 'sign-in' && <SignInNote lead={tr('Want to play?')} text="<1>Sign in</1> to sign up." />}
       {box.kind === 'connect-cge' && (
         <Note><Tr text="Games are started for your CGE account: connect it on <1>your account page</1> to sign up." parts={[(words) => <a href="/account/#sign-in">{words}</a>]} /></Note>
       )}
       {box.kind === 'enter' && (
-        <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onEnter)}>
+        <button type="button" className="btn-antique" disabled={busy} onClick={() => void join(false)}>
           {tr('Sign up')}
         </button>
       )}
       {box.kind === 'join-list' && (
-        <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onEnter)}>
+        <button type="button" className="btn-antique" disabled={busy} onClick={() => void join(true)}>
           {tr('Join the waiting list')}
         </button>
       )}

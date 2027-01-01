@@ -30,3 +30,6 @@
 "Blitz time","{player} wrote: {message}","","{player} a écrit : {message}","","",""
 "Blitz time","Accept it or propose another time on the site:","","Acceptez-le ou proposez un autre horaire sur le site :","","",""
 "Blitz time","See your game on the site:","","Voir votre partie sur le site :","","",""
+"Blitz emails","You get this email because you play in {where}.","","Vous recevez cet e-mail car vous jouez dans {where}.","","",""
+"Blitz emails","To stop blitz emails, open this link:","","Pour ne plus recevoir les e-mails de blitz, ouvrez ce lien :","","",""
+"Blitz emails","Choose how you hear of your blitz games on your account page:","","Choisissez comment être prévenu de vos parties de blitz sur la page de votre compte :","","",""

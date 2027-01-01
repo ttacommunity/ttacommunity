@@ -65,7 +65,8 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 	}
 	d := MyData{
 		Account: MyDataAccount{CreatedAt: a.CreatedAt, Country: nullableText(a.Country), Zone: nullableText(a.Zone), LinkedAt: a.LinkedAt, AutoLink: a.AutoLink,
-			RatingDecimals: RatingDecimals(a.RatingDecimals), RatingDelta: keptDelta, Language: languageOrNull(a.Language)},
+			RatingDecimals: RatingDecimals(a.RatingDecimals), RatingDelta: keptDelta, Language: languageOrNull(a.Language),
+			BlitzEmail: a.Blitz.Email, BlitzDiscord: a.Blitz.Discord, BlitzPush: a.Blitz.Push},
 		Logins: make([]MyDataLogin, len(k.Logins)), SignUps: make([]MyDataSignUp, len(k.SignUps)),
 		Sessions: make([]MyDataSession, len(k.Sessions)), EmailLinks: make([]MyDataEmailLink, len(k.EmailLinks)),
 		Feedback: myFeedback(k.Feedback),

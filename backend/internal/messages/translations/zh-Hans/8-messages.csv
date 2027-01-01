@@ -30,3 +30,6 @@
 "Blitz time","{player} wrote: {message}","","{player} 写道：{message}","","",""
 "Blitz time","Accept it or propose another time on the site:","","在网站上接受或提议其他时间：","","",""
 "Blitz time","See your game on the site:","","在网站上查看你的对局：","","",""
+"Blitz emails","You get this email because you play in {where}.","","你收到这封邮件，是因为你正在参加 {where}。","","",""
+"Blitz emails","To stop blitz emails, open this link:","","如需停止接收闪电战邮件，请打开此链接：","","",""
+"Blitz emails","Choose how you hear of your blitz games on your account page:","","在你的账户页面选择闪电战对局的通知方式：","","",""

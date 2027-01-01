@@ -5507,6 +5507,25 @@ type BlitzMatchChange struct {
 	B *int64 `json:"b,omitempty"`
 }
 
+// BlitzNotifications How a player hears of their blitz games
+type BlitzNotifications struct {
+	// Discord By a Discord message from our bot
+	Discord bool `json:"discord"`
+
+	// Email By email, to their email sign-in
+	Email bool `json:"email"`
+
+	// Push On their devices
+	Push bool `json:"push"`
+}
+
+// BlitzNotificationsChange defines model for BlitzNotificationsChange.
+type BlitzNotificationsChange struct {
+	Discord *bool `json:"discord,omitempty"`
+	Email   *bool `json:"email,omitempty"`
+	Push    *bool `json:"push,omitempty"`
+}
+
 // BlitzOpponent defines model for BlitzOpponent.
 type BlitzOpponent struct {
 	// Opponent The entrant chosen
@@ -8419,6 +8438,15 @@ type MyData struct {
 type MyDataAccount struct {
 	// AutoLink Whether a sign-in may link the account by a matching Discord name or email; off once an admin unlinked it
 	AutoLink bool `json:"auto_link"`
+
+	// BlitzDiscord Whether their blitz games are told by a Discord message
+	BlitzDiscord bool `json:"blitz_discord"`
+
+	// BlitzEmail Whether their blitz games are told to their email sign-in
+	BlitzEmail bool `json:"blitz_email"`
+
+	// BlitzPush Whether their blitz games are told on their devices
+	BlitzPush bool `json:"blitz_push"`
 
 	// Country The country given before a link, as a two-letter ISO code; null when none (a link moves it to the member)
 	Country   *string   `json:"country"`
@@ -11565,6 +11593,11 @@ type TwitchSubscriptionState struct {
 	Type string `json:"type"`
 }
 
+// UnsubscribeToken defines model for UnsubscribeToken.
+type UnsubscribeToken struct {
+	Token string `json:"token"`
+}
+
 // UpdateCardSpriteRequest defines model for UpdateCardSpriteRequest.
 type UpdateCardSpriteRequest struct {
 	CardId string `json:"card_id"`
@@ -12886,8 +12919,14 @@ type SendEmailSignInJSONRequestBody = EmailSignInAsk
 // FinishEmailSignInJSONRequestBody defines body for FinishEmailSignIn for application/json ContentType.
 type FinishEmailSignInJSONRequestBody = EmailSignInToken
 
+// UnsubscribeBlitzEmailsJSONRequestBody defines body for UnsubscribeBlitzEmails for application/json ContentType.
+type UnsubscribeBlitzEmailsJSONRequestBody = UnsubscribeToken
+
 // AnswerDiscordInteractionJSONRequestBody defines body for AnswerDiscordInteraction for application/json ContentType.
 type AnswerDiscordInteractionJSONRequestBody = DiscordInteraction
+
+// PatchMyBlitzNotificationsJSONRequestBody defines body for PatchMyBlitzNotifications for application/json ContentType.
+type PatchMyBlitzNotificationsJSONRequestBody = BlitzNotificationsChange
 
 // PostMyBlitzBestOfJSONRequestBody defines body for PostMyBlitzBestOf for application/json ContentType.
 type PostMyBlitzBestOfJSONRequestBody = BlitzBestOfAnswer
@@ -13548,6 +13587,9 @@ type ServerInterface interface {
 	// FinishEmailSignIn Open an emailed link
 	// (POST /v1/auth/email/finish)
 	FinishEmailSignIn(w http.ResponseWriter, r *http.Request)
+	// UnsubscribeBlitzEmails Stop blitz emails from an email's link
+	// (POST /v1/auth/email/unsubscribe)
+	UnsubscribeBlitzEmails(w http.ResponseWriter, r *http.Request)
 	// StartGoogleSignIn Start signing in with Google
 	// (GET /v1/auth/google)
 	StartGoogleSignIn(w http.ResponseWriter, r *http.Request, params StartGoogleSignInParams)
@@ -13563,6 +13605,9 @@ type ServerInterface interface {
 	// SignOut Sign out on this browser
 	// (POST /v1/auth/sign-out)
 	SignOut(w http.ResponseWriter, r *http.Request)
+	// UnsubscribeBlitzEmailsInOneClick Stop blitz emails from a mail app's unsubscribe button
+	// (POST /v1/auth/unsubscribe/{token})
+	UnsubscribeBlitzEmailsInOneClick(w http.ResponseWriter, r *http.Request, token string)
 	// GetBlitzEditions Every edition of the blitz tournaments shown on the site
 	// (GET /v1/blitz)
 	GetBlitzEditions(w http.ResponseWriter, r *http.Request)
@@ -13623,6 +13668,12 @@ type ServerInterface interface {
 	// GetMe The signed-in player
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetMyBlitzNotifications How you hear of your blitz games
+	// (GET /v1/me/blitz/notifications)
+	GetMyBlitzNotifications(w http.ResponseWriter, r *http.Request)
+	// PatchMyBlitzNotifications Change how you hear of your blitz games
+	// (PATCH /v1/me/blitz/notifications)
+	PatchMyBlitzNotifications(w http.ResponseWriter, r *http.Request)
 	// GetMyBlitzMatch Your match in a blitz edition's latest round, and what you may do with it
 	// (GET /v1/me/blitz/{tournament}/{edition})
 	GetMyBlitzMatch(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
@@ -19602,6 +19653,20 @@ func (siw *ServerInterfaceWrapper) FinishEmailSignIn(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// UnsubscribeBlitzEmails operation middleware
+func (siw *ServerInterfaceWrapper) UnsubscribeBlitzEmails(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnsubscribeBlitzEmails(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // StartGoogleSignIn operation middleware
 func (siw *ServerInterfaceWrapper) StartGoogleSignIn(w http.ResponseWriter, r *http.Request) {
 
@@ -19817,6 +19882,32 @@ func (siw *ServerInterfaceWrapper) SignOut(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SignOut(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnsubscribeBlitzEmailsInOneClick operation middleware
+func (siw *ServerInterfaceWrapper) UnsubscribeBlitzEmailsInOneClick(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnsubscribeBlitzEmailsInOneClick(w, r, token)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20569,6 +20660,34 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyBlitzNotifications operation middleware
+func (siw *ServerInterfaceWrapper) GetMyBlitzNotifications(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyBlitzNotifications(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchMyBlitzNotifications operation middleware
+func (siw *ServerInterfaceWrapper) PatchMyBlitzNotifications(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchMyBlitzNotifications(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24676,6 +24795,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/data", wrapper.GetMyData)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/details", wrapper.PatchMyDetails)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.PatchMyPreferences)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/blitz/notifications", wrapper.GetMyBlitzNotifications)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/blitz/notifications", wrapper.PatchMyBlitzNotifications)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/email/unsubscribe", wrapper.UnsubscribeBlitzEmails)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/unsubscribe/{token}", wrapper.UnsubscribeBlitzEmailsInOneClick)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/logins/email", wrapper.PostMyEmailLogin)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/logins/{provider}", wrapper.DeleteMyLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse", wrapper.GetPulseState)
@@ -44556,6 +44679,78 @@ func (response FinishEmailSignIn503JSONResponse) VisitFinishEmailSignInResponse(
 	return err
 }
 
+type UnsubscribeBlitzEmailsRequestObject struct {
+	Body *UnsubscribeBlitzEmailsJSONRequestBody
+}
+
+type UnsubscribeBlitzEmailsResponseObject interface {
+	VisitUnsubscribeBlitzEmailsResponse(w http.ResponseWriter) error
+}
+
+type UnsubscribeBlitzEmails204Response struct {
+}
+
+func (response UnsubscribeBlitzEmails204Response) VisitUnsubscribeBlitzEmailsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnsubscribeBlitzEmails400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UnsubscribeBlitzEmails400JSONResponse) VisitUnsubscribeBlitzEmailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnsubscribeBlitzEmails403JSONResponse struct{ NotFromSiteJSONResponse }
+
+func (response UnsubscribeBlitzEmails403JSONResponse) VisitUnsubscribeBlitzEmailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFromSiteJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnsubscribeBlitzEmails404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UnsubscribeBlitzEmails404JSONResponse) VisitUnsubscribeBlitzEmailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StartGoogleSignInRequestObject struct {
 	Params StartGoogleSignInParams
 }
@@ -44809,6 +45004,43 @@ func (response SignOut403JSONResponse) VisitSignOutResponse(w http.ResponseWrite
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnsubscribeBlitzEmailsInOneClickRequestObject struct {
+	Token string `json:"token"`
+}
+
+type UnsubscribeBlitzEmailsInOneClickResponseObject interface {
+	VisitUnsubscribeBlitzEmailsInOneClickResponse(w http.ResponseWriter) error
+}
+
+type UnsubscribeBlitzEmailsInOneClick200Response struct {
+}
+
+func (response UnsubscribeBlitzEmailsInOneClick200Response) VisitUnsubscribeBlitzEmailsInOneClickResponse(w http.ResponseWriter) error {
+	w.WriteHeader(200)
+	return nil
+}
+
+type UnsubscribeBlitzEmailsInOneClick404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UnsubscribeBlitzEmailsInOneClick404JSONResponse) VisitUnsubscribeBlitzEmailsInOneClickResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -45900,6 +46132,154 @@ func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 		w.Header().Set("Cache-Control", v)
 	}
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyBlitzNotificationsRequestObject struct {
+}
+
+type GetMyBlitzNotificationsResponseObject interface {
+	VisitGetMyBlitzNotificationsResponse(w http.ResponseWriter) error
+}
+
+type GetMyBlitzNotifications200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyBlitzNotifications200JSONResponse struct {
+	Body    BlitzNotifications
+	Headers GetMyBlitzNotifications200ResponseHeaders
+}
+
+func (response GetMyBlitzNotifications200JSONResponse) VisitGetMyBlitzNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyBlitzNotifications401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyBlitzNotifications401JSONResponse) VisitGetMyBlitzNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyBlitzNotificationsRequestObject struct {
+	Body *PatchMyBlitzNotificationsJSONRequestBody
+}
+
+type PatchMyBlitzNotificationsResponseObject interface {
+	VisitPatchMyBlitzNotificationsResponse(w http.ResponseWriter) error
+}
+
+type PatchMyBlitzNotifications200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PatchMyBlitzNotifications200JSONResponse struct {
+	Body    BlitzNotifications
+	Headers PatchMyBlitzNotifications200ResponseHeaders
+}
+
+func (response PatchMyBlitzNotifications200JSONResponse) VisitPatchMyBlitzNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyBlitzNotifications400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PatchMyBlitzNotifications400JSONResponse) VisitPatchMyBlitzNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyBlitzNotifications401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PatchMyBlitzNotifications401JSONResponse) VisitPatchMyBlitzNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyBlitzNotifications403JSONResponse struct{ NotFromSiteJSONResponse }
+
+func (response PatchMyBlitzNotifications403JSONResponse) VisitPatchMyBlitzNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFromSiteJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -54851,6 +55231,9 @@ type StrictServerInterface interface {
 	// FinishEmailSignIn Open an emailed link
 	// (POST /v1/auth/email/finish)
 	FinishEmailSignIn(ctx context.Context, request FinishEmailSignInRequestObject) (FinishEmailSignInResponseObject, error)
+	// UnsubscribeBlitzEmails Stop blitz emails from an email's link
+	// (POST /v1/auth/email/unsubscribe)
+	UnsubscribeBlitzEmails(ctx context.Context, request UnsubscribeBlitzEmailsRequestObject) (UnsubscribeBlitzEmailsResponseObject, error)
 	// StartGoogleSignIn Start signing in with Google
 	// (GET /v1/auth/google)
 	StartGoogleSignIn(ctx context.Context, request StartGoogleSignInRequestObject) (StartGoogleSignInResponseObject, error)
@@ -54866,6 +55249,9 @@ type StrictServerInterface interface {
 	// SignOut Sign out on this browser
 	// (POST /v1/auth/sign-out)
 	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
+	// UnsubscribeBlitzEmailsInOneClick Stop blitz emails from a mail app's unsubscribe button
+	// (POST /v1/auth/unsubscribe/{token})
+	UnsubscribeBlitzEmailsInOneClick(ctx context.Context, request UnsubscribeBlitzEmailsInOneClickRequestObject) (UnsubscribeBlitzEmailsInOneClickResponseObject, error)
 	// GetBlitzEditions Every edition of the blitz tournaments shown on the site
 	// (GET /v1/blitz)
 	GetBlitzEditions(ctx context.Context, request GetBlitzEditionsRequestObject) (GetBlitzEditionsResponseObject, error)
@@ -54926,6 +55312,12 @@ type StrictServerInterface interface {
 	// GetMe The signed-in player
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetMyBlitzNotifications How you hear of your blitz games
+	// (GET /v1/me/blitz/notifications)
+	GetMyBlitzNotifications(ctx context.Context, request GetMyBlitzNotificationsRequestObject) (GetMyBlitzNotificationsResponseObject, error)
+	// PatchMyBlitzNotifications Change how you hear of your blitz games
+	// (PATCH /v1/me/blitz/notifications)
+	PatchMyBlitzNotifications(ctx context.Context, request PatchMyBlitzNotificationsRequestObject) (PatchMyBlitzNotificationsResponseObject, error)
 	// GetMyBlitzMatch Your match in a blitz edition's latest round, and what you may do with it
 	// (GET /v1/me/blitz/{tournament}/{edition})
 	GetMyBlitzMatch(ctx context.Context, request GetMyBlitzMatchRequestObject) (GetMyBlitzMatchResponseObject, error)
@@ -60930,6 +61322,37 @@ func (sh *strictHandler) FinishEmailSignIn(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// UnsubscribeBlitzEmails operation middleware
+func (sh *strictHandler) UnsubscribeBlitzEmails(w http.ResponseWriter, r *http.Request) {
+	var request UnsubscribeBlitzEmailsRequestObject
+
+	var body UnsubscribeBlitzEmailsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnsubscribeBlitzEmails(ctx, request.(UnsubscribeBlitzEmailsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnsubscribeBlitzEmails")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnsubscribeBlitzEmailsResponseObject); ok {
+		if err := validResponse.VisitUnsubscribeBlitzEmailsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // StartGoogleSignIn operation middleware
 func (sh *strictHandler) StartGoogleSignIn(w http.ResponseWriter, r *http.Request, params StartGoogleSignInParams) {
 	var request StartGoogleSignInRequestObject
@@ -61051,6 +61474,32 @@ func (sh *strictHandler) SignOut(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SignOutResponseObject); ok {
 		if err := validResponse.VisitSignOutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnsubscribeBlitzEmailsInOneClick operation middleware
+func (sh *strictHandler) UnsubscribeBlitzEmailsInOneClick(w http.ResponseWriter, r *http.Request, token string) {
+	var request UnsubscribeBlitzEmailsInOneClickRequestObject
+
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnsubscribeBlitzEmailsInOneClick(ctx, request.(UnsubscribeBlitzEmailsInOneClickRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnsubscribeBlitzEmailsInOneClick")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnsubscribeBlitzEmailsInOneClickResponseObject); ok {
+		if err := validResponse.VisitUnsubscribeBlitzEmailsInOneClickResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -61560,6 +62009,61 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyBlitzNotifications operation middleware
+func (sh *strictHandler) GetMyBlitzNotifications(w http.ResponseWriter, r *http.Request) {
+	var request GetMyBlitzNotificationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyBlitzNotifications(ctx, request.(GetMyBlitzNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyBlitzNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyBlitzNotificationsResponseObject); ok {
+		if err := validResponse.VisitGetMyBlitzNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchMyBlitzNotifications operation middleware
+func (sh *strictHandler) PatchMyBlitzNotifications(w http.ResponseWriter, r *http.Request) {
+	var request PatchMyBlitzNotificationsRequestObject
+
+	var body PatchMyBlitzNotificationsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PatchMyBlitzNotifications(ctx, request.(PatchMyBlitzNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchMyBlitzNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchMyBlitzNotificationsResponseObject); ok {
+		if err := validResponse.VisitPatchMyBlitzNotificationsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

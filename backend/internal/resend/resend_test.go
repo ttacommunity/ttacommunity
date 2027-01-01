@@ -64,13 +64,27 @@ func TestSendPostsTheMessageFromTheSender(t *testing.T) {
 	}
 }
 
-func TestSendLeavesOutAnEmptyHTML(t *testing.T) {
+func TestSendLeavesOutAnEmptyHTMLAndHeaders(t *testing.T) {
 	s, got := stub(t, http.StatusOK)
 	if err := client(t, s).Send(context.Background(), resend.Message{To: "player@example.test", Subject: "s", Text: "t"}); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if _, ok := got.body["html"]; ok {
-		t.Errorf("body = %v, want no html for a plain-text message", got.body)
+	for _, k := range []string{"html", "headers"} {
+		if _, ok := got.body[k]; ok {
+			t.Errorf("body = %v, want no %s for a plain-text message without headers", got.body, k)
+		}
+	}
+}
+
+func TestSendAddsTheMessagesHeaders(t *testing.T) {
+	s, got := stub(t, http.StatusOK)
+	m := resend.Message{To: "player@example.test", Subject: "s", Text: "t", Headers: map[string]string{"List-Unsubscribe": "<https://api.example.test/off>"}}
+	if err := client(t, s).Send(context.Background(), m); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	headers, _ := got.body["headers"].(map[string]any)
+	if headers["List-Unsubscribe"] != "<https://api.example.test/off>" {
+		t.Errorf("body headers = %v, want List-Unsubscribe", got.body["headers"])
 	}
 }
 

@@ -41,6 +41,9 @@ type fakeSignIns struct {
 	mails    []string
 	// reportErr, when set, is what blitz reports, confirmations and flags answer (blitz_reports_test.go).
 	reportErr error
+	// blitzNotify is every account's blitz switches; unsubscribed counts the emails' links that stopped them.
+	blitzNotify  store.BlitzNotifications
+	unsubscribed int
 	// matchTime is the latest time proposed for any blitz match a player reads.
 	matchTime *store.BlitzMatchTime
 	// readyStarts is whether a player's ready starts their game, as both are then ready.

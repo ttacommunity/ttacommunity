@@ -30,3 +30,6 @@
 "Blitz time","{player} wrote: {message}","The opponent's message, in a Discord message or a browser notice"
 "Blitz time","Accept it or propose another time on the site:","Before a link to the game"
 "Blitz time","See your game on the site:","Before a link to the game"
+"Blitz emails","You get this email because you play in {where}.","At the foot of a blitz email; {where} is the tournament and round"
+"Blitz emails","To stop blitz emails, open this link:","Before the email's unsubscribe link"
+"Blitz emails","Choose how you hear of your blitz games on your account page:","Before a link to the account's notification settings"

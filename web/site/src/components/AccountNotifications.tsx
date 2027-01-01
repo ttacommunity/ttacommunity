@@ -1,17 +1,33 @@
-/** The account page's notification settings: this device and the player's devices, then what they are told about, by News, and TTA Pulse and blitz. */
+/** The account page's notification settings: this device and the player's devices, then what they are told about, by News, TTA Pulse and blitz. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import Inset from '@ttac/shared/Inset';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PushDevice from './PushDevice';
 import MyPushDevices from './MyPushDevices';
 import NewsPushOption from './NewsPushOption';
 import PulseAlertOptions from './PulseAlertOptions';
+import BlitzAlertOptions from './BlitzAlertOptions';
+import type { Me } from '../lib/account';
+import { BLITZ_ALERTS_COVER } from '../lib/blitz-alerts';
+import { fetchMyPulseDiscord, type PulseDiscordStatus } from '../lib/pulse';
 
-/** AccountNotifications shows the settings; the Pulse and blitz ones once the player's sign-in is linked to their TTA username. */
-export default function AccountNotifications({ apiUrl, linked }: { apiUrl: string; linked: boolean }) {
+/** AccountNotifications shows the settings; the Pulse and blitz ones once the player's sign-in is linked to their TTA username, which both read the player's standing with the official Discord for, once. */
+export default function AccountNotifications({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked: boolean }) {
   const [switchRound, setSwitchRound] = useState(0);
   const [listRound, setListRound] = useState(0);
+  const [discord, setDiscord] = useState<PulseDiscordStatus | null>(null);
+  useEffect(() => {
+    if (!linked) return;
+    let live = true;
+    void fetchMyPulseDiscord(apiUrl).then((s) => live && setDiscord(s));
+    return () => {
+      live = false;
+    };
+  }, [apiUrl, linked]);
+  const unlinked = (
+    <Inset form="line"><Tr text="These show once your sign-in is linked to your TTA username: connect your CGE account in <1>Sign-in &amp; details</1>." parts={[(words) => <a href="#sign-in">{words}</a>]} /></Inset>
+  );
   return (
     <section id="account-notifications">
       <section className="account-notice-group">
@@ -26,13 +42,14 @@ export default function AccountNotifications({ apiUrl, linked }: { apiUrl: strin
       <NewsPushOption apiUrl={apiUrl} />
       </section>
       <section className="account-notice-group">
-      <h2>{tr('TTA Pulse and blitz')}</h2>
-      <p className="account-muted">{tr("Pulse's ready checks, and for a blitz game this site starts, when your opponent is ready and when the game starts.")}</p>
-      {linked ? (
-        <PulseAlertOptions apiUrl={apiUrl} />
-      ) : (
-        <Inset form="line"><Tr text="These show once your sign-in is linked to your TTA username: connect your CGE account in <1>Sign-in &amp; details</1>." parts={[(words) => <a href="#sign-in">{words}</a>]} /></Inset>
-      )}
+      <h2>TTA Pulse</h2>
+      <p className="account-muted">{tr("Pulse's ready checks.")}</p>
+      {linked ? <PulseAlertOptions apiUrl={apiUrl} status={discord} /> : unlinked}
+      </section>
+      <section className="account-notice-group">
+      <h2>{tr('Blitz')}</h2>
+      <p className="account-muted">{BLITZ_ALERTS_COVER()}</p>
+      {linked ? <BlitzAlertOptions apiUrl={apiUrl} me={me} discord={discord} /> : unlinked}
       </section>
     </section>
   );
