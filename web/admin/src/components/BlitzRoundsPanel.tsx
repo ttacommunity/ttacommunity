@@ -10,7 +10,7 @@ import * as req from '../lib/admin-requests';
 import { type AdminBlitzEntrant } from '../lib/blitz-page';
 import { publishWarning } from '../lib/blitz-deadlines';
 import { outcomeOf, refused, shownAt, succeeded } from '../lib/outcome';
-import { pairName, asChanges, byeTakers, canSwapOpponents, choiceNote, gameView, matchView, canDeleteRound, canResetEdition, decidedOnly, hiddenNote, matchColumns, nextPairing, type MatchColumn, resetsOf, newestFirst, openRound, pairAction, pairCounts, partnersFor, reconcilePending, replaceableSide, samePairs, shownAfter, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzMatch, type AdminBlitzRound, type Pending } from '../lib/blitz-rounds';
+import { pairName, asChanges, byeTakers, canSwapOpponents, choiceNote, gameView, matchView, canDeleteRound, canResetEdition, decidedOnly, hiddenNote, matchColumns, nextPairing, type MatchColumn, resetsOf, newestFirst, openRound, pairAction, pairCounts, partnersFor, reconcilePending, replaceableSide, samePairs, shownAfter, unpaired, timeNote, unsavedMatch, zoneGapLabel, type AdminBlitzMatch, type AdminBlitzRound, type Pending } from '../lib/blitz-rounds';
 import InfoTip from './InfoTip';
 import Notice, { NoticeRow } from './Notice';
 import Note from '@ttac/shared/Note';
@@ -390,6 +390,7 @@ export function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) 
                               ))}
                             {m.ruling !== '' && <span className="row-detail muted">{m.ruling}</span>}
                             {m.proposed_by !== null && <span className="row-detail muted">{nameOf(m.proposed_by)} proposes best of 3</span>}
+                            {m.time !== null && <span className="row-detail muted">{timeNote(m.time, nameOf, viewerZone())}</span>}
                           </td>
                           <td className="run-buttons">
                             {m.b !== null && m.id !== 0 && !changed(r) && (

@@ -29,7 +29,7 @@ var ErrBlitzBestOfClosed = errors.New("the match's games are settled: best of 3 
 // withdrawing a proposal that is not there to answer.
 var ErrBadBlitzBestOf = errors.New("propose best of 3, or accept or decline the opponent's proposal, or withdraw your own")
 
-// answerError turns what answer_blitz_best_of, blitz_ready and choose_blitz_opponent answer into an error, nil for want.
+// answerError turns what answer_blitz_best_of, blitz_ready, choose_blitz_opponent and set_blitz_match_time answer into an error, nil for want.
 func answerError(got, want string) error {
 	switch got {
 	case want:
@@ -66,6 +66,14 @@ func answerError(got, want string) error {
 		return ErrBadBlitzChoice
 	case "started":
 		return ErrBlitzGameStarted
+	case "decided":
+		return ErrBlitzTimeDecided
+	case "past":
+		return ErrBlitzTimePast
+	case "changed":
+		return ErrBlitzTimeChanged
+	case "bad-time":
+		return ErrBadBlitzTime
 	}
 	return fmt.Errorf("unexpected answer %q", got)
 }

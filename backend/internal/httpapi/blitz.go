@@ -191,7 +191,7 @@ func (s *server) GetBlitzEdition(ctx context.Context, req GetBlitzEditionRequest
 		for j, m := range r.Matches {
 			a := named[m.A]
 			pm := BlitzPublicMatch{A: a.Name, ARating: rating(a), Result: blitzResult(m), Ruled: m.Ruling != "",
-				BestOf: m.BestOf, Games: publicGames(m), Live: liveGame(m.Live)}
+				BestOf: m.BestOf, Games: publicGames(m), Live: liveGame(m.Live), AgreedTime: m.AgreedTime}
 			if m.DecidedAt != nil && (body.ResultsUpdatedAt == nil || m.DecidedAt.After(*body.ResultsUpdatedAt)) {
 				body.ResultsUpdatedAt = new(*m.DecidedAt)
 			}

@@ -217,7 +217,7 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
             )}
           </Panel>
         )}
-        <YourBlitzGame apiUrl={apiUrl} slug={slug} edition={edition} onChanged={() => setAsked((n) => n + 1)} onSeen={setMine} />
+        <YourBlitzGame apiUrl={apiUrl} slug={slug} edition={edition} entrants={ed.entrants} onChanged={() => setAsked((n) => n + 1)} onSeen={setMine} />
           <SubTabs name={tr('Placings, pairings, standings and players')} label={tr('Show')} tabs={views.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(views, hash) ?? openingView(ed.rounds, ed.champion)} onChoose={setHash} />
       </Panels>
     </>
@@ -427,7 +427,7 @@ function PairingsPanel({ ed, rounds, you, signIn }: { ed: BlitzEdition; rounds: 
           </select>
         </label>
       </GamesFilterBar>
-      <p className="records-intro"><Tr text="Who plays whom and how each game went, ratings beside the names. Opponents arrange their games through the official <1>TTA Discord</1>. Dates are on your clocks ({zone}). Click a code to copy it. A recorded game is on the <2>tournament's page</2> too." parts={[(words) => <a href={TTA_DISCORD}>{words}</a>, (words) => <a href={catalogueHref(ed.tournament)}>{words}</a>]} values={{ zone }} /></p>
+      <p className="records-intro"><Tr text="Who plays whom and how each game went, ratings beside the names. Opponents agree a time in Your game, once signed in, or through the official <1>TTA Discord</1>. Dates are on your clocks ({zone}). Click a code to copy it. A recorded game is on the <2>tournament's page</2> too." parts={[(words) => <a href={TTA_DISCORD}>{words}</a>, (words) => <a href={catalogueHref(ed.tournament)}>{words}</a>]} values={{ zone }} /></p>
       <GamesTable caption={tr('The games these filters keep, latest round first')} context={tr('Round')} rows={games.rows} empty={tr('No games match these filters.')} sort={sort} onSort={sortBy} />
       <NewerOlder page={games.page} pages={games.pages} onPage={(page) => narrow({ page })} />
       {notPlaying(rounds, filter.round, ed.format).map((r) => (

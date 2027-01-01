@@ -42,6 +42,10 @@ type BlitzMatch struct {
 	Games      []BlitzMatchGame
 	// Live is the match's game on CGE while it counts down to its start or is played; nil otherwise.
 	Live *BlitzLiveGame
+	// AgreedTime is when its players agreed to play it; nil for none. Time is the latest proposal with its message,
+	// read for admin only; nil for none or on the public pages.
+	AgreedTime *time.Time
+	Time       *BlitzMatchTime
 }
 
 // BlitzLiveGame is a match's game on CGE between both players' ready and its result: its number, its state
@@ -152,8 +156,9 @@ func blitzRounds(ctx context.Context, db conn, public bool, slug, edition string
 	}
 	matches, err := db.Query(ctx, `
 		SELECT m.round_id, m.match_id, m.entry_a, m.entry_b, m.slot, m.seed_a, m.seed_b, m.third_place, coalesce(m.result, ''), m.ruling, m.decided_at, m.games, m.proposed_by,
-		       cg.number, coalesce(cg.state, ''), coalesce(cg.age, ''), m.chosen
+		       cg.number, coalesce(cg.state, ''), coalesce(cg.age, ''), m.chosen, mt.starts_at
 		FROM blitz_matches m
+		LEFT JOIN blitz_match_times mt ON mt.match_id = m.match_id AND mt.agreed_at IS NOT NULL
 		LEFT JOIN LATERAL (SELECT g.number, g.state, g.age FROM blitz_cge_games g
 		                   WHERE g.match_id = m.match_id AND g.state IN ('counting', 'prepared', 'running') ORDER BY g.number DESC LIMIT 1) cg ON true
 		WHERE m.round_id = ANY($1) ORDER BY m.match_id`, ids)
@@ -165,7 +170,7 @@ func blitzRounds(ctx context.Context, db conn, public bool, slug, edition string
 	var liveNumber *int
 	var live BlitzLiveGame
 	if _, err := pgx.ForEachRow(matches, []any{&roundID, &m.ID, &m.A, &m.B, &m.Slot, &m.SeedA, &m.SeedB, &m.ThirdPlace, &m.Result, &m.Ruling, &m.DecidedAt,
-		&m.BestOf, &m.ProposedBy, &liveNumber, &live.State, &live.Age, &m.Chosen}, func() error {
+		&m.BestOf, &m.ProposedBy, &liveNumber, &live.State, &live.Age, &m.Chosen, &m.AgreedTime}, func() error {
 		m.Live = nil
 		if liveNumber != nil {
 			m.Live = &BlitzLiveGame{Number: *liveNumber, State: live.State, Age: live.Age}
@@ -175,6 +180,20 @@ func blitzRounds(ctx context.Context, db conn, public bool, slug, edition string
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("reading %s %s's matches: %w", slug, edition, err)
+	}
+	if public {
+		return rounds, nil
+	}
+	times, err := blitzMatchTimes(ctx, db, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s %s's match times: %w", slug, edition, err)
+	}
+	for i := range rounds {
+		for j := range rounds[i].Matches {
+			if t, ok := times[rounds[i].Matches[j].ID]; ok {
+				rounds[i].Matches[j].Time = &t
+			}
+		}
 	}
 	return rounds, nil
 }
@@ -569,6 +588,9 @@ func (a *AdminStore) ReplaceBlitzPlayer(ctx context.Context, slug, edition strin
 			WHERE match_id = $1`, matchID, out, in); err != nil {
 			return fmt.Errorf("replacing a player of match %d: %w", matchID, err)
 		}
+		if _, err := tx.Exec(ctx, "DELETE FROM blitz_match_times WHERE match_id = $1", matchID); err != nil {
+			return fmt.Errorf("replacing a player of match %d: %w", matchID, err)
+		}
 		return nil
 	})
 }
@@ -576,7 +598,8 @@ func (a *AdminStore) ReplaceBlitzPlayer(ctx context.Context, slug, edition strin
 // matchWithGames returns the match read as m with its games, the first game also as the match's own GameID and Game,
 // every pointer its own copy (m's are reused for the next row).
 func matchWithGames(m BlitzMatch, games []BlitzMatchGame) BlitzMatch {
-	got := BlitzMatch{ID: m.ID, A: m.A, ThirdPlace: m.ThirdPlace, Result: m.Result, Ruling: m.Ruling, BestOf: m.BestOf, Games: games, Live: m.Live}
+	got := BlitzMatch{ID: m.ID, A: m.A, ThirdPlace: m.ThirdPlace, Result: m.Result, Ruling: m.Ruling, BestOf: m.BestOf, Games: games, Live: m.Live,
+		AgreedTime: m.AgreedTime}
 	if got.Games == nil {
 		got.Games = []BlitzMatchGame{}
 	}

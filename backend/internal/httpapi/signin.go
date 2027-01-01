@@ -52,6 +52,10 @@ type SignIns interface {
 	ReadyForBlitzGame(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, now time.Time) (bool, error)
 	// ChooseBlitzOpponent is a stepladder's seed choosing whom they meet next, match being the bye they sat out with.
 	ChooseBlitzOpponent(ctx context.Context, tokenHash []byte, slug, edition string, match, opponent int64, now time.Time) error
+	// SetBlitzMatchTime proposes a time for the player's match, or accepts the opponent's; BlitzMatchTime reads the
+	// latest proposal as a player of the match sees it, nil for none.
+	SetBlitzMatchTime(ctx context.Context, tokenHash []byte, slug, edition string, match int64, answer string, starts time.Time, message string, now time.Time) error
+	BlitzMatchTime(ctx context.Context, tokenHash []byte, match int64, now time.Time) (*store.BlitzMatchTime, error)
 	// SubmitChallengeEntries saves a player's own challenge entries, as the session hashing to tokenHash.
 	SubmitChallengeEntries(ctx context.Context, tokenHash []byte, entries []challenges.Submission, now time.Time) (int, error)
 	// MyNostradamus, RequestNostradamusEntry and SubmitNostradamusAnswers are a player's own Nostradamus: their status

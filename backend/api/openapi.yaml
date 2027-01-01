@@ -4679,6 +4679,43 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/me/blitz/{tournament}/{edition}/matches/{match}/time:
+    post:
+      operationId: postMyBlitzTime
+      tags: [players]
+      summary: Propose a time for your match, or accept your opponent's
+      description: |
+        Audited. The Origin must be the site. For a player of a match in the
+        edition's latest round, until the match has its result: propose a
+        time after now, with an optional message of at most 280 characters,
+        or accept the time the opponent proposed, naming it, so a proposal
+        changed meanwhile is refused. Only the latest proposal is kept, and
+        proposing again reopens an agreed time. The agreed time shows on the
+        edition's page; the message only to the two players and the
+        organisers. Not binding.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+        - $ref: "#/components/parameters/BlitzMatchId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzTimeAnswer"
+      responses:
+        "204":
+          description: Proposed or agreed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotYourMatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/me/blitz/{tournament}/{edition}/matches/{match}/ready:
     post:
       operationId: postMyBlitzReady
@@ -13152,8 +13189,13 @@ components:
     BlitzPublicMatch:
       description: Who plays whom and how it ended; b is null for the bye
       type: object
-      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games, live]
+      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games, live, agreed_time]
       properties:
+        agreed_time:
+          description: The time its players agreed to play it, in UTC; null for none. Not binding
+          type: string
+          format: date-time
+          nullable: true
         live:
           description: The match's game on CGE while it starts or is played; null otherwise
           allOf:
@@ -13459,8 +13501,13 @@ components:
     AdminBlitzMatch:
       description: A match by entrant ids; b is null for the bye. The gaps are as the entrants are now
       type: object
-      required: [id, a, b, slot, a_seed, b_seed, third_place, zone_gap_minutes, rating_gap, repeat, result, ruling, decided_at, best_of, proposed_by, games]
+      required: [id, a, b, slot, a_seed, b_seed, third_place, zone_gap_minutes, rating_gap, repeat, result, ruling, decided_at, best_of, proposed_by, games, time]
       properties:
+        time:
+          description: The latest time proposed for the match, with its message; null for none
+          allOf:
+            - $ref: "#/components/schemas/AdminBlitzMatchTime"
+          nullable: true
         third_place:
           description: Whether it is the final round's match between the semi-finals' losers
           type: boolean
@@ -14106,8 +14153,18 @@ components:
     MyBlitzMatch:
       description: A signed-in player's match, sides as the match names them, and what they may do with it now
       type: object
-      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge]
+      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge, time, time_actions]
       properties:
+        time:
+          description: The latest time proposed for the match, with its message; null for none
+          allOf:
+            - $ref: "#/components/schemas/MyBlitzMatchTime"
+          nullable: true
+        time_actions:
+          description: What the player may do about the match's time now; empty once the match has its result, and for a bye
+          type: array
+          items:
+            $ref: "#/components/schemas/BlitzTimeAction"
         cge:
           description: Where the match's games on CGE stand; null for a bye
           allOf:
@@ -14162,6 +14219,66 @@ components:
         ruled:
           description: Whether the result is the organisers' ruling
           type: boolean
+    MyBlitzMatchTime:
+      description: A match's latest proposed time, as one of its players sees it
+      type: object
+      required: [proposed_by, starts_at, message, agreed]
+      properties:
+        proposed_by:
+          description: Which side proposed it
+          allOf:
+            - $ref: "#/components/schemas/MatchSide"
+        starts_at:
+          type: string
+          format: date-time
+        message:
+          description: The proposer's message, as they typed it; plain text, never HTML
+          type: string
+        agreed:
+          description: Whether the opponent accepted it
+          type: boolean
+    AdminBlitzMatchTime:
+      description: A match's latest proposed time, for its organisers
+      type: object
+      required: [proposed_by, starts_at, message, proposed_at, agreed_at]
+      properties:
+        proposed_by:
+          description: The entrant proposing it
+          type: integer
+          format: int64
+        starts_at:
+          type: string
+          format: date-time
+        message:
+          description: The proposer's message, as they typed it; plain text, never HTML
+          type: string
+        proposed_at:
+          type: string
+          format: date-time
+        agreed_at:
+          description: When the opponent accepted it; null while it waits
+          type: string
+          format: date-time
+          nullable: true
+    BlitzTimeAction:
+      description: propose a time (again, which reopens an agreed one); accept the opponent's proposal
+      type: string
+      enum: [propose, accept]
+    BlitzTimeAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, starts_at]
+      properties:
+        answer:
+          $ref: "#/components/schemas/BlitzTimeAction"
+        starts_at:
+          description: The time proposed, or the time of the proposal accepted, in UTC
+          type: string
+          format: date-time
+        message:
+          description: A proposal's message to the opponent, plain text; none with accept
+          type: string
+          maxLength: 280
     MyBlitzCGE:
       description: Where a signed-in player's match stands with its games on CGE
       type: object

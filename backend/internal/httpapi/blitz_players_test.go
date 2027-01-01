@@ -241,3 +241,15 @@ func TestTheSiteShowsWhenResultsChanged(t *testing.T) {
 	rec, _ := serve(t, &fakeRatings{run: store.PublishedRun{ID: 7}, blitzEdition: reportsEdition(nil)}, "/v1/blitz/us_open/2026")
 	wantJSON(t, rec.Body.Bytes(), "results_updated_at", `null`)
 }
+
+func (f *fakeSignIns) SetBlitzMatchTime(_ context.Context, hash []byte, slug, edition string, match int64, answer string, starts time.Time, message string, _ time.Time) error {
+	if f.reportErr != nil {
+		return f.reportErr
+	}
+	f.notes = append(f.notes, fmt.Sprintf("time %s %s %d by %s: %s %s %q", slug, edition, match, f.sessions[string(hash)].Username, answer, starts.Format(time.RFC3339), message))
+	return nil
+}
+
+func (f *fakeSignIns) BlitzMatchTime(context.Context, []byte, int64, time.Time) (*store.BlitzMatchTime, error) {
+	return f.matchTime, nil
+}

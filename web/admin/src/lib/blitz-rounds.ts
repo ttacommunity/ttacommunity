@@ -3,6 +3,7 @@ import type { components } from '@ttac/shared/api';
 import { seededName, type MatchResultView, type PairingMethod, type PairingMethods, type PairingOrder } from '@ttac/shared/blitz';
 import type { SortColumns } from '@ttac/shared/sort';
 import { emptyGameForm, type GameForm } from '@ttac/shared/game-form';
+import { formatInstant } from '@ttac/shared/time';
 import { clockIn, type Region } from './zones';
 
 type Schemas = components['schemas'];
@@ -91,7 +92,7 @@ export function pairAction(ed: Edition, shown: readonly AdminBlitzMatch[] | null
 
 /** unsavedMatch is a match as proposed or made by hand and not yet saved: no id, no gaps, no result. */
 export function unsavedMatch(a: number, b: number | null): AdminBlitzMatch {
-  return { id: 0, a, b, slot: null, a_seed: null, b_seed: null, third_place: false, zone_gap_minutes: 0, rating_gap: null, repeat: false, result: null, ruling: '', decided_at: null, best_of: 1, proposed_by: null, games: [] };
+  return { id: 0, a, b, slot: null, a_seed: null, b_seed: null, third_place: false, zone_gap_minutes: 0, rating_gap: null, repeat: false, result: null, ruling: '', decided_at: null, best_of: 1, proposed_by: null, games: [], time: null };
 }
 
 /** pairKey names a pairing by its two players, whichever way round, the bye as "bye". */
@@ -346,4 +347,12 @@ export function matchColumns(nameOf: (id: number) => string, ratingOf: (id: numb
 /** nextPairing is the method and order the edition's next Swiss round is paired by: round 1's while it has no Swiss round, else the later rounds'. */
 export function nextPairing(pairing: PairingMethods, rounds: readonly { kind: 'swiss' | 'knockout' }[]): [PairingMethod, PairingOrder] {
   return rounds.some((r) => r.kind === 'swiss') ? [pairing.later, pairing.later_order] : [pairing.first, pairing.first_order];
+}
+
+/** timeNote says the time proposed for a match, on zone's clocks, with its message: waiting for the opponent, or agreed; '' for none. */
+export function timeNote(t: AdminBlitzMatch['time'], nameOf: (entrant: number) => string, zone: string): string {
+  if (t === null) return '';
+  const when = formatInstant(t.starts_at, zone);
+  const said = t.message === '' ? '' : `: “${t.message}”`;
+  return t.agreed_at === null ? `${nameOf(t.proposed_by)} proposes ${when}${said}` : `Agreed for ${when}, proposed by ${nameOf(t.proposed_by)}${said}`;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clockIn, clockOrUtc, formatDate, formatDay, formatInstant, formatTime, knownZones, shownZone, todayIn } from './time';
+import { clockIn, clockOrUtc, formatDate, formatDay, formatInstant, formatTime, instantAt, knownZones, localInput, shownZone, todayIn } from './time';
 
 describe('formatInstant', () => {
   it.each([
@@ -108,5 +108,26 @@ describe('shownZone', () => {
 describe('knownZones', () => {
   it('lists the zones the runtime knows', () => {
     expect(knownZones()).toContain('Europe/Berlin');
+  });
+});
+
+describe('localInput and instantAt', () => {
+  it.each([
+    ['Europe/Berlin in winter', 'Europe/Berlin', '2027-01-02T18:00', '2027-01-02T17:00:00.000Z'],
+    ['Europe/Berlin in summer', 'Europe/Berlin', '2027-07-02T18:00', '2027-07-02T16:00:00.000Z'],
+    ['Australia/Sydney in summer', 'Australia/Sydney', '2027-01-02T18:00', '2027-01-02T07:00:00.000Z'],
+    ['Australia/Sydney in winter', 'Australia/Sydney', '2027-07-02T18:00', '2027-07-02T08:00:00.000Z'],
+    ['America/New_York the day its clocks go forward', 'America/New_York', '2027-03-14T12:00', '2027-03-14T16:00:00.000Z'],
+    ['Australia/Sydney the day its clocks go back', 'Australia/Sydney', '2027-04-04T12:00', '2027-04-04T02:00:00.000Z'],
+    ['UTC', 'UTC', '2027-01-02T18:00', '2027-01-02T18:00:00.000Z'],
+  ])('reads a time on %s clocks as the instant it is, and back', (_name, zone, local, instant) => {
+    expect(instantAt(local, zone)).toBe(instant);
+    expect(localInput(instant, zone)).toBe(local);
+  });
+  it('reads a time on a zone the browser cannot read on UTC clocks', () => {
+    expect(instantAt('2027-01-02T18:00', 'US East')).toBe('2027-01-02T18:00:00.000Z');
+  });
+  it('refuses a value that is not a time', () => {
+    expect(() => instantAt('', 'UTC')).toThrow(RangeError);
   });
 });

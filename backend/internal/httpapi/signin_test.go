@@ -41,6 +41,8 @@ type fakeSignIns struct {
 	mails    []string
 	// reportErr, when set, is what blitz reports, confirmations and flags answer (blitz_reports_test.go).
 	reportErr error
+	// matchTime is the latest time proposed for any blitz match a player reads.
+	matchTime *store.BlitzMatchTime
 	// readyStarts is whether a player's ready starts their game, as both are then ready.
 	readyStarts bool
 	// microsoftOff and googleOff turn their sign-in off; nonce is the one the last authorize URL carried.

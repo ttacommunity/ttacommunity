@@ -323,6 +323,11 @@ func (a *AdminStore) SwapInWaiting(ctx context.Context, slug, edition string, ou
 			return fmt.Errorf("swapping into %s %s: %w", slug, edition, err)
 		}
 		if _, err := tx.Exec(ctx, `
+			DELETE FROM blitz_match_times mt USING blitz_matches m
+			WHERE m.match_id = mt.match_id AND $1 IN (m.entry_a, m.entry_b)`, out); err != nil {
+			return fmt.Errorf("swapping into %s %s: %w", slug, edition, err)
+		}
+		if _, err := tx.Exec(ctx, `
 			UPDATE blitz_matches SET entry_a = CASE WHEN entry_a = $1 THEN $2 ELSE entry_a END,
 			                         entry_b = CASE WHEN entry_b = $1 THEN $2 ELSE entry_b END, proposed_by = NULL
 			WHERE entry_a = $1 OR entry_b = $1`, out, in); err != nil {

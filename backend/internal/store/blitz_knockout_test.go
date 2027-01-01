@@ -193,6 +193,7 @@ func TestADroppedKnockoutPlayerIsReplaced(t *testing.T) {
 				t.Errorf("replacing %s = %v, want %v", tt.name, err, tt.want)
 			}
 		}
+		proposeTime(t, match, ann)
 		if err := replace(final.ID, match, cy, eve); err != nil {
 			t.Fatalf("replacing Cy, who dropped, with Eve: %v", err)
 		}
@@ -202,6 +203,9 @@ func TestADroppedKnockoutPlayerIsReplaced(t *testing.T) {
 		}
 		if m := matchOf(t, ed, match); m.A != ann || m.B == nil || *m.B != eve || *m.Slot != 0 || *m.SeedA != 1 || *m.SeedB != 2 {
 			t.Errorf("the final = %d v %v (slot %d, seeds %d v %d), want Ann v Eve in Cy's slot and seed", m.A, m.B, *m.Slot, *m.SeedA, *m.SeedB)
+		}
+		if m := matchOf(t, ed, match); m.Time != nil {
+			t.Errorf("the time Ann proposed to Cy = %+v after Eve took Cy's place, want none", m.Time)
 		}
 		gus := enterBlitz(t, a.pool, b.slug, "2026", b.n("Gus"))
 		markDropped(t, a, eve)

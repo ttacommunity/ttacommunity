@@ -78,11 +78,11 @@ func openEmail(getenv func(string) string, site string) (emailSignIn, error) {
 	return e, nil
 }
 
-// printLink is the dev mailer: it prints the link, not the address, for the developer to open.
+// printLink is the dev mailer: it prints each link of the email, not the address, for the developer to open.
 func printLink(_ context.Context, m resend.Message) error {
 	for _, line := range strings.Split(m.Text, "\n") {
 		if strings.Contains(line, "://") {
-			fmt.Fprintln(os.Stderr, "EMAIL_DEV_MAIL sign-in link:", strings.TrimSpace(line))
+			fmt.Fprintln(os.Stderr, "EMAIL_DEV_MAIL link:", strings.TrimSpace(line))
 		}
 	}
 	return nil

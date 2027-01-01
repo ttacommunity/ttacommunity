@@ -414,3 +414,13 @@ func accountSignsInWithCGE(t *testing.T, pool *pgxpool.Pool, account int64, logi
 		INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id) VALUES ('cge', md5($2), $2, now(), now(), $1)`,
 		account, login)
 }
+
+// proposeTime writes a time proposed for blitz match match by entrant entry, waiting for the opponent.
+func proposeTime(t *testing.T, match, entry int64) {
+	t.Helper()
+	if _, err := db(t).Exec(context.Background(), `
+		INSERT INTO blitz_match_times (match_id, proposed_by, starts_at, message, proposed_at) VALUES ($1, $2, $3, 'evening?', $3)`,
+		match, entry, signInAt); err != nil {
+		t.Fatalf("proposing a time for match %d: %v", match, err)
+	}
+}

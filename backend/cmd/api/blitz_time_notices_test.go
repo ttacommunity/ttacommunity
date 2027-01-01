@@ -1,0 +1,80 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"ttacommunity/backend/internal/store"
+)
+
+// aProposal is Ann's proposal to a player in Paris who reads French, for 17:00 UTC on 2 January 2027.
+func aProposal() store.BlitzTimeNotice {
+	return store.BlitzTimeNotice{MatchID: 7, Slug: "cup", Name: "Blitz Cup", Edition: "2027", Round: 3, From: "Ann_*1*",
+		StartsAt: time.Date(2027, 1, 2, 17, 0, 0, 0, time.UTC), Message: "Evening? **ok**", Language: "fr", Zone: "Europe/Paris",
+		Email: "bob@example.test"}
+}
+
+func TestATimeNoticeIsWrittenInThePlayersLanguageAndZone(t *testing.T) {
+	got := blitzTimeTexts(aProposal(), "https://site.test")
+	for _, tc := range []struct{ what, text, want string }{
+		{"the subject", got.mail.Subject, "Ann_*1* propose un horaire pour votre partie de blitz"},
+		{"the email", got.mail.Text, "Ann_*1* propose le samedi 2 janvier 2027, 18:00 (Europe/Paris) pour votre partie de blitz (Blitz Cup 2027, ronde 3)."},
+		{"the email's message", got.mail.Text, "Ann_*1* a écrit :\n\nEvening? **ok**\n"},
+		{"the email's link, to the game in French", got.mail.Text, "https://site.test/fr/blitz/?t=cup&e=2027#your-game"},
+		{"the push notice's title", got.title, "Ann_*1* propose un horaire"},
+		{"the push notice's link", got.path, "/fr/blitz/?t=cup&e=2027#your-game"},
+		{"the push notice's message", got.body, "Ann_*1* a écrit : Evening? **ok**"},
+	} {
+		if !strings.Contains(tc.text, tc.want) {
+			t.Errorf("%s = %q, want it to hold %q", tc.what, tc.text, tc.want)
+		}
+	}
+	if got.mail.To != "bob@example.test" || got.mail.HTML != "" {
+		t.Errorf("the email goes to %q with HTML %q, want bob@example.test as plain text alone", got.mail.To, got.mail.HTML)
+	}
+}
+
+func TestATimeNoticeOnDiscordShowsNamesAndTheMessageAsTyped(t *testing.T) {
+	dm := blitzTimeTexts(aProposal(), "https://site.test").dm
+	for _, want := range []string{`Ann\_\*1\*`, `Evening? \*\*ok\*\*`, "https://site.test/fr/blitz/?t=cup&e=2027#your-game"} {
+		if !strings.Contains(dm, want) {
+			t.Errorf("the Discord message = %q, want it to hold %q", dm, want)
+		}
+	}
+}
+
+func TestAnAcceptanceSaysSoWithoutAMessage(t *testing.T) {
+	n := aProposal()
+	n.Agreed, n.Message, n.Language, n.Zone, n.From = true, "", "", "Australia/Sydney", "Bob"
+	got := blitzTimeTexts(n, "https://site.test/")
+	for _, tc := range []struct{ what, text, want string }{
+		{"the subject", got.mail.Subject, "Bob accepted the time of your blitz game"},
+		{"the email", got.mail.Text, "Bob accepted Sunday 3 January 2027, 04:00 (Australia/Sydney) for your blitz game in Blitz Cup 2027, round 3."},
+		{"the email's link, in English", got.mail.Text, "https://site.test/blitz/?t=cup&e=2027#your-game"},
+		{"the push notice's title", got.title, "Bob accepted your time"},
+	} {
+		if !strings.Contains(tc.text, tc.want) {
+			t.Errorf("%s = %q, want it to hold %q", tc.what, tc.text, tc.want)
+		}
+	}
+	if strings.Contains(got.mail.Text, "wrote") {
+		t.Errorf("the email = %q, want no message", got.mail.Text)
+	}
+}
+
+func TestAnAcceptanceInFrench(t *testing.T) {
+	n := aProposal()
+	n.Agreed, n.Message = true, ""
+	got := blitzTimeTexts(n, "https://site.test")
+	for _, tc := range []struct{ what, text, want string }{
+		{"the subject", got.mail.Subject, "Ann_*1* a accepté l'horaire de votre partie de blitz"},
+		{"the email", got.mail.Text, "Ann_*1* a accepté le samedi 2 janvier 2027, 18:00 (Europe/Paris) pour votre partie de blitz (Blitz Cup 2027, ronde 3)."},
+		{"the email's link", got.mail.Text, "Voir votre partie sur le site :\nhttps://site.test/fr/blitz/"},
+		{"the push notice's title", got.title, "Ann_*1* a accepté votre horaire"},
+	} {
+		if !strings.Contains(tc.text, tc.want) {
+			t.Errorf("%s = %q, want it to hold %q", tc.what, tc.text, tc.want)
+		}
+	}
+}

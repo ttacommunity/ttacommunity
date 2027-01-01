@@ -89,28 +89,40 @@ func (a *AdminStore) claimBlitzAlerts(ctx context.Context, now time.Time, claims
 		if err := rows.Err(); err != nil {
 			return fmt.Errorf("claiming blitz alerts: %w", err)
 		}
-		if len(push) == 0 {
-			return nil
-		}
-		rows, err = tx.Query(ctx, "SELECT member_id, endpoint, p256dh, auth FROM push_subscriptions WHERE member_id = ANY($1::bigint[])", push)
+		devices, err := pushTargetsOf(ctx, tx, push)
 		if err != nil {
 			return fmt.Errorf("reading blitz alerts' devices: %w", err)
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var member int64
-			var tgt PulsePushTarget
-			if err := rows.Scan(&member, &tgt.Endpoint, &tgt.P256DH, &tgt.Auth); err != nil {
-				return fmt.Errorf("reading a blitz alert's device: %w", err)
-			}
+		for member, tgts := range devices {
 			for _, i := range byMember[member] {
-				alerts[i].PushTargets = append(alerts[i].PushTargets, tgt)
+				alerts[i].PushTargets = tgts
 			}
 		}
-		return rows.Err()
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return alerts, nil
+}
+
+// pushTargetsOf reads the devices of each of members, by member.
+func pushTargetsOf(ctx context.Context, tx pgx.Tx, members []int64) (map[int64][]PulsePushTarget, error) {
+	out := map[int64][]PulsePushTarget{}
+	if len(members) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, "SELECT member_id, endpoint, p256dh, auth FROM push_subscriptions WHERE member_id = ANY($1::bigint[])", members)
+	if err != nil {
+		return nil, err
+	}
+	var member int64
+	var tgt PulsePushTarget
+	if _, err := pgx.ForEachRow(rows, []any{&member, &tgt.Endpoint, &tgt.P256DH, &tgt.Auth}, func() error {
+		out[member] = append(out[member], tgt)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

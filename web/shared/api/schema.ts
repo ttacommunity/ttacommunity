@@ -3147,6 +3147,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose a time for your match, or accept your opponent's
+         * @description Audited. The Origin must be the site. For a player of a match in the
+         *     edition's latest round, until the match has its result: propose a
+         *     time after now, with an optional message of at most 280 characters,
+         *     or accept the time the opponent proposed, naming it, so a proposal
+         *     changed meanwhile is refused. Only the latest proposal is kept, and
+         *     proposing again reopens an agreed time. The agreed time shows on the
+         *     edition's page; the message only to the two players and the
+         *     organisers. Not binding.
+         */
+        post: operations["postMyBlitzTime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready": {
         parameters: {
             query?: never;
@@ -7968,6 +7995,11 @@ export interface components {
         };
         /** @description Who plays whom and how it ended; b is null for the bye */
         BlitzPublicMatch: {
+            /**
+             * Format: date-time
+             * @description The time its players agreed to play it, in UTC; null for none. Not binding
+             */
+            agreed_time: string | null;
             /** @description The match's game on CGE while it starts or is played; null otherwise */
             live: components["schemas"]["BlitzLiveGame"] | null;
             /** @description A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round */
@@ -8190,6 +8222,8 @@ export interface components {
         };
         /** @description A match by entrant ids; b is null for the bye. The gaps are as the entrants are now */
         AdminBlitzMatch: {
+            /** @description The latest time proposed for the match, with its message; null for none */
+            time: components["schemas"]["AdminBlitzMatchTime"] | null;
             /** @description Whether it is the final round's match between the semi-finals' losers */
             third_place: boolean;
             /** @description The games the match is played as, 1 or 3 (agreed) */
@@ -8552,6 +8586,10 @@ export interface components {
         };
         /** @description A signed-in player's match, sides as the match names them, and what they may do with it now */
         MyBlitzMatch: {
+            /** @description The latest time proposed for the match, with its message; null for none */
+            time: components["schemas"]["MyBlitzMatchTime"] | null;
+            /** @description What the player may do about the match's time now; empty once the match has its result, and for a bye */
+            time_actions: components["schemas"]["BlitzTimeAction"][];
             /** @description Where the match's games on CGE stand; null for a bye */
             cge: components["schemas"]["MyBlitzCGE"] | null;
             /** @description The games the match is played as, 1 or 3 (agreed) */
@@ -8577,6 +8615,51 @@ export interface components {
             result: components["schemas"]["BlitzResult"] | null;
             /** @description Whether the result is the organisers' ruling */
             ruled: boolean;
+        };
+        /** @description A match's latest proposed time, as one of its players sees it */
+        MyBlitzMatchTime: {
+            /** @description Which side proposed it */
+            proposed_by: components["schemas"]["MatchSide"];
+            /** Format: date-time */
+            starts_at: string;
+            /** @description The proposer's message, as they typed it; plain text, never HTML */
+            message: string;
+            /** @description Whether the opponent accepted it */
+            agreed: boolean;
+        };
+        /** @description A match's latest proposed time, for its organisers */
+        AdminBlitzMatchTime: {
+            /**
+             * Format: int64
+             * @description The entrant proposing it
+             */
+            proposed_by: number;
+            /** Format: date-time */
+            starts_at: string;
+            /** @description The proposer's message, as they typed it; plain text, never HTML */
+            message: string;
+            /** Format: date-time */
+            proposed_at: string;
+            /**
+             * Format: date-time
+             * @description When the opponent accepted it; null while it waits
+             */
+            agreed_at: string | null;
+        };
+        /**
+         * @description propose a time (again, which reopens an agreed one); accept the opponent's proposal
+         * @enum {string}
+         */
+        BlitzTimeAction: "propose" | "accept";
+        BlitzTimeAnswer: {
+            answer: components["schemas"]["BlitzTimeAction"];
+            /**
+             * Format: date-time
+             * @description The time proposed, or the time of the proposal accepted, in UTC
+             */
+            starts_at: string;
+            /** @description A proposal's message to the opponent, plain text; none with accept */
+            message?: string;
         };
         /** @description Where a signed-in player's match stands with its games on CGE */
         MyBlitzCGE: {
@@ -16950,6 +17033,39 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    postMyBlitzTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                match: components["parameters"]["BlitzMatchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzTimeAnswer"];
+            };
+        };
+        responses: {
+            /** @description Proposed or agreed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotYourMatch"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     postMyBlitzReady: {
         parameters: {
             query?: never;
@@ -21891,6 +22007,7 @@ export const seatOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const gameOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameOutcome"]> = ["finished", "resigned", "timed_out", "placing_only"];
 export const blitzPairingMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingMethod"]> = ["dutch", "dutch-timezone", "timezone", "rating", "random"];
 export const blitzPairingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingOrder"]> = ["rating", "lot", "random"];
+export const blitzTimeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzTimeAction"]> = ["propose", "accept"];
 export const myBlitzCGEGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["state"]> = ["ready", "counting", "prepared", "running", "finished", "failed"];
 export const myBlitzCGEGameFirstValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["first"]> = ["me", "opponent"];
 export const modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Model"]> = ["glicko2_daneo", "glicko2_daneo_softer", "glicko2_std"];

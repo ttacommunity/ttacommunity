@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { answerBestOf, bestOfStatus, choiceText, chooseOpponent, fetchMyBlitz, gameLines, yourRow, type MyBlitzGame, type MyBlitzMatch } from './your-blitz';
+import { answerBestOf, answerTime, bestOfStatus, choiceText, chooseOpponent, fetchMyBlitz, gameLines, timeStatus, yourRow, type MyBlitzGame, type MyBlitzMatch } from './your-blitz';
 
 const match = (extra: Partial<MyBlitzMatch> = {}): MyBlitzMatch => ({
   id: 21,
@@ -16,6 +16,8 @@ const match = (extra: Partial<MyBlitzMatch> = {}): MyBlitzMatch => ({
   games: [],
   next_game: 1,
   cge: { game: null },
+  time: null,
+  time_actions: [],
   ...extra,
 });
 const game = { share_code: 'REP-1', a_culture: 50, a_outcome: 'finished', a_turn: 2, b_culture: 40, b_outcome: 'finished', b_turn: 1, finished_at: '2026-10-14T19:30:00Z' } as const;
@@ -106,5 +108,34 @@ describe('yourRow', () => {
   });
   it('is none without a match', () => {
     expect(yourRow(null)).toBeNull();
+  });
+});
+
+describe('timeStatus and answerTime', () => {
+  const now = Date.parse('2027-01-02T12:00:00Z');
+  const zones = { mine: 'Europe/Berlin', theirs: 'Australia/Sydney' };
+  const proposed = (extra: Partial<NonNullable<MyBlitzMatch['time']>> = {}) => ({ proposed_by: 'a' as const, starts_at: '2027-01-02T17:00:00Z', message: '', agreed: false, ...extra });
+  it.each([
+    ['that nothing is proposed', match({ time_actions: ['propose'] }), zones, /^No time agreed yet/],
+    ["the opponent's proposal in both zones", match({ time: proposed() }), zones, /^Ann proposes 2 Jan 2027, 18:00 \(Europe\/Berlin\), 3 Jan 2027, 04:00 for Ann\./],
+    ['their own proposal, waiting', match({ me: 'a', time: proposed() }), zones, /^You proposed 2 Jan 2027, 18:00 \(Europe\/Berlin\)/],
+    ['a proposal passed', match({ time: proposed({ starts_at: '2027-01-02T11:00:00Z' }) }), zones, /which has passed/],
+    ['the agreed time, not binding', match({ time: proposed({ agreed: true }) }), zones, /^Agreed: .*Either of you can propose another time\./],
+    ["one zone only when the opponent's cannot be read", match({ time: proposed() }), { mine: 'Europe/Berlin', theirs: 'US East' }, /^Ann proposes 2 Jan 2027, 18:00 \(Europe\/Berlin\)\.$/],
+    ["one zone only when the opponent's clocks read the same", match({ time: proposed() }), { mine: 'Europe/Berlin', theirs: 'Europe/Paris' }, /^Ann proposes 2 Jan 2027, 18:00 \(Europe\/Berlin\)\.$/],
+  ])('says %s', (_name, m, z, want) => {
+    expect(timeStatus(m, z, now)).toMatch(want);
+  });
+  it('says nothing for a bye', () => {
+    expect(timeStatus(match({ b: null }), zones, now)).toBe('');
+  });
+  it('sends a proposal with its time and message, and an acceptance with the time it accepts', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    await answerTime('http://api', 'us_open', '2026', 21, 'propose', '2027-01-02T17:00:00.000Z', 'after work?', fetchFn);
+    await answerTime('http://api', 'us_open', '2026', 21, 'accept', '2027-01-02T17:00:00Z', '', fetchFn);
+    expect(fetchFn.mock.calls.map(([url, init]) => [url, init?.body])).toEqual([
+      ['http://api/v1/me/blitz/us_open/2026/matches/21/time', '{"answer":"propose","starts_at":"2027-01-02T17:00:00.000Z","message":"after work?"}'],
+      ['http://api/v1/me/blitz/us_open/2026/matches/21/time', '{"answer":"accept","starts_at":"2027-01-02T17:00:00Z"}'],
+    ]);
   });
 });
