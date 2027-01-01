@@ -476,26 +476,30 @@ func TestLaunchingASlotPairsCalibratedPlayersByPulseRating(t *testing.T) {
 	s := queuedSlot(t, []string{"ann", "benny", "cora", "darius"}, "ann", "benny", "cora", "darius")
 	ctx := context.Background()
 
-	// Give everyone community 2p ratings where ann and benny are tied at 1500, cora is high (1850), darius is low (1150).
+	// Give everyone misleading community 2p ratings where ann/benny tie and cora/darius are inverted.
 	run := publishedRun(t, s.pool)
 	makeCurrent(t, s.pool, run)
 	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("ann"), nil, 1400)
 	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("benny"), nil, 1400)
-	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("cora"), nil, 1750)
-	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("darius"), nil, 1050)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("cora"), nil, 1150)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("darius"), nil, 1850)
 
-	// Calibrate ann (5-0, high Pulse rating) and benny (0-5, low Pulse rating) across 3 distinct opponents each
-	// (2 vs each other, 2 vs spar1, 1 vs spar2) so both meet the x/5* opponent-variety threshold.
+	// Calibrate ann and cora high (5-0) and benny and darius low (0-5) across 3 distinct opponents each
+	// so all four meet the x/5* opponent-variety threshold.
 	var seasonID int64
 	if err := s.pool.QueryRow(ctx, `SELECT season_id FROM pulse_seasons WHERE slug = 's1'`).Scan(&seasonID); err != nil {
 		t.Fatalf("read season_id: %v", err)
 	}
 	annID := playerID(t, s.pool, s.b.n("ann"))
 	bennyID := playerID(t, s.pool, s.b.n("benny"))
+	coraID := playerID(t, s.pool, s.b.n("cora"))
+	dariusID := playerID(t, s.pool, s.b.n("darius"))
 	pulseMember(t, s.a, s.p, s.b, "sparone")
 	pulseMember(t, s.a, s.p, s.b, "spartwos")
+	pulseMember(t, s.a, s.p, s.b, "sparthre")
 	spar1ID := playerID(t, s.pool, s.b.n("sparone"))
 	spar2ID := playerID(t, s.pool, s.b.n("spartwos"))
+	spar3ID := playerID(t, s.pool, s.b.n("sparthre"))
 	var pastSlotID int64
 	if err := s.pool.QueryRow(ctx, `
 		INSERT INTO pulse_slots (season_id, starts_at, state)
@@ -508,12 +512,20 @@ func TestLaunchingASlotPairsCalibratedPlayersByPulseRating(t *testing.T) {
 		{annID, spar1ID},
 		{annID, spar1ID},
 		{annID, spar2ID},
+		{coraID, dariusID},
+		{coraID, dariusID},
+		{coraID, spar1ID},
+		{coraID, spar1ID},
+		{coraID, spar3ID},
 		{spar1ID, bennyID},
 		{spar1ID, bennyID},
 		{spar2ID, bennyID},
+		{spar1ID, dariusID},
+		{spar1ID, dariusID},
+		{spar3ID, dariusID},
 	}
 	for i, g := range calGames {
-		finishedAt := s.atOpen.Add(-time.Duration(10-i) * time.Hour)
+		finishedAt := s.atOpen.Add(-time.Duration(18-i) * time.Hour)
 		var matchID int64
 		if err := s.pool.QueryRow(ctx, `
 			INSERT INTO pulse_matches (season_id, slot_id, reference, game_name, mode, state, created_at, finished_at)
@@ -529,8 +541,8 @@ func TestLaunchingASlotPairsCalibratedPlayersByPulseRating(t *testing.T) {
 		t.Fatalf("matches made = %d, want 2", made)
 	}
 
-	// Because ann is calibrated high (~1750+) and benny low (~1250-) in Pulse,
-	// ann must pair with cora (1850 community) and benny with darius (1150 community).
+	// Because ann and cora are calibrated high and benny and darius low in Pulse,
+	// ann must pair with cora and benny with darius regardless of community ratings.
 	pairs := rowsOf(t, s.pool, `
 		SELECT string_agg(p.name, ' vs ' ORDER BY p.name)
 		FROM pulse_matches m
@@ -544,18 +556,63 @@ func TestLaunchingASlotPairsCalibratedPlayersByPulseRating(t *testing.T) {
 		s.b.n("benny") + " vs " + s.b.n("darius"),
 	}
 	if !slices.Equal(pairs, want) {
-		t.Errorf("prepared pairs = %v, want %v (calibrated Pulse ratings override community ratings)", pairs, want)
+		t.Errorf("prepared pairs = %v, want %v (calibrated Pulse ratings govern pairing)", pairs, want)
+	}
+}
+
+func TestLaunchingASlotIgnoresCommunityRatingsAndPrioritisesWaitTimeWhenUncalibrated(t *testing.T) {
+	// Distinct name lengths because pulseMember keys its Discord snowflake on len(name).
+	s := queuedSlot(t, []string{"ann", "benny", "cora"}, "ann", "benny", "cora")
+	run := publishedRun(t, s.pool)
+	makeCurrent(t, s.pool, run)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("ann"), nil, 1200)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("benny"), nil, 1900)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("cora"), nil, 1905)
+
+	// Stagger join times so ann and benny waited longest; cora joined last and asks to stay queued.
+	annJoin := s.atOpen
+	bennyJoin := s.atOpen.Add(15 * time.Minute)
+	coraJoin := s.atOpen.Add(16 * time.Minute)
+	exec(t, s.pool, "ann joined_at", "UPDATE pulse_queue_entries SET joined_at = $2 WHERE member_id = (SELECT member_id FROM members WHERE tta_name = $1)", s.b.n("ann"), annJoin)
+	exec(t, s.pool, "benny joined_at", "UPDATE pulse_queue_entries SET joined_at = $2 WHERE member_id = (SELECT member_id FROM members WHERE tta_name = $1)", s.b.n("benny"), bennyJoin)
+	exec(t, s.pool, "cora joined_at and auto_requeue", "UPDATE pulse_queue_entries SET joined_at = $2, auto_requeue = true WHERE member_id = (SELECT member_id FROM members WHERE tta_name = $1)", s.b.n("cora"), coraJoin)
+
+	if made := s.launch(t, s.atLaunch); made != 1 {
+		t.Fatalf("matches made = %d, want 1", made)
+	}
+
+	pairs := rowsOf(t, s.pool, `
+		SELECT string_agg(p.name, ' vs ' ORDER BY p.name)
+		FROM pulse_matches m
+		JOIN pulse_match_players mp USING (match_id)
+		JOIN players p USING (player_id)
+		WHERE m.state = 'prepared'
+		GROUP BY m.match_id`)
+	wantPairs := []string{s.b.n("ann") + " vs " + s.b.n("benny")}
+	if !slices.Equal(pairs, wantPairs) {
+		t.Errorf("prepared pairs = %v, want %v (community ratings ignored, earliest joiners paired)", pairs, wantPairs)
+	}
+
+	// Verify cora's carried-over queue entry preserves her original joined_at timestamp.
+	var carriedJoinedAt time.Time
+	if err := s.pool.QueryRow(context.Background(), `
+		SELECT q.joined_at
+		FROM pulse_queue_entries q
+		JOIN members m USING (member_id)
+		WHERE m.tta_name = $1`, s.b.n("cora")).Scan(&carriedJoinedAt); err != nil {
+		t.Fatalf("read carried-over joined_at: %v", err)
+	}
+	if !carriedJoinedAt.Equal(coraJoin) {
+		t.Errorf("carried-over joined_at = %v, want %v (preserved original wait time)", carriedJoinedAt, coraJoin)
 	}
 }
 
 func TestLaunchingAnOddSlotGivesTheLeftOutPlayerPriorityNextTime(t *testing.T) {
 	// Distinct name lengths because pulseMember keys its Discord snowflake on len(name).
 	s := queuedSlot(t, []string{"ann", "benny", "cora"}, "ann", "benny", "cora")
-	run := publishedRun(t, s.pool)
-	makeCurrent(t, s.pool, run)
-	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("ann"), nil, 1500)
-	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("benny"), nil, 1505)
-	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("cora"), nil, 1560)
+	exec(t, s.pool, "ann joined first", "UPDATE pulse_queue_entries SET joined_at = $2 WHERE member_id = (SELECT member_id FROM members WHERE tta_name = $1)", s.b.n("ann"), s.atOpen)
+	exec(t, s.pool, "benny joined second", "UPDATE pulse_queue_entries SET joined_at = $2 WHERE member_id = (SELECT member_id FROM members WHERE tta_name = $1)", s.b.n("benny"), s.atOpen.Add(5*time.Minute))
+	exec(t, s.pool, "cora joined last", "UPDATE pulse_queue_entries SET joined_at = $2 WHERE member_id = (SELECT member_id FROM members WHERE tta_name = $1)", s.b.n("cora"), s.atOpen.Add(15*time.Minute))
 
 	if made := s.launch(t, s.atLaunch); made != 1 {
 		t.Fatalf("first slot matches made = %d, want 1", made)
@@ -572,13 +629,14 @@ func TestLaunchingAnOddSlotGivesTheLeftOutPlayerPriorityNextTime(t *testing.T) {
 		t.Errorf("cora MyPulseQueue sitout = (%d, %v), want (1, non-nil)", coraQueue.SitoutPriority, coraQueue.LastSitoutAt)
 	}
 
-	// All three re-queue for the next slot 30 minutes later: cora must play, ann sits out.
+	// All three re-queue for the next slot 30 minutes later, ann earliest, benny middle, cora latest:
+	// cora's sit-out priority beats join order, and ann beats benny by wait time, so benny sits out.
 	ctx := context.Background()
 	nextOpen := s.atOpen.Add(30 * time.Minute)
 	nextReady := s.atReady.Add(30 * time.Minute)
 	nextLaunch := s.atLaunch.Add(30 * time.Minute)
-	for _, name := range []string{"ann", "benny", "cora"} {
-		if err := s.p.JoinPulseQueue(ctx, s.sessions[name], []string{"1v1"}, nil, nil, false, true, nextOpen); err != nil {
+	for i, name := range []string{"ann", "benny", "cora"} {
+		if err := s.p.JoinPulseQueue(ctx, s.sessions[name], []string{"1v1"}, nil, nil, false, true, nextOpen.Add(time.Duration(i*5)*time.Minute)); err != nil {
 			t.Fatalf("JoinPulseQueue(%s): %v", name, err)
 		}
 		if err := s.p.MarkPulseReady(ctx, s.sessions[name], nextReady); err != nil {
@@ -589,8 +647,137 @@ func TestLaunchingAnOddSlotGivesTheLeftOutPlayerPriorityNextTime(t *testing.T) {
 		t.Fatalf("second slot matches made = %d, want 1", made)
 	}
 	waitingAfter := rowsOf(t, s.pool, `SELECT m.tta_name || ' ' || sp.missed_count FROM pulse_sitout_priority sp JOIN members m USING (member_id)`)
-	if want := []string{s.b.n("ann") + " 1"}; !slices.Equal(waitingAfter, want) {
-		t.Errorf("sitout priority after second slot = %v, want %v (cora cleared, ann now prioritized)", waitingAfter, want)
+	if want := []string{s.b.n("benny") + " 1"}; !slices.Equal(waitingAfter, want) {
+		t.Errorf("sitout priority after second slot = %v, want %v (cora cleared, ann beats benny by wait time)", waitingAfter, want)
+	}
+}
+
+func TestLaunchingEmptySlotsBuildsGradualPriorityAndExpires(t *testing.T) {
+	// Distinct name lengths because pulseMember keys its Discord snowflake on len(name).
+	s := queuedSlot(t, []string{"ann"}, "ann")
+	ctx := context.Background()
+
+	// Slot 1: ann is alone and ready -> empty_count = 1, missed_count = 0, no odd-one-out modal notice.
+	if made := s.launch(t, s.atLaunch); made != 0 {
+		t.Fatalf("slot 1 matches made = %d, want 0", made)
+	}
+	got1 := rowsOf(t, s.pool, `SELECT m.tta_name || ' ' || sp.missed_count || ' ' || sp.empty_count FROM pulse_sitout_priority sp JOIN members m USING (member_id)`)
+	if want := []string{s.b.n("ann") + " 0 1"}; !slices.Equal(got1, want) {
+		t.Fatalf("after slot 1 = %v, want %v", got1, want)
+	}
+	q1, err := s.p.MyPulseQueue(ctx, s.sessions["ann"], s.atLaunch.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("MyPulseQueue(ann): %v", err)
+	}
+	if q1.SitoutPriority != 0 {
+		t.Errorf("MyPulseQueue(ann) SitoutPriority = %d, want 0 for empty slot", q1.SitoutPriority)
+	}
+
+	// Slot 2 (30 min later): ann is still alone -> empty_count increments to 2.
+	s2Open := s.atOpen.Add(30 * time.Minute)
+	s2Ready := s.atReady.Add(30 * time.Minute)
+	s2Launch := s.atLaunch.Add(30 * time.Minute)
+	if err := s.p.JoinPulseQueue(ctx, s.sessions["ann"], []string{"1v1"}, nil, nil, false, true, s2Open); err != nil {
+		t.Fatalf("slot 2 JoinPulseQueue(ann): %v", err)
+	}
+	if err := s.p.MarkPulseReady(ctx, s.sessions["ann"], s2Ready); err != nil {
+		t.Fatalf("slot 2 MarkPulseReady(ann): %v", err)
+	}
+	if made := s.launch(t, s2Launch); made != 0 {
+		t.Fatalf("slot 2 matches made = %d, want 0", made)
+	}
+	got2 := rowsOf(t, s.pool, `SELECT m.tta_name || ' ' || sp.missed_count || ' ' || sp.empty_count FROM pulse_sitout_priority sp JOIN members m USING (member_id)`)
+	if want := []string{s.b.n("ann") + " 0 2"}; !slices.Equal(got2, want) {
+		t.Fatalf("after slot 2 = %v, want %v", got2, want)
+	}
+
+	// Slot 3 (30 min later): benny and cora are calibrated high (~1700+), while uncalibrated ann is at 1500.
+	// With empty_count = 2 (~334 pts), ann must play instead of sitting out behind the tighter pair.
+	var seasonID int64
+	if err := s.pool.QueryRow(ctx, `SELECT season_id FROM pulse_seasons WHERE slug = 's1'`).Scan(&seasonID); err != nil {
+		t.Fatalf("read season_id: %v", err)
+	}
+	_, bennySess := pulseMember(t, s.a, s.p, s.b, "benny")
+	_, coraSess := pulseMember(t, s.a, s.p, s.b, "cora")
+	pulseMember(t, s.a, s.p, s.b, "sparone")
+	pulseMember(t, s.a, s.p, s.b, "spartwos")
+	pulseMember(t, s.a, s.p, s.b, "sparthree")
+	pulseMember(t, s.a, s.p, s.b, "sparfourss")
+	bennyID := playerID(t, s.pool, s.b.n("benny"))
+	coraID := playerID(t, s.pool, s.b.n("cora"))
+	spar1ID := playerID(t, s.pool, s.b.n("sparone"))
+	spar2ID := playerID(t, s.pool, s.b.n("spartwos"))
+	spar3ID := playerID(t, s.pool, s.b.n("sparthree"))
+	spar4ID := playerID(t, s.pool, s.b.n("sparfourss"))
+	var pastSlotID int64
+	if err := s.pool.QueryRow(ctx, `
+		INSERT INTO pulse_slots (season_id, starts_at, state)
+		VALUES ($1, $2, 'launched') RETURNING slot_id`, seasonID, s.atOpen.Add(-12*time.Hour)).Scan(&pastSlotID); err != nil {
+		t.Fatalf("insert past slot: %v", err)
+	}
+	calGames := [][2]int64{
+		{bennyID, spar1ID}, {bennyID, spar1ID},
+		{bennyID, spar2ID}, {bennyID, spar2ID},
+		{bennyID, spar3ID},
+		{coraID, spar1ID}, {coraID, spar1ID},
+		{coraID, spar2ID}, {coraID, spar2ID},
+		{coraID, spar4ID},
+	}
+	for i, g := range calGames {
+		finishedAt := s.atOpen.Add(-time.Duration(18-i) * time.Hour)
+		var matchID int64
+		if err := s.pool.QueryRow(ctx, `
+			INSERT INTO pulse_matches (season_id, slot_id, reference, game_name, mode, state, created_at, finished_at)
+			VALUES ($1, $2, 'pulse-empty-cal-' || $4::int::text, 'Pulse 1v1', '1v1', 'finished', $3, $3) RETURNING match_id`, seasonID, pastSlotID, finishedAt, i).Scan(&matchID); err != nil {
+			t.Fatalf("insert finished match %d: %v", i, err)
+		}
+		exec(t, s.pool, "match seats", `
+			INSERT INTO pulse_match_players (match_id, player_id, seat, result, standing, score)
+			VALUES ($1, $2, 1, 'finished', 1, 200), ($1, $3, 2, 'finished', 2, 150)`, matchID, g[0], g[1])
+	}
+	s3Open := s.atOpen.Add(60 * time.Minute)
+	s3Ready := s.atReady.Add(60 * time.Minute)
+	s3Launch := s.atLaunch.Add(60 * time.Minute)
+	for _, sess := range [][]byte{s.sessions["ann"], bennySess, coraSess} {
+		if err := s.p.JoinPulseQueue(ctx, sess, []string{"1v1"}, nil, nil, false, true, s3Open); err != nil {
+			t.Fatalf("slot 3 JoinPulseQueue: %v", err)
+		}
+		if err := s.p.MarkPulseReady(ctx, sess, s3Ready); err != nil {
+			t.Fatalf("slot 3 MarkPulseReady: %v", err)
+		}
+	}
+	if made := s.launch(t, s3Launch); made != 1 {
+		t.Fatalf("slot 3 matches made = %d, want 1", made)
+	}
+	seated := rowsOf(t, s.pool, `SELECT p.name FROM pulse_match_players mp JOIN players p USING (player_id) JOIN pulse_matches m USING (match_id) WHERE m.state = 'prepared' ORDER BY p.name`)
+	if !slices.Contains(seated, s.b.n("ann")) {
+		t.Errorf("slot 3 seated = %v, want %s included via empty_count=2 priority", seated, s.b.n("ann"))
+	}
+	if left := rowsOf(t, s.pool, `SELECT m.tta_name FROM pulse_sitout_priority sp JOIN members m USING (member_id) WHERE m.tta_name = '`+s.b.n("ann")+`'`); len(left) != 0 {
+		t.Errorf("after slot 3 ann still has sitout_priority row: %v, want deleted", left)
+	}
+
+	// Expiry check: stale empty_count = 2 from 3 hours ago resets back to 1 on the next empty slot.
+	exec(t, s.pool, "stale empty_count for ann", `
+		INSERT INTO pulse_sitout_priority (member_id, missed_count, last_missed_at, empty_count, last_empty_at)
+		SELECT member_id, 0, NULL, 2, $2 FROM members WHERE tta_name = $1
+		ON CONFLICT (member_id) DO UPDATE SET empty_count = 2, last_empty_at = $2, missed_count = 0, last_missed_at = NULL`,
+		s.b.n("ann"), s3Launch.Add(-3*time.Hour))
+	s4Open := s.atOpen.Add(90 * time.Minute)
+	s4Ready := s.atReady.Add(90 * time.Minute)
+	s4Launch := s.atLaunch.Add(90 * time.Minute)
+	if err := s.p.JoinPulseQueue(ctx, s.sessions["ann"], []string{"1v1"}, nil, nil, false, true, s4Open); err != nil {
+		t.Fatalf("slot 4 JoinPulseQueue(ann): %v", err)
+	}
+	if err := s.p.MarkPulseReady(ctx, s.sessions["ann"], s4Ready); err != nil {
+		t.Fatalf("slot 4 MarkPulseReady(ann): %v", err)
+	}
+	if made := s.launch(t, s4Launch); made != 0 {
+		t.Fatalf("slot 4 matches made = %d, want 0", made)
+	}
+	got4 := rowsOf(t, s.pool, `SELECT m.tta_name || ' ' || sp.empty_count FROM pulse_sitout_priority sp JOIN members m USING (member_id) WHERE m.tta_name = '`+s.b.n("ann")+`'`)
+	if want := []string{s.b.n("ann") + " 1"}; !slices.Equal(got4, want) {
+		t.Errorf("after stale empty slot = %v, want %v (expired count reset to 1)", got4, want)
 	}
 }
 
