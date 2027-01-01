@@ -74,9 +74,3 @@ export function compareParams(view: CompareView): URLSearchParams {
 export function compareHref(chosen: Partial<CompareView>): string {
   return `/ratings/compare/?${compareParams({ ...parseCompareView(new URLSearchParams()), ...chosen })}`;
 }
-
-/** movedWinChance is where an address of the old Win Chance page is now: the same players and settings, in the same language. */
-export function movedWinChance({ pathname, search }: Pick<Location, 'pathname' | 'search'>): string {
-  const view = parseCompareView(new URLSearchParams(search));
-  return `${pathname.replace(/winchance\/?$/, 'compare/')}?${compareParams({ ...view, tab: 'win-chance' })}`;
-}

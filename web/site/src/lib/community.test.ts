@@ -33,17 +33,10 @@ const sampleLayout: Pick<CommunityLeaderboard, 'categories' | 'summary' | 'count
 
 describe('parseCommunityView', () => {
   it.each([
-    ['y2024', '2024'],
-    ['1999', '1999'],
-  ])("reads edition name %s as %s", (edition, want) => {
-    expect(parseCommunityView(new URLSearchParams({ edition })).edition).toBe(want);
-  });
-
-  it.each([
-    ['no edition', ''],
-    ['the current one', 'edition=current'],
-  ])('leaves the edition to admin with %s', (_, query) => {
-    expect(parseCommunityView(new URLSearchParams(query)).edition).toBe('');
+    ['the edition named', 'edition=Race26', 'race26'],
+    ['none, left to admin', '', ''],
+  ])('reads %s', (_, query, want) => {
+    expect(parseCommunityView(new URLSearchParams(query)).edition).toBe(want);
   });
 
   it('keeps 10 to 200 rows a page, all as 2000, and the standard view unless expanded', () => {

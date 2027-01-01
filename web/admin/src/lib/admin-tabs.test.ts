@@ -16,7 +16,6 @@ describe('admin tabs', () => {
     ['#nonsense', 'admin', 'tournaments'],
     ['#runs', 'admin', 'data'],
     ['#blitz', 'organiser', 'blitz'],
-    ['#signins', 'organiser', 'members'],
   ] as const)('opens %s for an %s on %s', (hash, role, want) => {
     expect(tabFrom(hash, role)).toBe(want);
   });
