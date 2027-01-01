@@ -1235,6 +1235,48 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/runs/{run}/catalogue/{tournament}/chips:
+    get:
+      operationId: getCatalogueSeasonChips
+      tags: [tournaments]
+      summary: The chips of a season played for them
+      description: |
+        Every player's chips as the run worked them out from the season's games
+        by the tournament's rules, a finished game counting at once: those in
+        the latest stage by place, then those who were not in it, the last to
+        go out first. A player whose CGE account is deleted or banned is left
+        out. A season not played for chips, and a hidden tournament, are not
+        found. A feature admin can hide: 404 while it is hidden from the
+        caller.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - name: tournament
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z][a-z0-9_]{0,63}$"
+        - name: season
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          description: The season's chips
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeasonChips"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/runs/{run}/catalogue/{tournament}/games:
     get:
       operationId: getCatalogueGames
@@ -10334,6 +10376,74 @@ components:
           description: With cge_tournament, the number of the one stage whose players to read, whatever its state
           type: integer
           minimum: 1
+    SeasonChips:
+      type: object
+      required: [stages, players]
+      properties:
+        stages:
+          description: The stages played so far, in order
+          type: array
+          items:
+            $ref: "#/components/schemas/ChipStage"
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChipPlayer"
+    ChipStage:
+      type: object
+      required: [number, label, finished]
+      properties:
+        number:
+          description: CGE's number for it
+          type: integer
+        label:
+          type: string
+        finished:
+          type: boolean
+    ChipPlayer:
+      type: object
+      required: [name, stage, place, chips, in_play, pot, cashback, out, chips_after, list]
+      properties:
+        name:
+          type: string
+        stage:
+          description: The number of the last stage they were in
+          type: integer
+        place:
+          description: Their place by chips in the latest stage, shared when level. Null for one not in it, or without chips
+          type: integer
+          nullable: true
+        chips:
+          description: Their chips, those in play included. Null when the stake of a table they played at is not known
+          type: number
+          format: double
+          nullable: true
+        in_play:
+          description: What they paid to play their game. Null when it is over
+          type: integer
+          nullable: true
+        pot:
+          description: The chips their table plays for. Null when their game is over
+          type: integer
+          nullable: true
+        cashback:
+          description: The chips that wait to be paid to them after a later stage
+          type: number
+          format: double
+        out:
+          description: Why they are out. Null for one still in
+          type: string
+          nullable: true
+          enum: [timed_out, too_few_chips, not_seated]
+        chips_after:
+          description: Their chips after each of the stages, in order. Null for one they were not in, still being played, or whose chips are not known
+          type: array
+          items:
+            type: number
+            format: double
+            nullable: true
+        list:
+          $ref: "#/components/schemas/ListFigures"
     CurrentTournaments:
       type: object
       required: [tournaments]
@@ -10397,7 +10507,7 @@ components:
         for it, or its tournament is not shown
       type: object
       nullable: true
-      required: [label, season_name, stage, only, stages_are_seasons]
+      required: [label, season_name, stage, only, stages_are_seasons, chips]
       properties:
         label:
           description: The season's label, as the catalogue has it ("32", "2026")
@@ -10413,6 +10523,9 @@ components:
           type: boolean
         stages_are_seasons:
           description: Whether the stages CGE lists for the tournament are seasons here, as a league's are
+          type: boolean
+        chips:
+          description: Whether it is played for chips, for getCatalogueSeasonChips
           type: boolean
     MyCurrentTournaments:
       type: object
@@ -16734,7 +16847,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [label, in_champions, stages, podium, cge_pages, note, organiser, bracket, tables, progress, current_stage, stages_total]
+          required: [label, in_champions, stages, podium, cge_pages, note, organiser, bracket, tables, chips, progress, current_stage, stages_total]
           properties:
             label:
               type: string
@@ -16756,6 +16869,9 @@ components:
               type: boolean
             tables:
               description: The season has tables, for getCatalogueSeasonTables
+              type: boolean
+            chips:
+              description: The season is played for chips, for getCatalogueSeasonChips
               type: boolean
             in_champions:
               description: Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off

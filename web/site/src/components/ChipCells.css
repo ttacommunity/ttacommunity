@@ -1,0 +1,4 @@
+.chip-cell-sub {
+  font-size: var(--size-table-compact);
+  white-space: nowrap;
+}

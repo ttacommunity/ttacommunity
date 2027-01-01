@@ -42,6 +42,7 @@ import StageGroupsSheet from './StageGroupsSheet';
 import { RevealButton, SpoilerButton } from './Spoilers';
 import { useRevealed } from './useSpoilers';
 import HelpButton from './HelpButton';
+import ChipCounts from './ChipCounts';
 import CurrentLinks from './CurrentLinks';
 import SeasonTables from './SeasonTables';
 import { parseTablesView, pickable, tablesHref } from '../lib/season-tables';
@@ -303,6 +304,7 @@ function TournamentTabs({ apiUrl, run, t, regulations }: { apiUrl: string; run: 
   const staged = t.seasons.filter((s) => s.stages.length > 1 || s.stages[0]?.label !== '');
   const podium = hasPodiums(t.seasons);
   const tabled = t.seasons.filter((s) => s.tables);
+  const chipped = t.seasons.filter((s) => s.chips);
   const tabs: Tab<TournamentTab>[] = [
     {
       value: 'champions',
@@ -310,6 +312,7 @@ function TournamentTabs({ apiUrl, run, t, regulations }: { apiUrl: string; run: 
       panel: (
         <Panels>
           <Champions seasons={t.seasons} podium={podium} onPick={pickSeason} word={t.season_name} stageWord={t.stage_name} rated={t.rated} tables={tabled.length > 0 ? t.slug : undefined} />
+          {chipped.length > 0 && <ChipCounts apiUrl={apiUrl} slug={t.slug} seasons={chipped} word={t.season_name} />}
           <Stages apiUrl={apiUrl} run={run} slug={t.slug} seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} rated={t.rated} />
         </Panels>
       ),

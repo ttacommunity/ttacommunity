@@ -21,7 +21,7 @@ type CurrentTournamentReads interface {
 func currentTournament(t store.CurrentTournament) CurrentTournament {
 	var season *CurrentSeason
 	if s := t.Season; s != nil {
-		season = &CurrentSeason{Label: s.Label, SeasonName: cmp.Or(s.SeasonName, "Season"), Stage: s.Stage, Only: s.Only, StagesAreSeasons: s.StagesAreSeasons}
+		season = &CurrentSeason{Label: s.Label, SeasonName: cmp.Or(s.SeasonName, "Season"), Stage: s.Stage, Only: s.Only, StagesAreSeasons: s.StagesAreSeasons, Chips: s.Chips}
 	}
 	return CurrentTournament{CgeTournament: t.CGETournament, Name: t.Name, State: CgeTournamentState(t.State), Slug: t.Slug,
 		Stage: t.Stage, Season: season, Joined: t.Joined, Waiting: t.Waiting, Places: t.Places,

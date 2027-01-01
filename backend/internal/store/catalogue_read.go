@@ -126,6 +126,8 @@ type CatalogueSeason struct {
 	Bracket bool
 	// Tables is whether the run has standings of its groups (SeasonTables); set by CatalogueTournament only.
 	Tables bool
+	// Chips is whether the run counted its chips (SeasonChips); set by CatalogueTournament only.
+	Chips bool
 	// Progress is CGE's state for it with its stages' games, nil when no sync has read it.
 	Progress *CGEProgress
 	// CurrentStage and StagesTotal are CGE's, of the one CGE tournament that is the season; nil otherwise.
@@ -373,8 +375,18 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	if err != nil {
 		return fail("seasons with tables", err)
 	}
+	rows, err = r.pool.Query(ctx, `SELECT se.label FROM tournaments se JOIN series t USING (series_id)
+		WHERE t.slug = $1 AND EXISTS (SELECT FROM chip_counts c WHERE c.run_id = $2 AND c.tournament_id = se.tournament_id)`, slug, run)
+	if err != nil {
+		return fail("seasons played for chips", err)
+	}
+	chips, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fail("seasons played for chips", err)
+	}
 	for i, s := range got.Seasons {
 		got.Seasons[i].Tables = slices.Contains(tabled[slug], s.Label)
+		got.Seasons[i].Chips = slices.Contains(chips, s.Label)
 	}
 
 	rows, err = r.pool.Query(ctx, `

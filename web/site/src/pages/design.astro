@@ -25,6 +25,7 @@ import Tex from '../components/Tex';
 import { divisionTagClass } from '../lib/divisions';
 import SignInNote from '../components/SignInNote';
 import SignUpSamples from '../components/SignUpSamples';
+import ChipCellsSample from '../components/ChipCellsSample';
 import FindMeSample from '../components/FindMeSample';
 import PlayerSearchSamples from '../components/PlayerSearchSamples';
 import ScrollTable from '../components/ScrollTable';
@@ -177,6 +178,11 @@ const rows = [
       <DesignSection title="Find me">
         <p slot="about">The button beside a long table's search, <code>FindMe</code>, for a signed-in player: it goes to their own row, or says why there is none.</p>
         <FindMeSample client:only="react" />
+      </DesignSection>
+
+      <DesignSection title="Chips">
+        <p slot="about">A player's chips and what they have in play, <code>ChipsCell</code> and <code>InPlayCell</code>, in any table of a tournament played for chips: one whose game is going, one whose game is over, and one whose chips are not known.</p>
+        <ChipCellsSample />
       </DesignSection>
 
       <DesignSection title="Button rows">

@@ -821,6 +821,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{run}/catalogue/{tournament}/chips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The chips of a season played for them
+         * @description Every player's chips as the run worked them out from the season's games
+         *     by the tournament's rules, a finished game counting at once: those in
+         *     the latest stage by place, then those who were not in it, the last to
+         *     go out first. A player whose CGE account is deleted or banned is left
+         *     out. A season not played for chips, and a hidden tournament, are not
+         *     found. A feature admin can hide: 404 while it is hidden from the
+         *     caller.
+         */
+        get: operations["getCatalogueSeasonChips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run}/catalogue/{tournament}/games": {
         parameters: {
             query?: never;
@@ -6341,6 +6367,46 @@ export interface components {
             /** @description With cge_tournament, the number of the one stage whose players to read, whatever its state */
             stage?: number;
         };
+        SeasonChips: {
+            /** @description The stages played so far, in order */
+            stages: components["schemas"]["ChipStage"][];
+            players: components["schemas"]["ChipPlayer"][];
+        };
+        ChipStage: {
+            /** @description CGE's number for it */
+            number: number;
+            label: string;
+            finished: boolean;
+        };
+        ChipPlayer: {
+            name: string;
+            /** @description The number of the last stage they were in */
+            stage: number;
+            /** @description Their place by chips in the latest stage, shared when level. Null for one not in it, or without chips */
+            place: number | null;
+            /**
+             * Format: double
+             * @description Their chips, those in play included. Null when the stake of a table they played at is not known
+             */
+            chips: number | null;
+            /** @description What they paid to play their game. Null when it is over */
+            in_play: number | null;
+            /** @description The chips their table plays for. Null when their game is over */
+            pot: number | null;
+            /**
+             * Format: double
+             * @description The chips that wait to be paid to them after a later stage
+             */
+            cashback: number;
+            /**
+             * @description Why they are out. Null for one still in
+             * @enum {string|null}
+             */
+            out: "timed_out" | "too_few_chips" | "not_seated" | null;
+            /** @description Their chips after each of the stages, in order. Null for one they were not in, still being played, or whose chips are not known */
+            chips_after: (number | null)[];
+            list: components["schemas"]["ListFigures"];
+        };
         CurrentTournaments: {
             tournaments: components["schemas"]["CurrentTournament"][];
         };
@@ -6388,6 +6454,8 @@ export interface components {
             only: boolean;
             /** @description Whether the stages CGE lists for the tournament are seasons here, as a league's are */
             stages_are_seasons: boolean;
+            /** @description Whether it is played for chips, for getCatalogueSeasonChips */
+            chips: boolean;
         } | null;
         MyCurrentTournaments: {
             /** @description Whether a CGE account or a player of theirs is known, without which none can be found */
@@ -10083,6 +10151,8 @@ export interface components {
             bracket: boolean;
             /** @description The season has tables, for getCatalogueSeasonTables */
             tables: boolean;
+            /** @description The season is played for chips, for getCatalogueSeasonChips */
+            chips: boolean;
             /** @description Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off */
             in_champions: boolean;
             /** @description A note shown beside the season, such as what a special season was, or null */
@@ -13684,6 +13754,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SeasonTables"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCatalogueSeasonChips: {
+        parameters: {
+            query: {
+                season: string;
+            };
+            header?: never;
+            path: {
+                /** @description A published run's id, from `/v1/runs/current` */
+                run: components["parameters"]["RunId"];
+                tournament: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The season's chips */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonChips"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -21521,6 +21620,7 @@ export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<component
 export const rankingTrackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankingTrack"]> = ["community", "superblitz", "community_superblitz", "pulse"];
 export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunChangeSection"]["section"]> = ["counts", "results", "titles", "community_leaderboard", "records"];
 export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
+export const chipPlayerOutValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChipPlayer"]["out"]> = ["timed_out", "too_few_chips", "not_seated"];
 export const cgeTournamentStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeTournamentState"]> = ["preparing", "ready", "running", "between_stages", "finished"];
 export const cgeStageStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeStageState"]> = ["planned", "preparing", "running", "finished"];
 export const cgeSignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeSignUpStatus"]> = ["invited", "requested", "joined", "waiting", "declined", "blocked", "not_participating"];

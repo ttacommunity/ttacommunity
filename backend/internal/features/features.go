@@ -28,4 +28,6 @@ var All = []Feature{
 		Routes: []string{"GET /v1/cards/stats", "GET /v1/cards/{card_id}", "GET /v1/games/{game_id}/cards", "PUT /v1/me/games/{game_id}/cards",
 			"POST /v1/me/games/{game_id}/cards/parse", "POST /v1/me/cards/sprites"},
 		Parts: []string{"GET /v1/runs/{run}/players/{name}/matches"}},
+	{Key: "poker-cup-chips", Name: "Poker Cup chips", About: "Each player's chips in the Poker Cup, and who is out of it, on its page and among the current tournaments",
+		Routes: []string{"GET /v1/runs/{run}/catalogue/{tournament}/chips"}},
 }

@@ -10,10 +10,12 @@ import { formatDate, formatInstant, viewerZone } from '@ttac/shared/time';
 import { count } from '@ttac/shared/numbers';
 import { useEffect, useRef, useState } from 'react';
 import { seemsSignedIn } from '../lib/account';
-import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, placesShown, PLAYER_COLUMNS, playersText, seasonText, statusText } from '../lib/current-tournaments';
+import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, placesShown, playersText, seasonText, statusText } from '../lib/current-tournaments';
+import { COUNTED_COLUMNS, loadChips, outText, withChips, type CountedPlayer } from '../lib/chips';
 import { withSession } from '../lib/features';
 import { monthName } from '../lib/leaderboard-view';
 import { stateTone } from '../lib/progress';
+import { ChipsCell, InPlayCell } from './ChipCells';
 import CatalogueButton from './CatalogueButton';
 import FeaturePage from './FeaturePage';
 import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
@@ -147,7 +149,11 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
   const me = useMyPlayer(apiUrl);
   const { row, find } = useOwnRow();
   const [asks, setAsks] = useState(0);
-  const load = useFound(String(id), () => currentTournament(apiUrl, id, fetchFn));
+  const load = useFound(String(id), async () => {
+    const got = await currentTournament(apiUrl, id, fetchFn);
+    const { slug, season } = got.tournament;
+    return { ...got, chips: slug !== null && season?.chips === true ? await loadChips(apiUrl, slug, season.label) : null };
+  });
   if (load.kind === 'missing') {
     return (
       <Message>
@@ -156,12 +162,17 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
     );
   }
   if (load.kind !== 'ready') return <Waiting load={load} what="this tournament" />;
-  const { tournament: t, ratings_month: month, players } = load.data;
+  const { tournament: t, ratings_month: month, players, chips } = load.data;
   const zone = viewerZone();
-  const waiting = players.filter((p) => p.waiting);
-  const eliminated = players.filter((p) => p.eliminated_in !== null);
-  const place = myPlaceText(t, mine);
-  const listed = players.some((p) => p.known && p.name === me);
+  const uncounted = (list: CurrentTournamentPlayer[]): CountedPlayer[] => list.map((p) => ({ ...p, counted: null }));
+  const waiting = uncounted(players.filter((p) => p.waiting));
+  const { playing, out: eliminated } =
+    chips === null
+      ? { playing: uncounted(players.filter((p) => !p.waiting && p.eliminated_in === null)), out: uncounted(players.filter((p) => p.eliminated_in !== null)) }
+      : withChips(players, chips, t.stage);
+  const wentOut = eliminated.find((p) => p.counted !== null && p.name === me)?.eliminated_in ?? null;
+  const place = wentOut === null ? myPlaceText(t, mine) : tr('Eliminated in {stage}', { stage: wentOut });
+  const listed = [...players, ...eliminated].some((p) => p.known && p.name === me);
   const own: Own = { name: me, row, asks };
   const findMe = () => {
     setAsks(asks + 1);
@@ -191,6 +202,7 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
           title={tr('Players')}
           subtitle={
             <>
+              {chips !== null && `${tr('Chips are worked out every night from the games finished by then.')} `}
               {month !== null && `${tr('Ranks and ratings are the {month} ratings.', { month: monthName(month.slice(0, 7)) })} `}
               {tr("As CGE's tournaments website had it on {time}.", { time: formatInstant(t.asked_at, zone) })}
             </>
@@ -200,7 +212,7 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
           {t.joined === null ? (
             <Message form="inline">{tr("This stage's players have not been read from CGE.")}</Message>
           ) : (
-            <PlayersTable players={players.filter((p) => !p.waiting && p.eliminated_in === null)} own={own} />
+            <PlayersTable players={playing} own={own} chips={chips !== null} />
           )}
         </Panel>
         {waiting.length > 0 && (
@@ -213,7 +225,7 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
             title={tr('Eliminated')}
             subtitle={t.state === 'between_stages' && t.started_at === null ? tr('Players who went out in the last stage are added once the next one starts.') : undefined}
           >
-            <PlayersTable players={eliminated} own={own} of="eliminated" />
+            <PlayersTable players={eliminated} own={own} of="eliminated" chips={chips !== null} />
           </Panel>
         )}
       </Panels>
@@ -228,11 +240,11 @@ interface Own {
   asks: number;
 }
 
-/** PlayersTable lists players with their monthly rank and ratings, in the order given until a column is chosen; the reader's own row is marked, and its page shown when they ask for it. */
-function PlayersTable({ players, own, of = 'playing' }: { players: CurrentTournamentPlayer[]; own: Own; of?: 'playing' | 'waiting' | 'eliminated' }) {
-  const [rows, sort, onSort] = useSort(players, PLAYER_COLUMNS, of === 'playing' ? { col: 'rank', desc: false } : null);
+/** PlayersTable lists players with their monthly rank and ratings, and with chips theirs, those playing with the most first, in the order given until a column is chosen; the reader's own row is marked, and its page shown when they ask for it. */
+function PlayersTable({ players, own, of = 'playing', chips = false }: { players: CountedPlayer[]; own: Own; of?: 'playing' | 'waiting' | 'eliminated'; chips?: boolean }) {
+  const [rows, sort, onSort] = useSort(players, COUNTED_COLUMNS, of !== 'playing' ? null : chips ? { col: 'chips', desc: true } : { col: 'rank', desc: false });
   const [page, pager, goTo] = usePaged(rows, `${sort?.col}-${sort?.desc}`, 'players');
-  const isOwn = (p: CurrentTournamentPlayer) => p.known && p.name === own.name;
+  const isOwn = (p: CountedPlayer) => p.known && p.name === own.name;
   const ownAt = rows.findIndex(isOwn);
   const answered = useRef(own.asks);
   useEffect(() => {
@@ -242,6 +254,8 @@ function PlayersTable({ players, own, of = 'playing' }: { players: CurrentTourna
   }, [own.asks, ownAt, goTo]);
   const label = { playing: tr('Players'), waiting: tr('Waiting for a place'), eliminated: tr('Eliminated') }[of];
   if (players.length === 0) return <Message form="inline">{tr('Nobody has joined yet.')}</Message>;
+  const rankHeader = <SortHeader col="rank" sort={sort} onSort={onSort} align="end">{tr('Rank')}</SortHeader>;
+  const rankCell = (p: CountedPlayer) => <td className={alignClass('end')}>{p.list === null ? '—' : count(p.list.rank)}</td>;
   return (
     <>
       <ScrollTable label={label}>
@@ -249,21 +263,33 @@ function PlayersTable({ players, own, of = 'playing' }: { players: CurrentTourna
           <caption className="visually-hidden">{label}</caption>
           <thead>
             <tr>
-              <SortHeader col="rank" sort={sort} onSort={onSort} align="end">{tr('Rank')}</SortHeader>
+              {chips && <SortHeader col="chips" sort={sort} onSort={onSort} align="end">{tr('Chips')}</SortHeader>}
+              {!chips && rankHeader}
               <SortHeader col="player" sort={sort} onSort={onSort}>{tr('Player')}</SortHeader>
+              {chips && of === 'playing' && <SortHeader col="in_play" sort={sort} onSort={onSort} align="end" hint={tr('What a player whose game is still going paid to play it, and the pot the table plays for.')}>{tr('In play')}</SortHeader>}
+              {chips && of === 'eliminated' && <th scope="col">{tr('Eliminated in')}</th>}
+              {chips && rankHeader}
               <SortHeader col="c_rating" sort={sort} onSort={onSort} align="end">{tr('C-Rating')}</SortHeader>
               <SortHeader col="rating" sort={sort} onSort={onSort} align="end">{tr('Rating')}</SortHeader>
-              {of === 'eliminated' && <th scope="col">{tr('Eliminated in')}</th>}
+              {!chips && of === 'eliminated' && <th scope="col">{tr('Eliminated in')}</th>}
             </tr>
           </thead>
           <tbody>
             {page.map((p) => (
               <tr key={p.name} ref={isOwn(p) ? own.row : undefined} className={isOwn(p) ? 'row-chosen' : undefined}>
-                <td className={alignClass('end')}>{p.list === null ? '—' : count(p.list.rank)}</td>
+                {chips ? <ChipsCell p={p.counted} /> : rankCell(p)}
                 <td>{p.known ? <PlayerLink name={p.name} /> : p.name}</td>
+                {chips && of === 'playing' && <InPlayCell p={p.counted} />}
+                {chips && of === 'eliminated' && (
+                  <td className="cell-nowrap">
+                    {p.eliminated_in}
+                    {p.counted !== null && p.counted.out !== null && <div className="muted">{outText(p.counted.out)}</div>}
+                  </td>
+                )}
+                {chips && rankCell(p)}
                 <td className={alignClass('end')}>{p.list === null ? '—' : Math.round(p.list.c_rating)}</td>
                 <td className={alignClass('end')}>{p.list === null ? '—' : Math.round(p.list.rating)}</td>
-                {of === 'eliminated' && <td className="cell-nowrap">{p.eliminated_in}</td>}
+                {!chips && of === 'eliminated' && <td className="cell-nowrap">{p.eliminated_in}</td>}
               </tr>
             ))}
           </tbody>
