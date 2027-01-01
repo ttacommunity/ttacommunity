@@ -175,6 +175,11 @@ export function shouldRefreshLobby(c: { hidden: boolean; queued: boolean; ready:
   return !c.hidden || (c.queued && !c.ready);
 }
 
+/** readyCheckTag names a slot's ready-check notification by its start, the same for the push and the open tab's pop-up, so a new slot's alerts anew where a browser ignores renotify. */
+export function readyCheckTag(startsAt: string): string {
+  return `pulse-ready-check-${Math.floor(Date.parse(startsAt) / 1000)}`;
+}
+
 /**
  * shouldPopUpReadyCheck says whether the lobby shows the ready check as a pop-up: once a slot, while it is open, to a
  * queued player not yet ready who asked for ready checks on their devices, on a device with notifications on, when

@@ -259,6 +259,12 @@ func runPulseGames(ctx context.Context, admins *store.AdminStore, games cge.Game
 	}
 }
 
+// pulseReadyTag names a slot's ready-check notification by its start, as the site's readyCheckTag does, so each slot
+// alerts anew where a browser ignores renotify (Safari).
+func pulseReadyTag(startsAt time.Time) string {
+	return fmt.Sprintf("pulse-ready-check-%d", startsAt.Unix())
+}
+
 func sendPulseReadyAlerts(ctx context.Context, admins *store.AdminStore, dm pulseDMBot, push *webpush.Sender, siteOrigin string, now time.Time, log *slog.Logger) {
 	if dm == nil && push == nil {
 		return
@@ -281,7 +287,7 @@ func sendPulseReadyAlerts(ctx context.Context, admins *store.AdminStore, dm puls
 			payload, _ := json.Marshal(map[string]any{
 				"title":  "⚡ TTA Pulse Ready-Check Open",
 				"body":   fmt.Sprintf("Confirm you're ready for the %s slot!", slotUTC),
-				"tag":    "pulse-ready-check",
+				"tag":    pulseReadyTag(al.SlotStartsAt),
 				"url":    "/pulse/",
 				"urgent": true,
 			})

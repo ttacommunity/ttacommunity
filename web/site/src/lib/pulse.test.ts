@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   alertsKept,
+  readyCheckTag,
   connectCGEHref,
   defaultStandingsScope,
   formatCountdown,
@@ -516,6 +517,16 @@ describe('shouldRefreshLobby', () => {
     { name: 'while hidden, for a player already ready', c: { hidden: true, queued: true, ready: true }, want: false },
   ])('$name: $want', ({ c, want }) => {
     expect(shouldRefreshLobby(c)).toBe(want);
+  });
+});
+
+describe('readyCheckTag', () => {
+  it.each([
+    { name: 'names the slot by its start', starts: '2027-01-02T10:00:00Z', want: 'pulse-ready-check-1798884000' },
+    { name: 'is the same for the same start written another way', starts: '2027-01-02T11:00:00.000+01:00', want: 'pulse-ready-check-1798884000' },
+    { name: 'differs for the next slot', starts: '2027-01-02T10:05:00Z', want: 'pulse-ready-check-1798884300' },
+  ])('$name', ({ starts, want }) => {
+    expect(readyCheckTag(starts)).toBe(want);
   });
 });
 

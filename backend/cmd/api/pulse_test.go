@@ -12,6 +12,25 @@ import (
 	"ttacommunity/backend/internal/store"
 )
 
+func TestAReadyChecksNotificationIsNamedForItsSlot(t *testing.T) {
+	tests := []struct {
+		name   string
+		starts time.Time
+		want   string
+	}{
+		{"names the slot by its start", time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC), "pulse-ready-check-1798884000"},
+		{"is the same for the same start in another zone", time.Date(2027, 1, 2, 11, 0, 0, 0, time.FixedZone("CET", 3600)), "pulse-ready-check-1798884000"},
+		{"differs for the next slot", time.Date(2027, 1, 2, 10, 5, 0, 0, time.UTC), "pulse-ready-check-1798884300"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := pulseReadyTag(tt.starts); got != tt.want {
+				t.Errorf("pulseReadyTag(%v) = %q, want %q", tt.starts, got, tt.want)
+			}
+		})
+	}
+}
+
 // settings is a getenv over the settings given.
 func settings(pairs ...string) func(string) string {
 	set := map[string]string{}

@@ -21,14 +21,14 @@ self.addEventListener('push', (event) => {
       renotify: true,
       requireInteraction: data.urgent,
       data: { url: data.url },
+      navigate: addressOf(data.url).href,
     }),
   );
 });
 
-/* The address a notification opens: its own, on this site only; the front page otherwise. */
-function addressOf(notification) {
+/* The address a notification opens: the one it is about, on this site only; the front page otherwise. */
+function addressOf(given) {
   const home = new URL('/', self.location.origin);
-  const given = notification.data && notification.data.url;
   if (typeof given !== 'string') return home;
   try {
     const target = new URL(given, self.location.origin);
@@ -40,7 +40,7 @@ function addressOf(notification) {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = addressOf(event.notification);
+  const target = addressOf(event.notification.data && event.notification.data.url);
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
