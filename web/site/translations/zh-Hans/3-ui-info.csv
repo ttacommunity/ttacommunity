@@ -1139,6 +1139,7 @@
 "Current tournaments","This stage's players have not been read from CGE.","","尚未从 CGE 读取该阶段的参赛者。","","",""
 "Current tournaments","In the order they get a free place.","Under the heading Waiting for a place","按获得空余名额的顺序排列。","","",""
 "Current tournaments","Nobody has joined yet.","","还没有人报名。","","",""
+"Current tournaments","You are not in this tournament.","","你没有参加这项锦标赛。","","",""
 "Current tournaments","Eliminated","","已淘汰","","",""
 "Current tournaments","Eliminated in","","淘汰于","","",""
 "Current tournaments","Eliminated in {stage}","","淘汰于{stage}","","",""

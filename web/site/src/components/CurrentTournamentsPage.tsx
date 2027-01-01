@@ -8,7 +8,7 @@ import { statusClass } from '@ttac/shared/status';
 import { browserStorage } from '@ttac/shared/storage';
 import { formatDate, formatInstant, viewerZone } from '@ttac/shared/time';
 import { count } from '@ttac/shared/numbers';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { seemsSignedIn } from '../lib/account';
 import { catalogueHref } from '../lib/catalogue-view';
 import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, placesShown, PLAYER_COLUMNS, playersText, seasonText, statusText } from '../lib/current-tournaments';
@@ -16,7 +16,7 @@ import { withSession } from '../lib/features';
 import { monthName } from '../lib/leaderboard-view';
 import { stateTone } from '../lib/progress';
 import FeaturePage from './FeaturePage';
-import { useMyPlayer } from './FindMe';
+import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
 import Message from './Message';
 import MetricCard, { MetricGrid } from './MetricCard';
 import Panel from './Panel';
@@ -145,6 +145,8 @@ function CurrentTable({ list, mine, label, empty, states = false }: { list: Curr
 function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeof fetch; id: number }) {
   const mine = useMine(apiUrl);
   const me = useMyPlayer(apiUrl);
+  const { row, find } = useOwnRow();
+  const [asks, setAsks] = useState(0);
   const load = useFound(String(id), () => currentTournament(apiUrl, id, fetchFn));
   if (load.kind === 'missing') {
     return (
@@ -159,6 +161,12 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
   const waiting = players.filter((p) => p.waiting);
   const eliminated = players.filter((p) => p.eliminated_in !== null);
   const place = myPlaceText(t, mine);
+  const listed = players.some((p) => p.known && p.name === me);
+  const own: Own = { name: me, row, asks };
+  const findMe = () => {
+    setAsks(asks + 1);
+    if (listed) find();
+  };
   return (
     <>
       <PageHeader
@@ -191,16 +199,17 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
               {tr("As CGE's tournaments website had it on {time}.", { time: formatInstant(t.asked_at, zone) })}
             </>
           }
+          aside={players.length > 0 && <FindMe player={me} onFind={findMe} note={asks > 0 && !listed ? tr('You are not in this tournament.') : undefined} />}
         >
           {t.joined === null ? (
             <Message form="inline">{tr("This stage's players have not been read from CGE.")}</Message>
           ) : (
-            <PlayersTable players={players.filter((p) => !p.waiting && p.eliminated_in === null)} me={me} />
+            <PlayersTable players={players.filter((p) => !p.waiting && p.eliminated_in === null)} own={own} />
           )}
         </Panel>
         {waiting.length > 0 && (
           <Panel title={tr('Waiting for a place')} subtitle={tr('In the order they get a free place.')}>
-            <PlayersTable players={waiting} me={me} of="waiting" />
+            <PlayersTable players={waiting} own={own} of="waiting" />
           </Panel>
         )}
         {eliminated.length > 0 && (
@@ -208,7 +217,7 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
             title={tr('Eliminated')}
             subtitle={t.state === 'between_stages' && t.started_at === null ? tr('Players who went out in the last stage are added once the next one starts.') : undefined}
           >
-            <PlayersTable players={eliminated} me={me} of="eliminated" />
+            <PlayersTable players={eliminated} own={own} of="eliminated" />
           </Panel>
         )}
       </Panels>
@@ -216,10 +225,25 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
   );
 }
 
-/** PlayersTable lists players with their monthly rank and ratings, in the order given until a column is chosen; me is the reader's own name, whose row is marked. */
-function PlayersTable({ players, me, of = 'playing' }: { players: CurrentTournamentPlayer[]; me: string | null; of?: 'playing' | 'waiting' | 'eliminated' }) {
+/** Own is the reader's own player (null for none), the ref for their row, and how many times they asked to be taken to it. */
+interface Own {
+  name: string | null;
+  row: RowRef;
+  asks: number;
+}
+
+/** PlayersTable lists players with their monthly rank and ratings, in the order given until a column is chosen; the reader's own row is marked, and its page shown when they ask for it. */
+function PlayersTable({ players, own, of = 'playing' }: { players: CurrentTournamentPlayer[]; own: Own; of?: 'playing' | 'waiting' | 'eliminated' }) {
   const [rows, sort, onSort] = useSort(players, PLAYER_COLUMNS, of === 'playing' ? { col: 'rank', desc: false } : null);
-  const [page, pager] = usePaged(rows, `${sort?.col}-${sort?.desc}`, 'players');
+  const [page, pager, goTo] = usePaged(rows, `${sort?.col}-${sort?.desc}`, 'players');
+  const isOwn = (p: CurrentTournamentPlayer) => p.known && p.name === own.name;
+  const ownAt = rows.findIndex(isOwn);
+  const answered = useRef(own.asks);
+  useEffect(() => {
+    if (answered.current === own.asks) return;
+    answered.current = own.asks;
+    if (ownAt >= 0) goTo(ownAt);
+  }, [own.asks, ownAt, goTo]);
   const label = { playing: tr('Players'), waiting: tr('Waiting for a place'), eliminated: tr('Eliminated') }[of];
   if (players.length === 0) return <Message form="inline">{tr('Nobody has joined yet.')}</Message>;
   return (
@@ -238,7 +262,7 @@ function PlayersTable({ players, me, of = 'playing' }: { players: CurrentTournam
           </thead>
           <tbody>
             {page.map((p) => (
-              <tr key={p.name} className={p.known && p.name === me ? 'row-chosen' : undefined}>
+              <tr key={p.name} ref={isOwn(p) ? own.row : undefined} className={isOwn(p) ? 'row-chosen' : undefined}>
                 <td className={alignClass('end')}>{p.list === null ? '—' : count(p.list.rank)}</td>
                 <td>{p.known ? <PlayerLink name={p.name} /> : p.name}</td>
                 <td className={alignClass('end')}>{p.list === null ? '—' : Math.round(p.list.c_rating)}</td>

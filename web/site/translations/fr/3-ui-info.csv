@@ -1139,6 +1139,7 @@
 "Current tournaments","This stage's players have not been read from CGE.","","Les joueurs de cette phase n'ont pas été récupérés auprès de CGE.","","",""
 "Current tournaments","In the order they get a free place.","Under the heading Waiting for a place","Dans l'ordre d'attribution des places libres.","","",""
 "Current tournaments","Nobody has joined yet.","","Personne ne s'est encore inscrit.","","",""
+"Current tournaments","You are not in this tournament.","","Vous ne participez pas à ce tournoi.","","",""
 "Current tournaments","Eliminated","","Éliminés","","",""
 "Current tournaments","Eliminated in","","Éliminé à","","",""
 "Current tournaments","Eliminated in {stage}","","Éliminé : {stage}","","",""

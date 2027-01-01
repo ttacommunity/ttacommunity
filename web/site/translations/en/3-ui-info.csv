@@ -1279,6 +1279,7 @@
 "Current tournaments","This stage's players have not been read from CGE.",""
 "Current tournaments","In the order they get a free place.","Under the heading Waiting for a place"
 "Current tournaments","Nobody has joined yet.",""
+"Current tournaments","You are not in this tournament.","Beside Find me, when the signed-in player is in none of its lists"
 "Current tournaments","Eliminated","Heading of a knockout's players who are out of it"
 "Current tournaments","Eliminated in","Column heading: the stage of a knockout a player went out in"
 "Current tournaments","Eliminated in {stage}","Under a knockout the signed-in player is out of, such as ""Eliminated in Stage 21"""
