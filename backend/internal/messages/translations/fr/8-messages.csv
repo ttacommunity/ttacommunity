@@ -45,3 +45,8 @@
 "Sign-in email","Open this link within an hour to sign in to TTA Community:","","Ouvrez ce lien dans l'heure pour vous connecter à TTA Community :","","",""
 "Sign-in email","It works once. If you did not ask for it, you can ignore this email: nobody signs in without the link.","","Il ne fonctionne qu'une fois. Si vous ne l'avez pas demandé, vous pouvez ignorer cet e-mail : personne ne se connecte sans ce lien.","","",""
 "Sign-in email","Trouble signing in? Write to {address}","","Un problème pour vous connecter ? Écrivez à {address}","","",""
+"Blitz choice","Choose your blitz opponent","","Choisissez votre adversaire de blitz","","",""
+"Blitz choice","It is your turn to choose your opponent for {where}: {first} or {second}.","","C'est à vous de choisir votre adversaire pour {where} : {first} ou {second}.","","",""
+"Blitz choice","If you do not choose before the round is paired, you meet {first}.","","Si vous ne choisissez pas avant l'appariement de la ronde, vous affrontez {first}.","","",""
+"Blitz choice","Choose on the site:","","Choisissez sur le site :","","",""
+"Blitz choice","{first} or {second}, for {where}. Without a choice, you meet {first}.","","{first} ou {second}, pour {where}. Sans choix, vous affrontez {first}.","","",""

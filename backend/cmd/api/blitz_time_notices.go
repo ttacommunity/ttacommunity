@@ -21,15 +21,15 @@ import (
 	"ttacommunity/backend/internal/webpush"
 )
 
-// blitzTimeEvery is how often the time notices are claimed and sent.
+// blitzTimeEvery is how often the time and choice notices are claimed and sent.
 const blitzTimeEvery = 15 * time.Second
 
 // maxPushMessage is how much of a proposal's message a push notice shows, in characters.
 const maxPushMessage = 120
 
-// blitzTimeText is a time notice written out: the email, the Discord message, and the push notice's title, body
+// blitzNoticeText is a blitz notice written out: the email, the Discord message, and the push notice's title, body
 // and path on the site.
-type blitzTimeText struct {
+type blitzNoticeText struct {
 	mail              resend.Message
 	dm                string
 	title, body, path string
@@ -38,7 +38,7 @@ type blitzTimeText struct {
 // blitzTimeTexts writes n for its player, linking to the site at site, and giving mail apps an unsubscribe button
 // that posts to the api at api. Names and the message are plain text: as typed in the email and the push notice,
 // escaped on Discord.
-func blitzTimeTexts(n store.BlitzTimeNotice, site, api string) blitzTimeText {
+func blitzTimeTexts(n store.BlitzTimeNotice, site, api string) blitzNoticeText {
 	lang := messages.Of(n.Language)
 	args := map[string]string{
 		"player": n.From,
@@ -52,7 +52,7 @@ func blitzTimeTexts(n store.BlitzTimeNotice, site, api string) blitzTimeText {
 		lead, subject, title, next = "{player} accepted {when} for your blitz game in {where}.", "{player} accepted the time of your blitz game",
 			"{player} accepted your time", "See your game on the site:"
 	}
-	game := "/blitz/?t=" + url.QueryEscape(n.Slug) + "&e=" + url.QueryEscape(n.Edition) + "#your-game"
+	game := blitzGamePage(n.Slug, n.Edition)
 	path, link := messages.Page(lang, "", game), messages.Page(lang, site, game)
 	said := messages.Text(lang, lead, args)
 	text, dm, body := said+"\n\n", "⚡ "+discordbot.EscapeMarkdown(said), said
@@ -62,18 +62,30 @@ func blitzTimeTexts(n store.BlitzTimeNotice, site, api string) blitzTimeText {
 		body += " " + messages.Text(lang, "{player} wrote: {message}", map[string]string{"player": n.From, "message": cutRunes(n.Message, maxPushMessage)})
 	}
 	next = messages.Text(lang, next, nil)
-	foot := "\n-- \n" + messages.Text(lang, "You get this email because you play in {where}.", args) + "\n" +
-		messages.Text(lang, "To stop blitz emails, open this link:", nil) + "\n" + messages.Page(lang, site, "/account/unsubscribe/#"+n.Unsubscribe) + "\n" +
-		messages.Text(lang, "Choose how you hear of your blitz games on your account page:", nil) + "\n" + messages.Page(lang, site, "/account/#notifications") + "\n"
-	return blitzTimeText{
-		mail: resend.Message{To: n.Email, Subject: messages.Text(lang, subject, args), Text: text + next + "\n" + link + "\n" + foot,
-			Headers: map[string]string{
-				"List-Unsubscribe":      "<" + strings.TrimRight(api, "/") + "/v1/auth/unsubscribe/" + url.PathEscape(n.Unsubscribe) + ">",
-				"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-			}},
+	return blitzNoticeText{
+		mail:  blitzMail(lang, n.Email, n.Unsubscribe, messages.Text(lang, subject, args), text+next+"\n"+link+"\n", args["where"], site, api),
 		dm:    dm + "\n" + next + " " + link,
 		title: messages.Text(lang, title, args), body: body, path: path,
 	}
+}
+
+// blitzGamePage is the path of edition's page of series slug, at its player's game.
+func blitzGamePage(slug, edition string) string {
+	return "/blitz/?t=" + url.QueryEscape(slug) + "&e=" + url.QueryEscape(edition) + "#your-game"
+}
+
+// blitzMail is a blitz email in lang to address: text, then a footer saying it came because the player plays in
+// where, with the link that stops blitz emails (carrying token) and the way to choose how they hear of their games,
+// on the site at site; mail apps get a one-click unsubscribe that posts to the api at api.
+func blitzMail(lang messages.Lang, address, token, subject, text, where, site, api string) resend.Message {
+	foot := "\n-- \n" + messages.Text(lang, "You get this email because you play in {where}.", map[string]string{"where": where}) + "\n" +
+		messages.Text(lang, "To stop blitz emails, open this link:", nil) + "\n" + messages.Page(lang, site, "/account/unsubscribe/#"+token) + "\n" +
+		messages.Text(lang, "Choose how you hear of your blitz games on your account page:", nil) + "\n" + messages.Page(lang, site, "/account/#notifications") + "\n"
+	return resend.Message{To: address, Subject: subject, Text: text + foot,
+		Headers: map[string]string{
+			"List-Unsubscribe":      "<" + strings.TrimRight(api, "/") + "/v1/auth/unsubscribe/" + url.PathEscape(token) + ">",
+			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+		}}
 }
 
 // cutRunes is s cut to at most n characters, marked with an ellipsis when cut.
@@ -85,7 +97,7 @@ func cutRunes(s string, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
-// runBlitzTimeNotices claims and sends the time notices every blitzTimeEvery until ctx ends, by mail, dm and push
+// runBlitzTimeNotices claims and sends the time and choice notices every blitzTimeEvery until ctx ends, by mail, dm and push
 // (each nil for none), linking to the site at site and to the api at api to unsubscribe.
 func runBlitzTimeNotices(ctx context.Context, admins *store.AdminStore, mail func(context.Context, resend.Message) error, dm pulseDMBot, push *webpush.Sender, site, api string, log *slog.Logger) {
 	if admins == nil {
@@ -103,8 +115,8 @@ func runBlitzTimeNotices(ctx context.Context, admins *store.AdminStore, mail fun
 	}
 }
 
-// sendBlitzTimeNotices claims at now the time notices and sends each by mail, dm and push. A failed send is logged
-// and not tried again: the player sees the time on the site.
+// sendBlitzTimeNotices claims at now the time notices and the stepladder choice notices, and sends each by mail, dm
+// and push. A failed send is logged and not tried again: the player sees it on the site.
 func sendBlitzTimeNotices(ctx context.Context, admins *store.AdminStore, mail func(context.Context, resend.Message) error, dm pulseDMBot, push *webpush.Sender, site, api string, now time.Time, log *slog.Logger) {
 	notices, err := admins.ClaimBlitzTimeNotices(ctx, now)
 	if err != nil {
@@ -112,29 +124,44 @@ func sendBlitzTimeNotices(ctx context.Context, admins *store.AdminStore, mail fu
 		return
 	}
 	for _, n := range notices {
-		t := blitzTimeTexts(n, site, api)
-		if mail != nil && n.Email != "" {
-			t.mail.IdempotencyKey = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("blitz-time %d %d %s", n.MatchID, n.MemberID, now.Format(time.RFC3339Nano)))))
-			if err := mail(ctx, t.mail); err != nil {
-				log.Warn("blitz time notice email failed", "err", err)
-			}
+		key := fmt.Sprintf("blitz-time %d %d %s", n.MatchID, n.MemberID, now.Format(time.RFC3339Nano))
+		sendBlitzNotice(ctx, admins, mail, dm, push, blitzTimeTexts(n, site, api), n.Email, n.DiscordUserID, n.PushTargets, "blitz-time", key, log)
+	}
+	choices, err := admins.ClaimBlitzChoiceNotices(ctx, now)
+	if err != nil {
+		log.Error("blitz choice notices claim failed", "err", err)
+		return
+	}
+	for _, n := range choices {
+		key := fmt.Sprintf("blitz-choice %d %s", n.MatchID, now.Format(time.RFC3339Nano))
+		sendBlitzNotice(ctx, admins, mail, dm, push, blitzChoiceTexts(n, site, api), n.Email, n.DiscordUserID, n.PushTargets, "blitz-choice", key, log)
+	}
+}
+
+// sendBlitzNotice sends t by mail to email, by dm to discord and by push to targets (each skipped when nil or
+// empty), the email once for key and the push notices under tag. A failed send is logged and not tried again.
+func sendBlitzNotice(ctx context.Context, admins *store.AdminStore, mail func(context.Context, resend.Message) error, dm pulseDMBot, push *webpush.Sender, t blitzNoticeText, email, discord string, targets []store.PulsePushTarget, tag, key string, log *slog.Logger) {
+	if mail != nil && email != "" {
+		t.mail.IdempotencyKey = fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
+		if err := mail(ctx, t.mail); err != nil {
+			log.Warn("blitz notice email failed", "tag", tag, "err", err)
 		}
-		if dm != nil && n.DiscordUserID != "" {
-			if err := dm.SendDM(ctx, n.DiscordUserID, t.dm); err != nil {
-				log.Warn("blitz time notice discord dm failed", "err", err)
-			}
+	}
+	if dm != nil && discord != "" {
+		if err := dm.SendDM(ctx, discord, t.dm); err != nil {
+			log.Warn("blitz notice discord dm failed", "tag", tag, "err", err)
 		}
-		if push == nil || len(n.PushTargets) == 0 {
-			continue
-		}
-		payload, _ := json.Marshal(map[string]any{"title": t.title, "body": t.body, "tag": "blitz-time", "url": t.path})
-		for _, tgt := range n.PushTargets {
-			err := push.Send(ctx, webpush.Subscription{Endpoint: tgt.Endpoint, P256DH: tgt.P256DH, Auth: tgt.Auth}, payload, 3600)
-			if errors.Is(err, webpush.ErrGone) {
-				_ = admins.DeletePulsePushEndpoint(ctx, tgt.Endpoint)
-			} else if err != nil {
-				log.Warn("blitz time notice webpush failed", "err", err)
-			}
+	}
+	if push == nil || len(targets) == 0 {
+		return
+	}
+	payload, _ := json.Marshal(map[string]any{"title": t.title, "body": t.body, "tag": tag, "url": t.path})
+	for _, tgt := range targets {
+		err := push.Send(ctx, webpush.Subscription{Endpoint: tgt.Endpoint, P256DH: tgt.P256DH, Auth: tgt.Auth}, payload, 3600)
+		if errors.Is(err, webpush.ErrGone) {
+			_ = admins.DeletePulsePushEndpoint(ctx, tgt.Endpoint)
+		} else if err != nil {
+			log.Warn("blitz notice webpush failed", "tag", tag, "err", err)
 		}
 	}
 }

@@ -45,3 +45,8 @@
 "Sign-in email","Open this link within an hour to sign in to TTA Community:","Before the sign-in link"
 "Sign-in email","It works once. If you did not ask for it, you can ignore this email: nobody signs in without the link.","After the sign-in link"
 "Sign-in email","Trouble signing in? Write to {address}","{address} is the email address to write to"
+"Blitz choice","Choose your blitz opponent","The subject, and a browser notice's title"
+"Blitz choice","It is your turn to choose your opponent for {where}: {first} or {second}.","{first} and {second} are players' names"
+"Blitz choice","If you do not choose before the round is paired, you meet {first}.","{first} is a player's name"
+"Blitz choice","Choose on the site:","Before the link"
+"Blitz choice","{first} or {second}, for {where}. Without a choice, you meet {first}.","A browser notice, under its title"
