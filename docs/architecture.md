@@ -625,6 +625,11 @@ a new or renamed tournament needs no code change:
   the same teams are spread over, in the order the ruleset's
   `team_tiebreaks` gives. `team_rulings` hold the organisers' order of level
   teams, with the reason
+- **Who has how many chips**: a tournament played for them, such as the Poker
+  Cup, has its rules (buy-ins, prizes, cashback) in the engine's
+  `chip_counts.py`, by CGE's id. A table's stake is the first word of its
+  group's name. Each run works out `chip_counts`: every player's chips after
+  each stage, what they have in play, and who is out and why
 - **What the organisers ruled on a game**: a `ruling` in `game_changes`, with
   the points each player gets in `game_ruling_points`. `game_lines` gives
   those points in place of the stage's, so standings and podiums follow at
