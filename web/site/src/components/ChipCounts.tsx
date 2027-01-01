@@ -5,7 +5,7 @@ import { count } from '@ttac/shared/numbers';
 import type { ChipPlayer, SeasonChips } from '@ttac/shared/ratings';
 import SortHeader, { alignClass, useSort } from '@ttac/shared/SortHeader';
 import { CHIP_COLUMNS, earlierStages, loadChips, outText, stillIn } from '../lib/chips';
-import { InPlayCell, ChipsCell } from './ChipCells';
+import { CashbackCell, ChipsCell, InPlayCell } from './ChipCells';
 import FindMe, { useMyPlayer, useOwnRow } from './FindMe';
 import Panel from './Panel';
 import PlayerLink from './PlayerLink';
@@ -84,7 +84,7 @@ function Counts({ apiUrl, chips }: { apiUrl: string; chips: SeasonChips }) {
                   {p.out !== null && <div className="muted chip-cell-sub">{outLine(p.out, chips.stages[at(p.stage)]?.label ?? '')}</div>}
                 </td>
                 <InPlayCell p={p} />
-                <td className={alignClass('end')}>{p.cashback.toFixed(2)}</td>
+                <CashbackCell p={p} />
                 {stages.map((s) => {
                   const after = p.chips_after[at(s.number)] ?? null;
                   return <td key={s.number} className={alignClass('end')}>{after === null ? '—' : count(after)}</td>;

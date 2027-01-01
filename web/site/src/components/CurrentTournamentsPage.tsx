@@ -15,7 +15,7 @@ import { COUNTED_COLUMNS, loadChips, outText, withChips, type CountedPlayer } fr
 import { withSession } from '../lib/features';
 import { monthName } from '../lib/leaderboard-view';
 import { stateTone } from '../lib/progress';
-import { ChipsCell, InPlayCell } from './ChipCells';
+import { CashbackCell, ChipsCell, InPlayCell } from './ChipCells';
 import CatalogueButton from './CatalogueButton';
 import FeaturePage from './FeaturePage';
 import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
@@ -267,6 +267,7 @@ function PlayersTable({ players, own, of = 'playing', chips = false }: { players
               {!chips && rankHeader}
               <SortHeader col="player" sort={sort} onSort={onSort}>{tr('Player')}</SortHeader>
               {chips && of === 'playing' && <SortHeader col="in_play" sort={sort} onSort={onSort} align="end" hint={tr('What a player whose game is still going paid to play it, and the pot the table plays for.')}>{tr('In play')}</SortHeader>}
+              {chips && of === 'playing' && <SortHeader col="cashback" sort={sort} onSort={onSort} align="end" hint={tr('Earned in the games so far and not paid out yet. It joins the chips when the tournament pays it.')}>{tr('Cashback')}</SortHeader>}
               {chips && of === 'eliminated' && <th scope="col">{tr('Eliminated in')}</th>}
               {chips && rankHeader}
               <SortHeader col="c_rating" sort={sort} onSort={onSort} align="end">{tr('C-Rating')}</SortHeader>
@@ -280,6 +281,7 @@ function PlayersTable({ players, own, of = 'playing', chips = false }: { players
                 {chips ? <ChipsCell p={p.counted} /> : rankCell(p)}
                 <td>{p.known ? <PlayerLink name={p.name} /> : p.name}</td>
                 {chips && of === 'playing' && <InPlayCell p={p.counted} />}
+                {chips && of === 'playing' && <CashbackCell p={p.counted} />}
                 {chips && of === 'eliminated' && (
                   <td className="cell-nowrap">
                     {p.eliminated_in}

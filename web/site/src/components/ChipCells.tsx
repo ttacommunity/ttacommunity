@@ -1,9 +1,9 @@
-/** The cells of a table of chips: a player's chips with what is in hand under them, and what they have in play with its pot. */
+/** The cells of a table of chips: a player's chips with what is in hand under them, what they have in play with its pot, and the cashback they are still to be paid. */
 import { tr } from '@ttac/shared/i18n';
 import { count } from '@ttac/shared/numbers';
 import type { ChipPlayer } from '@ttac/shared/ratings';
 import { alignClass } from '@ttac/shared/SortHeader';
-import { inHand } from '../lib/chips';
+import { cashbackDue, inHand } from '../lib/chips';
 import './ChipCells.css';
 
 /** ChipsCell is a player's chips, a dash when they are not known. */
@@ -29,4 +29,10 @@ export function InPlayCell({ p }: { p: ChipPlayer | null }) {
       )}
     </td>
   );
+}
+
+/** CashbackCell is the cashback a player is still to be paid; empty for one who is out. */
+export function CashbackCell({ p }: { p: ChipPlayer | null }) {
+  const due = p === null ? null : cashbackDue(p);
+  return <td className={alignClass('end')}>{due !== null && due.toFixed(2)}</td>;
 }

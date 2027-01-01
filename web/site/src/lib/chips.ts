@@ -42,6 +42,11 @@ export function inHand(p: ChipPlayer): number | null {
   return p.chips === null || p.in_play === null ? null : p.chips - p.in_play;
 }
 
+/** cashbackDue is the cashback a player is still to be paid; null for one who is out, as only those still in are paid it. */
+export function cashbackDue(p: ChipPlayer): number | null {
+  return p.out === null ? p.cashback : null;
+}
+
 /** outText says why a player is out. */
 export function outText(out: NonNullable<ChipPlayer['out']>): string {
   return { timed_out: tr('Timed out'), too_few_chips: tr('Too few chips'), not_seated: tr('Not seated') }[out];
@@ -58,10 +63,11 @@ export function earlierStages(chips: SeasonChips): ChipStage[] {
 }
 
 /** COUNTED_COLUMNS are what a current tournament's players with chips sort by. */
-export const COUNTED_COLUMNS: SortColumns<CountedPlayer, 'chips' | 'in_play' | keyof typeof PLAYER_COLUMNS> = {
+export const COUNTED_COLUMNS: SortColumns<CountedPlayer, 'chips' | 'in_play' | 'cashback' | keyof typeof PLAYER_COLUMNS> = {
   ...PLAYER_COLUMNS,
   chips: { value: (p) => p.counted?.chips ?? null, first: 'desc' },
   in_play: { value: (p) => p.counted?.in_play ?? null, first: 'desc' },
+  cashback: { value: (p) => (p.counted === null ? null : cashbackDue(p.counted)), first: 'desc' },
 };
 
 /** CHIP_COLUMNS are what a season's chips sort by, until which they are by place. */
@@ -69,5 +75,5 @@ export const CHIP_COLUMNS: SortColumns<ChipPlayer, 'player' | 'chips' | 'in_play
   player: { value: (p) => p.name.toLowerCase(), first: 'asc' },
   chips: { value: (p) => p.chips, first: 'desc' },
   in_play: { value: (p) => p.in_play, first: 'desc' },
-  cashback: { value: (p) => p.cashback, first: 'desc' },
+  cashback: { value: cashbackDue, first: 'desc' },
 };

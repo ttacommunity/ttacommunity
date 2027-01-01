@@ -1,6 +1,6 @@
 import type { ChipPlayer, CurrentTournamentPlayer, SeasonChips } from '@ttac/shared/ratings';
 import { describe, expect, it } from 'vitest';
-import { earlierStages, inHand, stillIn, withChips } from './chips';
+import { cashbackDue, earlierStages, inHand, stillIn, withChips } from './chips';
 
 const counted = (name: string, p: Partial<ChipPlayer>): ChipPlayer => ({
   name, stage: 2, place: 1, chips: 2500, in_play: null, pot: null, cashback: 0, out: null, chips_after: [2500, null], list: null, ...p,
@@ -48,6 +48,16 @@ describe('inHand', () => {
     ['chips not known', { chips: null, in_play: 1200 }, null],
   ])('%s', (_, p, want) => {
     expect(inHand(counted('Ann', p))).toBe(want);
+  });
+});
+
+describe('cashbackDue', () => {
+  it.each([
+    ['still in', { cashback: 151.8, out: null }, 151.8],
+    ['still in, with none yet', { cashback: 0, out: null }, 0],
+    ['out, who will not be paid it', { cashback: 151.8, out: 'too_few_chips' as const }, null],
+  ])('%s', (_, p, want) => {
+    expect(cashbackDue(counted('Ann', p))).toBe(want);
   });
 });
 
