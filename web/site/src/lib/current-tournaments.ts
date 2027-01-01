@@ -2,7 +2,9 @@
 import { count } from '@ttac/shared/numbers';
 import { tr } from '@ttac/shared/i18n';
 import type { CurrentTournament, CurrentTournamentPlayer, MyCurrentTournaments } from '@ttac/shared/ratings';
+import { slugOf } from '@ttac/shared/slug';
 import type { SortColumns } from '@ttac/shared/sort';
+import type { StatusTone } from '@ttac/shared/status';
 import { CGE } from './achievements';
 import { seasonName } from './catalogue-view';
 import { stateLabel } from './progress';
@@ -56,13 +58,13 @@ export function statusText(t: CurrentTournament): string {
   return t.state === 'between_stages' && t.season?.stages_are_seasons === true ? tr('Between seasons') : stateLabel(t.state);
 }
 
-/** myPlaceText says how the signed-in player is in the stage a tournament is at, or which stage of a knockout they went out in; null when neither or nobody is known to be signed in. */
-export function myPlaceText(t: CurrentTournament, mine: MyCurrentTournaments | null): string | null {
+/** myPlace says how the signed-in player is in the stage a tournament is at, or which stage of a knockout they went out in, and the tone it is drawn in; null when neither or nobody is known to be signed in. */
+export function myPlace(t: CurrentTournament, mine: MyCurrentTournaments | null): { text: string; tone: StatusTone } | null {
   const own = mine?.tournaments.find((m) => m.cge_tournament === t.cge_tournament);
   if (own === undefined) return null;
-  if (own.eliminated_in !== null) return tr('Eliminated in {stage}', { stage: own.eliminated_in });
-  if (t.state === 'between_stages' && t.started_at !== null) return tr('You played');
-  return own.waiting ? tr('You are waiting for a place') : tr('You joined');
+  if (own.eliminated_in !== null) return { text: tr('Eliminated in {stage}', { stage: own.eliminated_in }), tone: 'muted' };
+  if (t.state === 'between_stages' && t.started_at !== null) return { text: tr('You played'), tone: 'muted' };
+  return own.waiting ? { text: tr('Waiting for a place'), tone: 'gold' } : { text: tr('You joined'), tone: 'good' };
 }
 
 /** myGroupHref links to the signed-in player's own group in the stage a tournament is at, or in the one they went out in; null when they have none yet, or we hold no season of it. */
@@ -72,9 +74,10 @@ export function myGroupHref(t: CurrentTournament, mine: MyCurrentTournaments | n
   return tablesHref(t.slug, { season: t.season.label, stage: own.eliminated_in ?? t.season.stage, player });
 }
 
-/** currentHref is the address of a tournament's page here, or of the list of them. */
-export function currentHref(cgeTournament?: number): string {
-  return cgeTournament === undefined ? '/tournaments/current/' : `/tournaments/current/?t=${cgeTournament}`;
+/** currentHref is the address of a tournament's page here, or of the list of them: its name for people, then CGE's id, which alone is read back. */
+export function currentHref(t?: Pick<CurrentTournament, 'cge_tournament' | 'name'>): string {
+  if (t === undefined) return '/tournaments/current/';
+  return `/tournaments/current/?t=${[slugOf(t.name), t.cge_tournament].filter((part) => part !== '').join('-')}`;
 }
 
 /** cgeHref is a tournament's page on CGE's tournaments website. */
@@ -82,10 +85,16 @@ export function cgeHref(cgeTournament: number): string {
   return `${CGE}${cgeTournament}`;
 }
 
-/** cgeTournamentParam reads CGE's id for the tournament from the address, null for the list. */
+/** cgeTournamentParam reads CGE's id for the tournament from the address, whatever name is before it; null for the list. */
 export function cgeTournamentParam(params: URLSearchParams): number | null {
-  const t = params.get('t') ?? '';
-  return /^[1-9]\d{0,9}$/.test(t) ? Number(t) : null;
+  const id = /^(?:.*-)?([1-9]\d{0,9})$/.exec(params.get('t') ?? '')?.[1];
+  return id === undefined ? null : Number(id);
+}
+
+/** playersNamed lists the players whose name holds the text searched; everyone for none. */
+export function playersNamed<T extends { name: string }>(players: readonly T[], search: string): T[] {
+  const text = search.trim().toLowerCase();
+  return players.filter((p) => p.name.toLowerCase().includes(text));
 }
 
 /** PLAYER_COLUMNS are what a tournament's players sort by; those not in the monthly ratings sort last. */

@@ -9,6 +9,7 @@ import { challengePlayers, type ChallengePlayerSummary } from '@ttac/shared/rati
 import { byMeasure, formatMeasure, matchingPlayers, measureOf, type Measure } from '../lib/challenges';
 import { ChallengePlayerLink, MeasureSwitch, useChoice, VerifiedSwitch } from './ChallengeParts';
 import { useKeptLoad } from './useLoad';
+import { useMyPlayer } from './FindMe';
 import PlayerSearch from './PlayerSearch';
 import Waiting from './Waiting';
 import PageHeader from '@ttac/shared/PageHeader';
@@ -36,6 +37,7 @@ export default function ChallengePlayersPage({ apiUrl }: { apiUrl: string }) {
   const [verified, setVerified] = useChoice('verified');
   const [measure, setMeasure] = useChoice('measure');
   const [query, setQuery] = useState('');
+  const me = useMyPlayer(apiUrl);
   const load = useKeptLoad(`players-${verified}`, () => challengePlayers(apiUrl, verified === 'verified'));
   const players = load.kind === 'ready' ? matchingPlayers(byMeasure(load.data.players, measure), query) : [];
   const names = useMemo(() => (load.kind === 'ready' ? load.data.players.map((p) => ({ name: p.player })) : []), [load]);
@@ -51,7 +53,7 @@ export default function ChallengePlayersPage({ apiUrl }: { apiUrl: string }) {
         }
       />
       <div className="view-bar challenges-bar">
-        <PlayerSearch players={names} value={query} onChange={setQuery} />
+        <PlayerSearch players={names} value={query} onChange={setQuery} me={{ player: me, does: 'find' }} />
         <div className="challenges-bar-group">
           <MeasureSwitch value={measure} onChange={setMeasure} />
           <VerifiedSwitch value={verified} onChange={setVerified} />

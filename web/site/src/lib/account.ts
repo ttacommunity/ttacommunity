@@ -30,6 +30,14 @@ export function myPlayer(me: Me | null): string | null {
   return me?.member?.player || null;
 }
 
+/** meToOffer is the reader's player for a search's own-name button, as the search spells them: null for nobody, one already chosen, or one not among its players once those are loaded. */
+export function meToOffer(me: string | null, players: readonly { name: string }[], chosen: readonly string[] = []): string | null {
+  if (me === null) return null;
+  const isMe = (name: string) => name.toLowerCase() === me.toLowerCase();
+  if (chosen.some(isMe)) return null;
+  return players.length === 0 ? me : (players.find((p) => isMe(p.name))?.name ?? null);
+}
+
 /** banNotice is a banned member's ban, with the reason the admin gave ('' for none), or null for anyone else. */
 export function banNotice(state: AccountState): { reason: string } | null {
   return state.kind === 'linked' && state.member.banned ? { reason: state.member.ban_reason } : null;

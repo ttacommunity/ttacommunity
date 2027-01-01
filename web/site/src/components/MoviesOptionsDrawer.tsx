@@ -19,6 +19,7 @@ import {
   type MoviesView,
 } from '../lib/movies';
 import Chip from '@ttac/shared/Chip';
+import { useMyPlayer } from './FindMe';
 import PlayerSearch from './PlayerSearch';
 import { OptionsPanel, OptionsSection } from './SideDrawer';
 import usePlayerSearch from './usePlayerSearch';
@@ -37,6 +38,7 @@ interface Props {
 
 /** MoviesOptionsDrawer chooses which videos the Movies page shows. */
 export default function MoviesOptionsDrawer({ apiUrl, view, creators, tournaments, total, show, onReset, onClose }: Props) {
+  const me = useMyPlayer(apiUrl);
   const players = usePlayerSearch(apiUrl, true);
   const places = placeChoices(tournaments, view);
   return (
@@ -97,7 +99,7 @@ export default function MoviesOptionsDrawer({ apiUrl, view, creators, tournament
       )}
       <OptionsSection icon="👤" title={tr('Players (up to {count}, all in the game)', { count: maxPlayers })}>
         {view.players.length < maxPlayers && (
-          <PlayerSearch players={players} value="" onSearch={(name) => show(withPlayer(view, name))} clearOnSearch id="movies-players" />
+          <PlayerSearch players={players} value="" onSearch={(name) => show(withPlayer(view, name))} clearOnSearch id="movies-players" me={{ player: me, does: 'add', chosen: view.players }} />
         )}
         {view.players.map((name) => (
           <Chip key={name} removeLabel={tr('Remove {name}', { name })} onRemove={() => show(withoutPlayer(view, name))}>

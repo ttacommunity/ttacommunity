@@ -38,11 +38,29 @@
   pointer-events: none;
 }
 
+/* The box with the reader's own-name button beside it. */
+.search-and-me {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.search-and-me > button {
+  flex: none;
+  white-space: nowrap;
+}
+
 /* A line of its own at the site's phone layout, the header's drawer included. */
 @media (max-width: 820px) {
-  .search-form {
+  .search-form,
+  .search-and-me {
     flex: 1 1 100%;
     min-width: 0;
+  }
+
+  .search-and-me > :first-child {
+    flex: 1 1 0;
   }
 
   .search-input-wrapper,

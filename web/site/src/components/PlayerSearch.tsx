@@ -1,13 +1,23 @@
 /** The site's one player search: a field with suggestions as you type, for one name or a comma list. Its options are what it does, never how it looks or what it says, so every player search is the same. */
 import { tr } from '@ttac/shared/i18n';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import type { LeaderboardRow } from '@ttac/shared/ratings';
+import { meToOffer } from '../lib/account';
 import { suggest } from '../lib/leaderboard-view';
 import { TitleBadge } from './PlayerMarks';
 import './PlayerSearch.css';
 
 /** A player the box can suggest: their name, and the flag and title shown beside it where known. */
 export type SearchPlayer = { name: string; country?: string | null; title?: LeaderboardRow['title'] };
+
+/** OwnName is the reader's own-name button: their player (from useMyPlayer), what it does (adds them to a choice, or finds them on the page), and who is chosen already. */
+export interface OwnName {
+  player: string | null;
+  does: 'add' | 'find';
+  chosen?: readonly string[];
+  /** What finding them does on a page with its own way to show a player, in place of filling in the box. */
+  onPick?: (player: string) => void;
+}
 
 interface Props {
   players: readonly SearchPlayer[];
@@ -28,6 +38,8 @@ interface Props {
   disabled?: boolean;
   /** Splits a multi-player input into the fixed prefix and the trailing token being typed; defaults to comma splitting. */
   splitTrailing?: (input: string) => { prefix: string; query: string };
+  /** Puts a button beside the box that fills in the signed-in reader. */
+  me?: OwnName;
 }
 
 /** flagEmoji turns a country code into its flag emoji, as upstream's suggestions show it. */
@@ -61,6 +73,7 @@ export default function PlayerSearch({
   onFocus,
   disabled = false,
   splitTrailing,
+  me,
 }: Props) {
   const fill = onChange !== undefined && onSearch === undefined;
   const field = name !== undefined;
@@ -108,6 +121,29 @@ export default function PlayerSearch({
       input.current.form?.requestSubmit();
     } else search(term);
   };
+
+  const mine = me === undefined ? null : meToOffer(me.player, players, me.chosen);
+  const pickMe = (player: string) => {
+    setOpen(false);
+    if (me?.onPick !== undefined) {
+      me.onPick(player);
+      return;
+    }
+    if (!clearOnSearch) setText(player);
+    onChange?.(player);
+    if (onSearch !== undefined) search(player);
+  };
+  const withMe = (search: ReactElement) =>
+    mine === null || me === undefined ? (
+      search
+    ) : (
+      <div className="search-and-me">
+        {search}
+        <button type="button" className="btn-antique" disabled={disabled} onClick={() => pickMe(mine)}>
+          {me.does === 'add' ? tr('Add me') : tr('Find me')}
+        </button>
+      </div>
+    );
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (found.length === 0) return;
@@ -201,8 +237,8 @@ export default function PlayerSearch({
       )}
     </div>
   );
-  if (field || fill) return box;
-  return (
+  if (field || fill) return withMe(box);
+  return withMe(
     <form
       className="search-form"
       role="search"
@@ -227,6 +263,6 @@ export default function PlayerSearch({
           ✕
         </button>
       )}
-    </form>
+    </form>,
   );
 }

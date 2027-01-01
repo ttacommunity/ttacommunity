@@ -7,6 +7,7 @@ import type { FeedSettings, TournamentFeedFilter } from '../lib/feed-settings';
 import { DEFAULT_FEED_SETTINGS, namedFromList, withPlayer, withTournamentRow, withoutPlayer } from '../lib/feed-settings';
 import { divisionsToFetch, fetchTournamentDivisions, nextDivision, PREMIER_DIVISIONS } from '../lib/feed-data';
 import { waitingText } from '../lib/waiting';
+import { useMyPlayer } from './FindMe';
 import PlayerSearch, { type SearchPlayer } from './PlayerSearch';
 import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import Inset from '@ttac/shared/Inset';
@@ -104,6 +105,7 @@ export default function FeedOptionsModal({
     }));
   };
 
+  const me = useMyPlayer(apiUrl);
   const addPlayer = (name: string) => setStaged((prev) => withPlayer(prev, name));
   const removePlayer = (name: string) => setStaged((prev) => withoutPlayer(prev, name));
 
@@ -252,7 +254,7 @@ export default function FeedOptionsModal({
                 {playersWaiting}
               </Inset>
             )}
-            <PlayerSearch players={searchPlayers.kind === 'ready' ? searchPlayers.data : []} value="" onSearch={addPlayer} clearOnSearch />
+            <PlayerSearch players={searchPlayers.kind === 'ready' ? searchPlayers.data : []} value="" onSearch={addPlayer} clearOnSearch me={{ player: me, does: 'add', chosen: staged.players }} />
 
             <div className="player-tags-container" aria-label={tr('Selected competitors')}>
               {staged.players.length === 0 ? (

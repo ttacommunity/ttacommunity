@@ -18,23 +18,14 @@ export interface CommunityView {
   perPage: number;
 }
 
-const ALIASES: Record<string, string> = {
-  current: '',
-  '2026': '2026', q2_2026: '2026',
-  '2025': '2025', y2025: '2025',
-  '2024': '2024', y2024: '2024',
-  race26: 'race26', race: 'race26', race2026: 'race26', '2026race': 'race26',
-}; // prettier-ignore
-
-/** parseCommunityView reads the page's address as upstream's route reads its query; edition "" leaves it to admin. */
+/** parseCommunityView reads the page's address; edition "" leaves it to admin. */
 export function parseCommunityView(params: URLSearchParams): CommunityView {
-  const raw = (params.get('edition') ?? params.get('year') ?? '').trim().toLowerCase();
   const view = (params.get('view') ?? 'standard').toLowerCase();
   const per = (params.get('per_page') ?? '50').trim();
   const perNumber = parseInt(per, 10);
   const pageNumber = parseInt((params.get('page') ?? '1').trim(), 10);
   return {
-    edition: ALIASES[raw] ?? raw,
+    edition: (params.get('edition') ?? '').trim().toLowerCase(),
     view: view === 'expanded' ? 'expanded' : 'standard',
     search: (params.get('q') ?? '').trim(),
     page: isNaN(pageNumber) ? 1 : Math.max(1, pageNumber),

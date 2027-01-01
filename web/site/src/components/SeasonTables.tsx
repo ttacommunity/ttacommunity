@@ -57,7 +57,7 @@ export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stag
   }, [ready, onLoaded]);
   if (load.kind === 'missing') return <Message>{tr('No groups are recorded for this season.')}</Message>;
   if (load.kind !== 'ready') return <Waiting load={load} what="these groups" />;
-  if (load.data.teams.length > 0) return <TeamTables key={load.data.season} tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} />;
+  if (load.data.teams.length > 0) return <TeamTables key={load.data.season} tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} me={me} />;
   return (
     <div className="season-tables" key={load.data.season}>
       {load.data.groups.some((g) => g.division !== '') ? <Divisions tables={load.data} stageWord={stageWord} onStage={setStage} group={group} player={player} me={me} /> : <StageGroups tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} lastGame={lastGame} me={me} />}

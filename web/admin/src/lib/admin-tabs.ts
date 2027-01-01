@@ -51,12 +51,12 @@ export function tabsFor(role: Role): typeof TABS {
   return TABS.filter((t) => role === 'admin' || !t.adminOnly);
 }
 
-// Tabs folded into others: their old addresses open where they went.
-const MOVED: Record<string, string> = { '#runs': '#data', '#games': '#data', '#standings': '#data', '#card-sprites': '#data', '#card-import': '#data', '#replay-codes': '#data', '#signins': '#members' };
+// The addresses that open a sub tab of Data.
+const DATA_HASHES: Record<string, string> = { '#runs': '#data', '#games': '#data', '#standings': '#data', '#card-sprites': '#data', '#card-import': '#data', '#replay-codes': '#data' };
 
-/** tabFrom returns the tab the address's hash names, when role sees it, else Tournaments; #runs, #games and #standings open Data (dataTabFrom picks the sub tab) and #signins Members, where they went. */
+/** tabFrom returns the tab the address's hash names, when role sees it, else Tournaments; a sub tab's address, such as #runs, opens Data (dataTabFrom picks the sub tab). */
 export function tabFrom(hash: string, role: Role): TabKey {
-  const named = MOVED[hash] ?? hash;
+  const named = DATA_HASHES[hash] ?? hash;
   return tabsFor(role).find((t) => `#${t.key}` === named)?.key ?? 'tournaments';
 }
 

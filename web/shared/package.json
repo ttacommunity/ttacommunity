@@ -35,6 +35,7 @@
     "./Sheet": "./src/Sheet.tsx",
     "./modal": "./src/modal.ts",
     "./tabs": "./src/tabs.ts",
+    "./slug": "./src/slug.ts",
     "./sort": "./src/sort.ts",
     "./toggle": "./src/toggle.ts",
     "./video-tags": "./src/video-tags.ts",
