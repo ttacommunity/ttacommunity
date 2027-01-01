@@ -37,8 +37,7 @@ import ScrollTable from './ScrollTable';
 import ShowAll from './ShowAll';
 import { shownRows } from '../lib/show-all';
 import { statusClass } from '@ttac/shared/status';
-import { seasonStatus, stageDetail, stateLabel, stateTone, statusLine } from '../lib/progress';
-import StageGroupsSheet from './StageGroupsSheet';
+import { hasGroups, seasonStatus, stageDetail, stateLabel, stateTone, statusLine } from '../lib/progress';
 import { RevealButton, SpoilerButton } from './Spoilers';
 import { useRevealed } from './useSpoilers';
 import HelpButton from './HelpButton';
@@ -313,11 +312,11 @@ function TournamentTabs({ apiUrl, run, t, regulations }: { apiUrl: string; run: 
         <Panels>
           <Champions seasons={t.seasons} podium={podium} onPick={pickSeason} word={t.season_name} stageWord={t.stage_name} rated={t.rated} tables={tabled.length > 0 ? t.slug : undefined} />
           {chipped.length > 0 && <ChipCounts apiUrl={apiUrl} slug={t.slug} seasons={chipped} word={t.season_name} />}
-          <Stages apiUrl={apiUrl} run={run} slug={t.slug} seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} rated={t.rated} />
+          <Stages slug={t.slug} seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} rated={t.rated} />
         </Panels>
       ),
     },
-    ...(tabled.length > 0 ? [{ value: 'tables' as const, label: tr('Season tables'), panel: <TablesPanel apiUrl={apiUrl} run={run} slug={t.slug} seasons={tabled} word={t.season_name} stageWord={t.stage_name} /> }] : []),
+    ...(tabled.length > 0 ? [{ value: 'tables' as const, label: tr('Groups'), panel: <TablesPanel apiUrl={apiUrl} run={run} slug={t.slug} seasons={tabled} word={t.season_name} stageWord={t.stage_name} /> }] : []),
     {
       value: 'games',
       label: tr('Games'),
@@ -354,7 +353,7 @@ function Records({ apiUrl, run, t }: { apiUrl: string; run: number; t: Catalogue
   );
 }
 
-/** TablesPanel is the tables of one season: the one the address names, brought into view, or the latest. */
+/** TablesPanel is the groups of one season: the one the address names, brought into view, or the latest. */
 function TablesPanel({ apiUrl, run, slug, seasons, word, stageWord }: { apiUrl: string; run: number; slug: string; seasons: CatalogueSeason[]; word: string; stageWord: string }) {
   const [asked] = useState(() => parseTablesView(new URLSearchParams(window.location.search)));
   const [season, setSeason] = useState(asked?.season ?? seasons[seasons.length - 1]?.label ?? '');
@@ -362,8 +361,8 @@ function TablesPanel({ apiUrl, run, slug, seasons, word, stageWord }: { apiUrl: 
   const at = season === asked?.season ? asked : undefined;
   const toPanel = () => panel.current?.scrollIntoView({ block: 'start' });
   return (
-    <Panel id="tables" title={tr('Season tables')} ref={panel} aside={<SeasonPick id="tables-season" seasons={pickable(seasons, asked?.season)} value={season} word={word} onChange={setSeason} />}>
-      <SeasonTables key={season} apiUrl={apiUrl} run={run} slug={slug} season={season} lastGame={seasons.find((s) => s.label === season)?.last_game ?? null} stageWord={stageWord} group={at?.group} player={at?.player} onLoaded={at?.group === '' ? toPanel : undefined} />
+    <Panel id="tables" title={tr('Groups')} ref={panel} aside={<SeasonPick id="tables-season" seasons={pickable(seasons, asked?.season)} value={season} word={word} onChange={setSeason} />}>
+      <SeasonTables key={season} apiUrl={apiUrl} run={run} slug={slug} season={season} lastGame={seasons.find((s) => s.label === season)?.last_game ?? null} stageWord={stageWord} asked={at} onLoaded={at?.group === '' ? toPanel : undefined} />
     </Panel>
   );
 }
@@ -449,7 +448,7 @@ function Champions({
                   {tables !== undefined && s.tables && (
                     <>
                       {' · '}
-                      <a href={tablesHref(tables, { season: s.label })}>{tr('Tables')}</a>
+                      <a href={tablesHref(tables, { season: s.label })}>{tr('Groups')}</a>
                     </>
                   )}
                 </td>
@@ -503,16 +502,12 @@ function Champions({
 
 /** Stages lists the stages of the seasons played in several, one season at a time, the latest first shown, in the tournament's words. */
 function Stages({
-  apiUrl,
-  run,
   slug,
   seasons,
   seasonWord,
   stageWord,
   rated,
 }: {
-  apiUrl: string;
-  run: number;
   slug: string;
   seasons: CatalogueSeason[];
   seasonWord: string;
@@ -521,7 +516,6 @@ function Stages({
 }) {
   const [label, setLabel] = useState(seasons[seasons.length - 1]?.label ?? '');
   const [expanded, setExpanded] = useState(false);
-  const [groups, setGroups] = useState<{ stage: string; opener: HTMLElement } | null>(null);
   const s = seasons.find((x) => x.label === label) ?? seasons[seasons.length - 1];
   if (s === undefined) return null;
   return (
@@ -548,18 +542,24 @@ function Stages({
           <tbody>
             {shownRows(s.stages, expanded).map((st) => (
               <tr key={st.label}>
-                <td>{stageName(st.label)}</td>
+                <td>
+                  {stageName(st.label)}
+                  {s.tables && hasGroups(st) && (
+                    <>
+                      {' · '}
+                      <a href={tablesHref(slug, { season: s.label, stage: st.label })}>{tr('Groups')}</a>
+                    </>
+                  )}
+                </td>
                 <td className="cell-nowrap">
                   {st.progress === null ? <span className="cell-muted">—</span> : <span className={statusClass(stateTone(st.progress.state))}>{stateLabel(st.progress.state)}</span>}{' '}
-                  <button
-                    type="button"
-                    className="btn-icon"
-                    title={tr('More about {name}', { name: stageName(st.label) })}
-                    aria-label={tr('More about {name}', { name: stageName(st.label) })}
-                    onClick={(e) => setGroups({ stage: st.label, opener: e.currentTarget })}
-                  >
-                    ⓘ
-                  </button>
+                  {stageDetail(st).length > 0 && (
+                    <HelpButton label={tr('More about {name}', { name: stageName(st.label) })} title={stageName(st.label)} id={`stage-${s.stages.indexOf(st)}`}>
+                      {stageDetail(st).map((line) => (
+                        <p key={line}>{line}</p>
+                      ))}
+                    </HelpButton>
+                  )}
                 </td>
                 <td className="cell-num">{count(st.games)}</td>
                 <td className="cell-num">{count(st.players)}</td>
@@ -569,19 +569,6 @@ function Stages({
         </table>
       </ScrollTable>
       <ShowAll total={s.stages.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
-      {groups !== null && (
-        <StageGroupsSheet
-          apiUrl={apiUrl}
-          run={run}
-          slug={slug}
-          season={s.label}
-          stage={groups.stage}
-          title={tr('{stages} of {season}', { stages: stageName(groups.stage), season: seasonName(s.label, seasonWord) })}
-          lines={stageDetail(s.stages.find((st) => st.label === groups.stage) ?? { progress: null, first_game: null, last_game: null, games: 0, players: 0, note: null })}
-          opener={groups.opener}
-          onClose={() => setGroups(null)}
-        />
-      )}
     </Panel>
   );
 }

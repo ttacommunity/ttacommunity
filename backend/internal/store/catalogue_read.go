@@ -371,7 +371,7 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 		return fail("champion seasons", err)
 	}
 
-	tabled, err := r.seasonsWithTables(ctx, run, []string{slug})
+	tabled, err := r.seasonsWithTables(ctx, []string{slug})
 	if err != nil {
 		return fail("seasons with tables", err)
 	}

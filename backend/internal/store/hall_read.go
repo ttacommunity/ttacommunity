@@ -117,7 +117,7 @@ func (r *RatingsReader) hallTournaments(ctx context.Context, run int64) ([]HallT
 	if err != nil {
 		return nil, err
 	}
-	tabled, err := r.seasonsWithTables(ctx, run, slugs)
+	tabled, err := r.seasonsWithTables(ctx, slugs)
 	if err != nil {
 		return nil, err
 	}

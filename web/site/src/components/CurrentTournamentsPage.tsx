@@ -10,7 +10,7 @@ import { formatDate, formatInstant, viewerZone } from '@ttac/shared/time';
 import { count } from '@ttac/shared/numbers';
 import { useEffect, useRef, useState } from 'react';
 import { seemsSignedIn } from '../lib/account';
-import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myPlaceText, placesShown, playersText, seasonText, statusText } from '../lib/current-tournaments';
+import { ACTIVE_DAYS, cgeHref, cgeTournamentParam, currentHref, currentParts, FEATURE, myGroupHref, myPlaceText, placesShown, playersText, seasonText, statusText } from '../lib/current-tournaments';
 import { COUNTED_COLUMNS, loadChips, outText, withChips, type CountedPlayer } from '../lib/chips';
 import { withSession } from '../lib/features';
 import { monthName } from '../lib/leaderboard-view';
@@ -62,6 +62,7 @@ function useMine(apiUrl: string): MyCurrentTournaments | null {
 function CurrentList({ apiUrl, fetchFn }: { apiUrl: string; fetchFn: typeof fetch }) {
   const load = useLoad('current', () => currentTournaments(apiUrl, fetchFn));
   const mine = useMine(apiUrl);
+  const me = useMyPlayer(apiUrl);
   const [all, setAll] = useState(false);
   if (load.kind !== 'ready') return <Waiting load={load} what="the tournaments" />;
   const { taking, underWay, quiet } = currentParts(load.data, all, new Date());
@@ -71,7 +72,7 @@ function CurrentList({ apiUrl, fetchFn }: { apiUrl: string; fetchFn: typeof fetc
       {mine?.linked === false && <SignInNote text="To see which of these you are in, <1>connect your CGE account</1>." />}
       <Panels>
         <Panel title={tr('Taking players')}>
-          <CurrentTable list={taking} mine={mine} label={tr('Taking players')} empty={tr('No tournament is taking players now.')} />
+          <CurrentTable list={taking} mine={mine} me={me} label={tr('Taking players')} empty={tr('No tournament is taking players now.')} />
         </Panel>
         <Panel
           title={tr('Under way')}
@@ -89,15 +90,15 @@ function CurrentList({ apiUrl, fetchFn }: { apiUrl: string; fetchFn: typeof fetc
             )
           }
         >
-          <CurrentTable list={underWay} mine={mine} label={tr('Under way')} empty={tr('No tournament is under way now.')} states />
+          <CurrentTable list={underWay} mine={mine} me={me} label={tr('Under way')} empty={tr('No tournament is under way now.')} states />
         </Panel>
       </Panels>
     </>
   );
 }
 
-/** CurrentTable lists tournaments, each leading to its players, with how many wait for a place or, with states, where each stands; those in mine are marked as the reader's. */
-function CurrentTable({ list, mine, label, empty, states = false }: { list: CurrentTournament[]; mine: MyCurrentTournaments | null; label: string; empty: string; states?: boolean }) {
+/** CurrentTable lists tournaments, each leading to its players, with how many wait for a place or, with states, where each stands; those in mine are marked as the reader's, with the way to their group. */
+function CurrentTable({ list, mine, me, label, empty, states = false }: { list: CurrentTournament[]; mine: MyCurrentTournaments | null; me: string | null; label: string; empty: string; states?: boolean }) {
   if (list.length === 0) return <Message form="inline">{empty}</Message>;
   return (
     <ScrollTable label={label}>
@@ -120,7 +121,11 @@ function CurrentTable({ list, mine, label, empty, states = false }: { list: Curr
                 <td>
                   <a href={currentHref(t.cge_tournament)}>{t.name}</a>
                   <div className="cell-muted">{seasonText(t)}</div>
-                  {place !== null && <div>{place}</div>}
+                  {place !== null && (
+                    <div>
+                      <MyPlace text={place} group={myGroupHref(t, mine, me)} />
+                    </div>
+                  )}
                 </td>
                 <td className={`${alignClass('end')} cell-nowrap`}>{playersText(t)}</td>
                 {!states && <td className={alignClass('end')}>{t.waiting === null ? '—' : count(t.waiting)}</td>}
@@ -140,6 +145,21 @@ function CurrentTable({ list, mine, label, empty, states = false }: { list: Curr
         </tbody>
       </table>
     </ScrollTable>
+  );
+}
+
+/** MyPlace says how the reader is in a tournament, with a link to their group once they have one. */
+function MyPlace({ text, group }: { text: string; group: string | null }) {
+  return (
+    <>
+      {text}
+      {group !== null && (
+        <>
+          {' · '}
+          <a href={group}>{tr('Your group')}</a>
+        </>
+      )}
+    </>
   );
 }
 
@@ -184,7 +204,7 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
         back={{ href: currentHref(), label: tr('Current tournaments') }}
         title={t.name}
         outside={[{ href: cgeHref(t.cge_tournament), label: 'CGE' }]}
-        subtitle={place ?? undefined}
+        subtitle={place === null ? undefined : <MyPlace text={place} group={myGroupHref(t, mine, me)} />}
       >
         {t.slug !== null && <CatalogueButton slug={t.slug} />}
         <div className="detail-meta-grid">

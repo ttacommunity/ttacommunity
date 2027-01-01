@@ -47,8 +47,10 @@ describe('team tables', () => {
 
 describe('tablesHref', () => {
   it.each([
-    ['a season', { season: '35' }, { season: '35', group: '', player: '' }],
-    ['a player in a group', { season: '10', group: 'Emperor, pl.5-7', player: 'a & b' }, { season: '10', group: 'Emperor, pl.5-7', player: 'a & b' }],
+    ['a season', { season: '35' }, { season: '35', stage: undefined, group: '', player: '' }],
+    ['a player in a group', { season: '10', group: 'Emperor, pl.5-7', player: 'a & b' }, { season: '10', stage: undefined, group: 'Emperor, pl.5-7', player: 'a & b' }],
+    ['a player in a stage', { season: '2026', stage: 'Round 7', player: 'wren' }, { season: '2026', stage: 'Round 7', group: '', player: 'wren' }],
+    ["a season's main stage, which has no label", { season: '10', stage: '' }, { season: '10', stage: '', group: '', player: '' }],
   ])('links to %s, as parseTablesView reads it', (_, asked, want) => {
     const { pathname, searchParams } = new URL(tablesHref('royal_league', asked), 'https://example.org');
     expect(pathname).toBe('/tournaments/');

@@ -1266,6 +1266,27 @@ func (e GameChangeAction) Valid() bool {
 	}
 }
 
+// Defines values for GameGroupStatus.
+const (
+	GameGroupFinished GameGroupStatus = "finished"
+	GameGroupRunning  GameGroupStatus = "running"
+	GameGroupWaiting  GameGroupStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the GameGroupStatus enum.
+func (e GameGroupStatus) Valid() bool {
+	switch e {
+	case GameGroupFinished:
+		return true
+	case GameGroupRunning:
+		return true
+	case GameGroupWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GameOutcome.
 const (
 	GameOutcomeFinished    GameOutcome = "finished"
@@ -7487,6 +7508,35 @@ type GameEntrySeat struct {
 	Score float64 `json:"score"`
 }
 
+// GameGroup A group that no points add up in, by its games
+type GameGroup struct {
+	// Games In order, those going and prepared included until the group is finished
+	Games []GroupGame `json:"games"`
+
+	// Match Whether it is a match of several games between the same players, which the games won decide
+	Match bool `json:"match"`
+
+	// Name "" for a group without a name
+	Name string `json:"name"`
+
+	// Players In name order; in a match, most games won first
+	Players []GameGroupPlayer `json:"players"`
+
+	// Status Waiting before its first game starts, and finished when all are over
+	Status GameGroupStatus `json:"status"`
+}
+
+// GameGroupStatus Waiting before its first game starts, and finished when all are over
+type GameGroupStatus string
+
+// GameGroupPlayer defines model for GameGroupPlayer.
+type GameGroupPlayer struct {
+	Name string `json:"name"`
+
+	// Won The games of a match they won, a level one counting for nobody; null outside a match
+	Won *int `json:"won"`
+}
+
 // GameOutcome How a player's game ended; placing_only where only the order of finish was recorded, not culture (some games of 2017 to 2019)
 type GameOutcome string
 
@@ -7558,6 +7608,32 @@ type GameSeatCards struct {
 
 // GameState A game's state. Removed and replaced games are kept in admin and never rated
 type GameState string
+
+// GroupGame defines model for GroupGame.
+type GroupGame struct {
+	// Number Its number in the group, null for none
+	Number *int `json:"number"`
+
+	// Seats In place order, or by name before it is played; in a match, in the order of the group's players
+	Seats []GroupSeat `json:"seats"`
+
+	// State A game's state. Removed and replaced games are kept in admin and never rated
+	State GameState `json:"state"`
+}
+
+// GroupSeat defines model for GroupSeat.
+type GroupSeat struct {
+	Name string `json:"name"`
+
+	// Outcome Null before the game is played, and where CGE's seats are not known
+	Outcome *GameOutcome `json:"outcome"`
+
+	// Place Null before the game is played
+	Place *int `json:"place"`
+
+	// Score Culture; null before the game is played, and for a player who did not finish it
+	Score *float64 `json:"score"`
+}
 
 // GroupTable The standings of one group of a season, or of the whole season, with no name
 type GroupTable struct {
@@ -10543,7 +10619,9 @@ type SeasonStage struct {
 
 // SeasonTables defines model for SeasonTables.
 type SeasonTables struct {
-	Groups []GroupTable `json:"groups"`
+	// GameGroups The stage's groups without a table, in the same order; empty for a whole season
+	GameGroups []GameGroup  `json:"game_groups"`
+	Groups     []GroupTable `json:"groups"`
 
 	// Places How many players of a pool get through in all, those already through included; null for no pool
 	Places *int `json:"places"`
@@ -10557,7 +10635,7 @@ type SeasonTables struct {
 	// Stage The label of the stage these are of; "" for a league or a whole season
 	Stage string `json:"stage"`
 
-	// Stages The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league
+	// Stages The labels of the stages with players, in the order played, a pool's two parts before it and "" last; empty for a league played in one stage
 	Stages []string `json:"stages"`
 
 	// Teams The team tables of a season played by named teams, which has no groups here; empty for any other
@@ -12331,7 +12409,7 @@ type GetCatalogueStageGroupsParams struct {
 type GetCatalogueSeasonTablesParams struct {
 	Season string `form:"season" json:"season"`
 
-	// Stage The label of the stage to give, one of the season's stages; left out for its last
+	// Stage The label of the stage to give, one of the season's stages; left out for the one being played, else its last
 	Stage *string `form:"stage,omitempty" json:"stage,omitempty"`
 }
 
@@ -13704,7 +13782,7 @@ type ServerInterface interface {
 	// GetCatalogueStageGroups The groups of one stage of a tournament's season
 	// (GET /v1/runs/{run}/catalogue/{tournament}/groups)
 	GetCatalogueStageGroups(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueStageGroupsParams)
-	// GetCatalogueSeasonTables A season's tables, group by group
+	// GetCatalogueSeasonTables A season's groups, with their tables or games
 	// (GET /v1/runs/{run}/catalogue/{tournament}/tables)
 	GetCatalogueSeasonTables(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueSeasonTablesParams)
 	// GetCommunityLeaderboard An edition of the community leaderboard
@@ -54842,7 +54920,7 @@ type StrictServerInterface interface {
 	// GetCatalogueStageGroups The groups of one stage of a tournament's season
 	// (GET /v1/runs/{run}/catalogue/{tournament}/groups)
 	GetCatalogueStageGroups(ctx context.Context, request GetCatalogueStageGroupsRequestObject) (GetCatalogueStageGroupsResponseObject, error)
-	// GetCatalogueSeasonTables A season's tables, group by group
+	// GetCatalogueSeasonTables A season's groups, with their tables or games
 	// (GET /v1/runs/{run}/catalogue/{tournament}/tables)
 	GetCatalogueSeasonTables(ctx context.Context, request GetCatalogueSeasonTablesRequestObject) (GetCatalogueSeasonTablesResponseObject, error)
 	// GetCommunityLeaderboard An edition of the community leaderboard

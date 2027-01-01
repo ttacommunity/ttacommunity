@@ -1,5 +1,5 @@
-// A season's tables, for the Tournaments page: the standings of each group of a league, or the points tables a run
-// worked out for a tournament that adds points up.
+// A season's groups, for the Tournaments page: the standings of each group of a league, the points tables a run worked
+// out for a tournament that adds points up, or the games of a group with neither.
 package store
 
 import (
@@ -12,16 +12,18 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// SeasonTables is a season's tables: Groups', or Teams' where it is played by named teams. Stages are the stages to choose from, in the order played, a stage's parts
-// before it and "" for the whole season last, and Stage the one Groups are of; a league's season has none.
+// SeasonTables is a season's groups: Groups those with a table, Teams the tables of one played by named teams, and Games
+// the groups without a table. Stages are the stages to choose from, in the order played, a stage's parts before it and ""
+// for the whole season last, and Stage the one these are of; a league played in one stage has none.
 type SeasonTables struct {
 	Groups []GroupTable
+	Teams  []TeamTable
+	Games  []GameGroup
 	Stages []string
 	Stage  string
 	// ByMatches is whether Points are matches won, and Places how many of a pool get through, 0 for no pool.
 	ByMatches bool
 	Places    int
-	Teams     []TeamTable
 }
 
 // GroupTable is the standings of one group of a season.
@@ -50,43 +52,117 @@ type TableRow struct {
 	Standing string
 }
 
-// SeasonTables returns the tables of a season of the shown tournament slug in a published run: those of stage, or of
-// the last stage when nil, where it has points tables, else its league's. It returns ErrRunNotFound for a run not
-// published, and ErrTournamentNotFound for a season or stage without tables.
+// stageChoice is a stage of a season to choose: its id, nil for the whole season, and the part of it, nil for all of it.
+type stageChoice struct {
+	label   string
+	stage   *int64
+	part    *string
+	running bool
+}
+
+// SeasonTables returns the groups of a season of the shown tournament slug in a published run: those of stage, or when
+// nil of the last stage being played, else of the last. It returns ErrRunNotFound for a run not published, and
+// ErrTournamentNotFound for a season or stage without players.
 func (r *RatingsReader) SeasonTables(ctx context.Context, run int64, slug, season string, stage *string) (SeasonTables, error) {
 	if err := r.requirePublished(ctx, run); err != nil {
 		return SeasonTables{}, err
 	}
-	if got, err := r.teamTables(ctx, run, slug, season, stage); err == nil || !errors.Is(err, ErrTournamentNotFound) {
-		return got, err
-	}
-	var points bool
-	if err := r.pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM series WHERE slug = $1 AND points_tables IS NOT NULL)", slug).Scan(&points); err != nil {
+	fail := func(err error) (SeasonTables, error) {
 		return SeasonTables{}, fmt.Errorf("reading %s's tables: %w", slug, err)
 	}
-	if points {
-		return r.pointsTables(ctx, run, slug, season, stage)
-	}
-	if stage != nil {
+	var tournament int64
+	var teams, points bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT se.tournament_id, EXISTS (SELECT FROM team_tables x WHERE x.run_id = $1 AND x.tournament_id = se.tournament_id), t.points_tables IS NOT NULL
+		FROM series t JOIN tournaments se USING (series_id) WHERE t.slug = $2 AND se.label = $3 AND NOT t.is_group AND `+shownSeries,
+		run, slug, season).Scan(&tournament, &teams, &points)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return SeasonTables{}, ErrTournamentNotFound
 	}
-	groups, err := r.leagueTables(ctx, run, slug, season)
-	return SeasonTables{Groups: groups}, err
+	if err != nil {
+		return fail(err)
+	}
+	points = points && !teams
+	choices, err := r.stageChoices(ctx, run, tournament, points)
+	if err != nil {
+		return fail(err)
+	}
+	at := chosenStage(choices, stage)
+	if at < 0 {
+		return SeasonTables{}, ErrTournamentNotFound
+	}
+	chosen := choices[at]
+	got := SeasonTables{Stage: chosen.label}
+	for _, c := range choices {
+		got.Stages = append(got.Stages, c.label)
+	}
+	switch {
+	case teams:
+		got.Teams, err = r.teamTables(ctx, run, slug, season, *chosen.stage)
+	case points:
+		err = r.pointsTables(ctx, run, slug, season, tournament, chosen, &got)
+	case chosen.label == "":
+		got.Groups, err = r.leagueTables(ctx, run, slug, season)
+	}
+	if err != nil {
+		return SeasonTables{}, err
+	}
+	if !points && len(choices) == 1 && chosen.label == "" && len(got.Groups)+len(got.Teams) > 0 {
+		got.Stages = nil
+	}
+	if chosen.stage != nil && chosen.part == nil && len(got.Teams) == 0 {
+		var tabled []string
+		if !points {
+			for _, g := range got.Groups {
+				tabled = append(tabled, g.Name)
+			}
+		}
+		if got.Games, err = r.gameGroups(ctx, run, *chosen.stage, tabled); err != nil {
+			return fail(err)
+		}
+	}
+	return got, nil
 }
 
-// seasonsWithTables returns the labels of each tournament's seasons that SeasonTables has tables of in a run, by slug.
-func (r *RatingsReader) seasonsWithTables(ctx context.Context, run int64, slugs []string) (map[string][]string, error) {
+// stageChoices returns the stages of a season with players, in the order played, and with points those its points
+// tables add: a stage's parts before it, and the whole season last. A league's main stage, without a label, is last too.
+func (r *RatingsReader) stageChoices(ctx context.Context, run, tournament int64, points bool) ([]stageChoice, error) {
 	rows, err := r.pool.Query(ctx, `
-		WITH league AS MATERIALIZED (
-			SELECT DISTINCT series, season::text AS season FROM tournament_standings WHERE run_id = $1 AND series = ANY($2)),
-		pointed AS MATERIALIZED (SELECT DISTINCT tournament_id FROM points_tables WHERE run_id = $1),
-		teamed AS MATERIALIZED (SELECT DISTINCT tournament_id FROM team_tables WHERE run_id = $1)
-		SELECT t.slug, se.label FROM series t JOIN tournaments se USING (series_id)
-		WHERE t.slug = ANY($2) AND CASE WHEN se.tournament_id IN (SELECT tournament_id FROM teamed) THEN true
-			WHEN t.points_tables IS NOT NULL THEN se.tournament_id IN (SELECT tournament_id FROM pointed)
-			ELSE t.results_rules IS DISTINCT FROM 'worlds' AND (t.slug, split_part(se.label, ' (', 1)) IN (SELECT series, season FROM league) END`, run, slugs)
+		WITH choice AS (
+			SELECT stage_id, part FROM points_tables WHERE $3 AND run_id = $1 AND tournament_id = $2
+			UNION SELECT st.stage_id, NULL FROM stages st WHERE st.tournament_id = $2 AND `+peopledStage+`)
+		SELECT coalesce(c.part, st.label, '') AS label, c.stage_id, c.part, c.part IS NULL AND coalesce(st.cge_state = 'running', false)
+		FROM choice c LEFT JOIN stages st USING (stage_id) LEFT JOIN catalogue_spans sp ON sp.run_id = $1 AND sp.stage_id = c.stage_id
+		ORDER BY coalesce(c.part, st.label, '') = '', sp.first_game, st.cge_stage_number, c.stage_id, c.part`, run, tournament, points)
 	if err != nil {
-		return nil, fmt.Errorf("reading the seasons with tables: %w", err)
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (stageChoice, error) {
+		var c stageChoice
+		return c, row.Scan(&c.label, &c.stage, &c.part, &c.running)
+	})
+}
+
+// chosenStage returns the index of the choice labelled stage, or when nil of the last running, else the last; -1 for none.
+func chosenStage(choices []stageChoice, stage *string) int {
+	if stage != nil {
+		return slices.IndexFunc(choices, func(c stageChoice) bool { return c.label == *stage })
+	}
+	for i, c := range slices.Backward(choices) {
+		if c.running {
+			return i
+		}
+	}
+	return len(choices) - 1
+}
+
+// seasonsWithTables returns the labels of each tournament's seasons that SeasonTables has groups of, by slug.
+func (r *RatingsReader) seasonsWithTables(ctx context.Context, slugs []string) (map[string][]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT t.slug, se.label FROM series t JOIN tournaments se USING (series_id)
+		WHERE t.slug = ANY($1) AND EXISTS (SELECT FROM stages st WHERE st.tournament_id = se.tournament_id AND `+peopledStage+`)`, slugs)
+	if err != nil {
+		return nil, fmt.Errorf("reading the seasons with groups: %w", err)
 	}
 	got := map[string][]string{}
 	var slug, season string
@@ -95,49 +171,21 @@ func (r *RatingsReader) seasonsWithTables(ctx context.Context, run int64, slugs 
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("reading the seasons with tables: %w", err)
+		return nil, fmt.Errorf("reading the seasons with groups: %w", err)
 	}
 	return got, nil
 }
 
-// pointsTables returns the points tables of a season's stage, the last when nil: each group in place order, the top
-// one first. The season's podium, where the stage ends it, leads the group its winner is in.
-func (r *RatingsReader) pointsTables(ctx context.Context, run int64, slug, season string, stage *string) (SeasonTables, error) {
-	fail := func(err error) (SeasonTables, error) {
-		return SeasonTables{}, fmt.Errorf("reading %s's points tables: %w", slug, err)
-	}
-	var tournament int64
-	var got SeasonTables
-	var stages []*int64
-	var parts []*string
-	err := r.pool.QueryRow(ctx, `
-		SELECT se.tournament_id, r.rank_by = 'matches', x.stages, x.parts, x.labels
-		FROM series t JOIN tournaments se USING (series_id) JOIN rulesets r ON r.ruleset_id = coalesce(se.ruleset_id, t.ruleset_id)
-		CROSS JOIN LATERAL (
-			SELECT array_agg(p.stage_id ORDER BY sp.first_game, st.cge_stage_number, st.stage_id, p.part) AS stages,
-				array_agg(p.part ORDER BY sp.first_game, st.cge_stage_number, st.stage_id, p.part) AS parts,
-				array_agg(coalesce(p.part, st.label, '') ORDER BY sp.first_game, st.cge_stage_number, st.stage_id, p.part) AS labels
-			FROM (SELECT DISTINCT stage_id, part FROM points_tables WHERE run_id = $1 AND tournament_id = se.tournament_id) p
-			LEFT JOIN stages st USING (stage_id) LEFT JOIN catalogue_spans sp ON sp.run_id = $1 AND sp.stage_id = p.stage_id) x
-		WHERE t.slug = $2 AND se.label = $3 AND NOT t.is_group AND x.stages IS NOT NULL AND `+shownSeries,
-		run, slug, season).Scan(&tournament, &got.ByMatches, &stages, &parts, &got.Stages)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return SeasonTables{}, ErrTournamentNotFound
-	}
-	if err != nil {
-		return fail(err)
-	}
-	at := len(stages) - 1
-	if stage != nil {
-		if at = slices.Index(got.Stages, *stage); at < 0 {
-			return SeasonTables{}, ErrTournamentNotFound
-		}
-	}
-	got.Stage = got.Stages[at]
-	if stages[at] == nil {
-		got.ByMatches = false
-	} else if parts[at] == nil {
-		if err := r.pool.QueryRow(ctx, "SELECT coalesce((SELECT places FROM stage_pools WHERE stage_id = $1), 0)", *stages[at]).Scan(&got.Places); err != nil {
+// pointsTables gives got the points tables of a stage chosen: each group in place order, the top one first. The
+// season's podium, where the stage ends it, leads the group its winner is in.
+func (r *RatingsReader) pointsTables(ctx context.Context, run int64, slug, season string, tournament int64, chosen stageChoice, got *SeasonTables) error {
+	fail := func(err error) error { return fmt.Errorf("reading %s's points tables: %w", slug, err) }
+	if chosen.stage != nil {
+		err := r.pool.QueryRow(ctx, `
+			SELECT coalesce(r.rank_by = 'matches', false), CASE WHEN $3 THEN coalesce((SELECT places FROM stage_pools WHERE stage_id = $2), 0) ELSE 0 END
+			FROM tournaments se JOIN series t USING (series_id) LEFT JOIN rulesets r ON r.ruleset_id = coalesce(se.ruleset_id, t.ruleset_id)
+			WHERE se.tournament_id = $1`, tournament, *chosen.stage, chosen.part == nil).Scan(&got.ByMatches, &got.Places)
+		if err != nil {
 			return fail(err)
 		}
 	}
@@ -146,7 +194,7 @@ func (r *RatingsReader) pointsTables(ctx context.Context, run int64, slug, seaso
 			coalesce(x.standing, '')
 		FROM points_tables x JOIN players p USING (player_id) LEFT JOIN groups gr USING (group_id)
 		WHERE x.run_id = $1 AND x.tournament_id = $2 AND x.stage_id IS NOT DISTINCT FROM $3 AND x.part IS NOT DISTINCT FROM $4
-		ORDER BY gr.cge_group NULLS LAST, length(gr.name), gr.name, gr.group_id, x.place, p.name`, run, tournament, stages[at], parts[at])
+		ORDER BY gr.cge_group NULLS LAST, length(gr.name), gr.name, gr.group_id, x.place, p.name`, run, tournament, chosen.stage, chosen.part)
 	if err != nil {
 		return fail(err)
 	}
@@ -166,21 +214,21 @@ func (r *RatingsReader) pointsTables(ctx context.Context, run int64, slug, seaso
 	if err != nil {
 		return fail(err)
 	}
-	if parts[at] != nil {
-		return got, nil
+	if chosen.part != nil || len(got.Groups) == 0 {
+		return nil
 	}
-	if stages[at] != nil {
+	if chosen.stage != nil {
 		var later bool
 		err := r.pool.QueryRow(ctx, `
 			SELECT EXISTS (SELECT FROM catalogue_spans o JOIN stages l ON l.stage_id = o.stage_id
 				WHERE o.run_id = $1 AND l.tournament_id = st.tournament_id
 				AND (o.first_game, coalesce(l.cge_stage_number, 0), l.stage_id) > (sp.first_game, coalesce(st.cge_stage_number, 0), st.stage_id))
-			FROM stages st JOIN catalogue_spans sp ON sp.run_id = $1 AND sp.stage_id = st.stage_id WHERE st.stage_id = $2`, run, *stages[at]).Scan(&later)
+			FROM stages st JOIN catalogue_spans sp ON sp.run_id = $1 AND sp.stage_id = st.stage_id WHERE st.stage_id = $2`, run, *chosen.stage).Scan(&later)
 		if err != nil {
 			return fail(err)
 		}
 		if later {
-			return got, nil
+			return nil
 		}
 	}
 	seasons, _, err := r.seasonsWithPodiums(ctx, run, []string{slug})
@@ -194,7 +242,7 @@ func (r *RatingsReader) pointsTables(ctx context.Context, run int64, slug, seaso
 			followPodium(rows)
 		}
 	}
-	return got, nil
+	return nil
 }
 
 // followPodium gives the rows with a medal its place, and the others none of the places the medals fill.
@@ -211,7 +259,7 @@ func followPodium(rows []TableRow) {
 }
 
 // leagueTables returns the tables of a league's season: the highest division first and tiebreakers last, each in place
-// order, the podium's order in the top division.
+// order, the podium's order in the top division; none for a season without standings.
 func (r *RatingsReader) leagueTables(ctx context.Context, run int64, slug, season string) ([]GroupTable, error) {
 	rows, err := r.pool.Query(ctx, `
 		WITH standing AS MATERIALIZED (
@@ -259,7 +307,7 @@ func (r *RatingsReader) leagueTables(ctx context.Context, run int64, slug, seaso
 		return nil, fmt.Errorf("reading %s's tables: %w", slug, err)
 	}
 	if len(groups) == 0 {
-		return nil, ErrTournamentNotFound
+		return nil, nil
 	}
 	seasons, _, err := r.seasonsWithPodiums(ctx, run, []string{slug})
 	if err != nil {
