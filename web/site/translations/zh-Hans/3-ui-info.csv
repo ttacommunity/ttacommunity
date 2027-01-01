@@ -1133,7 +1133,6 @@
 "Current tournaments","Between stages only with a game in the last {days} days","Says what Active lists","处于阶段之间的比赛，仅列出最近 {days} 天内有对局的","","",""
 "Current tournaments","No tournament is under way now.","","目前没有进行中的比赛。","","",""
 "Current tournaments","This tournament is over, or CGE does not list it.","","该比赛已结束，或 CGE 未列出该比赛。","","",""
-"Current tournaments","Champions, seasons and games","A link to the tournament's own page here","冠军、赛季与对局","","",""
 "Current tournaments","Ranks and ratings are the {month} ratings.","month is a month and year, such as December 2026","排名和等级分为 {month} 的数据。","","",""
 "Current tournaments","As CGE's tournaments website had it on {time}.","time is a date and time","数据来自 CGE 比赛网站，截至 {time}。","","",""
 "Current tournaments","This stage's players have not been read from CGE.","","尚未从 CGE 读取该阶段的参赛者。","","",""
