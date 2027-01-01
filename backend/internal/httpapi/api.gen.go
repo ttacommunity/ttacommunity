@@ -993,6 +993,27 @@ func (e ChallengeScopeSet) Valid() bool {
 	}
 }
 
+// Defines values for ChipPlayerOut.
+const (
+	ChipPlayerOutNotSeated   ChipPlayerOut = "not_seated"
+	ChipPlayerOutTimedOut    ChipPlayerOut = "timed_out"
+	ChipPlayerOutTooFewChips ChipPlayerOut = "too_few_chips"
+)
+
+// Valid indicates whether the value is a known member of the ChipPlayerOut enum.
+func (e ChipPlayerOut) Valid() bool {
+	switch e {
+	case ChipPlayerOutNotSeated:
+		return true
+	case ChipPlayerOutTimedOut:
+		return true
+	case ChipPlayerOutTooFewChips:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeltaWindow.
 const (
 	DeltaWindowLastUpdate DeltaWindow = "last_update"
@@ -6128,6 +6149,9 @@ type CatalogueSeason struct {
 	// CgePages The CGE pages the season's games come from, if any
 	CgePages []string `json:"cge_pages"`
 
+	// Chips The season is played for chips, for getCatalogueSeasonChips
+	Chips bool `json:"chips"`
+
 	// CurrentStage The stage CGE says its tournament is at, when the season is one CGE tournament of its own; else null
 	CurrentStage *int                `json:"current_stage"`
 	FirstGame    *openapi_types.Date `json:"first_game"`
@@ -6574,6 +6598,49 @@ type ChangedGame struct {
 	State GameState `json:"state"`
 }
 
+// ChipPlayer defines model for ChipPlayer.
+type ChipPlayer struct {
+	// Cashback The chips that wait to be paid to them after a later stage
+	Cashback float64 `json:"cashback"`
+
+	// Chips Their chips, those in play included. Null when the stake of a table they played at is not known
+	Chips *float64 `json:"chips"`
+
+	// ChipsAfter Their chips after each of the stages, in order. Null for one they were not in, still being played, or whose chips are not known
+	ChipsAfter []*float64 `json:"chips_after"`
+
+	// InPlay What they paid to play their game. Null when it is over
+	InPlay *int `json:"in_play"`
+
+	// List A player's figures in the run's monthly list. Null for a player first rated since it closed
+	List *ListFigures `json:"list"`
+	Name string       `json:"name"`
+
+	// Out Why they are out. Null for one still in
+	Out *ChipPlayerOut `json:"out"`
+
+	// Place Their place by chips in the latest stage, shared when level. Null for one not in it, or without chips
+	Place *int `json:"place"`
+
+	// Pot The chips their table plays for. Null when their game is over
+	Pot *int `json:"pot"`
+
+	// Stage The number of the last stage they were in
+	Stage int `json:"stage"`
+}
+
+// ChipPlayerOut Why they are out. Null for one still in
+type ChipPlayerOut string
+
+// ChipStage defines model for ChipStage.
+type ChipStage struct {
+	Finished bool   `json:"finished"`
+	Label    string `json:"label"`
+
+	// Number CGE's number for it
+	Number int `json:"number"`
+}
+
 // Circuit How a series of several tournaments presents itself on the Hall of Fame overview
 type Circuit struct {
 	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
@@ -6727,6 +6794,9 @@ type CreatedGroup struct {
 
 // CurrentSeason The season here that stage is, or is part of. Null when we hold none for it, or its tournament is not shown
 type CurrentSeason struct {
+	// Chips Whether it is played for chips, for getCatalogueSeasonChips
+	Chips bool `json:"chips"`
+
 	// Label The season's label, as the catalogue has it ("32", "2026")
 	Label string `json:"label"`
 
@@ -10218,6 +10288,14 @@ type SeasonChange struct {
 	TimeoutPenalty *float64 `json:"timeout_penalty,omitempty"`
 }
 
+// SeasonChips defines model for SeasonChips.
+type SeasonChips struct {
+	Players []ChipPlayer `json:"players"`
+
+	// Stages The stages played so far, in order
+	Stages []ChipStage `json:"stages"`
+}
+
 // SeasonGroup defines model for SeasonGroup.
 type SeasonGroup struct {
 	// Games Its games in play (not removed or replaced)
@@ -12020,6 +12098,11 @@ type GetSeasonBracketParams struct {
 	Season string `form:"season" json:"season"`
 }
 
+// GetCatalogueSeasonChipsParams defines parameters for GetCatalogueSeasonChips.
+type GetCatalogueSeasonChipsParams struct {
+	Season string `form:"season" json:"season"`
+}
+
 // GetCatalogueGamesParams defines parameters for GetCatalogueGames.
 type GetCatalogueGamesParams struct {
 	Season *string `form:"season,omitempty" json:"season,omitempty"`
@@ -13407,6 +13490,9 @@ type ServerInterface interface {
 	// GetSeasonBracket A season of a tournament shown as a bracket
 	// (GET /v1/runs/{run}/catalogue/{tournament}/bracket)
 	GetSeasonBracket(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetSeasonBracketParams)
+	// GetCatalogueSeasonChips The chips of a season played for them
+	// (GET /v1/runs/{run}/catalogue/{tournament}/chips)
+	GetCatalogueSeasonChips(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueSeasonChipsParams)
 	// GetCatalogueGames One page of a tournament's games
 	// (GET /v1/runs/{run}/catalogue/{tournament}/games)
 	GetCatalogueGames(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueGamesParams)
@@ -22227,6 +22313,57 @@ func (siw *ServerInterfaceWrapper) GetSeasonBracket(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetCatalogueSeasonChips operation middleware
+func (siw *ServerInterfaceWrapper) GetCatalogueSeasonChips(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCatalogueSeasonChipsParams
+
+	// ------------- Required query parameter "season" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "season", r.URL.Query(), &params.Season, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "season"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCatalogueSeasonChips(w, r, run, tournament, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetCatalogueGames operation middleware
 func (siw *ServerInterfaceWrapper) GetCatalogueGames(w http.ResponseWriter, r *http.Request) {
 
@@ -24009,6 +24146,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}", wrapper.GetCatalogueTournament)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/groups", wrapper.GetCatalogueStageGroups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/tables", wrapper.GetCatalogueSeasonTables)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/chips", wrapper.GetCatalogueSeasonChips)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/games", wrapper.GetCatalogueGames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/bracket", wrapper.GetSeasonBracket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/podiums", wrapper.GetRecentPodiums)
@@ -51150,6 +51288,86 @@ func (response GetSeasonBracket404JSONResponse) VisitGetSeasonBracketResponse(w 
 	return err
 }
 
+type GetCatalogueSeasonChipsRequestObject struct {
+	Run        RunId  `json:"run"`
+	Tournament string `json:"tournament"`
+	Params     GetCatalogueSeasonChipsParams
+}
+
+type GetCatalogueSeasonChipsResponseObject interface {
+	VisitGetCatalogueSeasonChipsResponse(w http.ResponseWriter) error
+}
+
+type GetCatalogueSeasonChips200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetCatalogueSeasonChips200JSONResponse struct {
+	Body    SeasonChips
+	Headers GetCatalogueSeasonChips200ResponseHeaders
+}
+
+func (response GetCatalogueSeasonChips200JSONResponse) VisitGetCatalogueSeasonChipsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogueSeasonChips400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCatalogueSeasonChips400JSONResponse) VisitGetCatalogueSeasonChipsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogueSeasonChips404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCatalogueSeasonChips404JSONResponse) VisitGetCatalogueSeasonChipsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCatalogueGamesRequestObject struct {
 	Run        RunId  `json:"run"`
 	Tournament string `json:"tournament"`
@@ -54182,6 +54400,9 @@ type StrictServerInterface interface {
 	// GetSeasonBracket A season of a tournament shown as a bracket
 	// (GET /v1/runs/{run}/catalogue/{tournament}/bracket)
 	GetSeasonBracket(ctx context.Context, request GetSeasonBracketRequestObject) (GetSeasonBracketResponseObject, error)
+	// GetCatalogueSeasonChips The chips of a season played for them
+	// (GET /v1/runs/{run}/catalogue/{tournament}/chips)
+	GetCatalogueSeasonChips(ctx context.Context, request GetCatalogueSeasonChipsRequestObject) (GetCatalogueSeasonChipsResponseObject, error)
 	// GetCatalogueGames One page of a tournament's games
 	// (GET /v1/runs/{run}/catalogue/{tournament}/games)
 	GetCatalogueGames(ctx context.Context, request GetCatalogueGamesRequestObject) (GetCatalogueGamesResponseObject, error)
@@ -62545,6 +62766,34 @@ func (sh *strictHandler) GetSeasonBracket(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSeasonBracketResponseObject); ok {
 		if err := validResponse.VisitGetSeasonBracketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCatalogueSeasonChips operation middleware
+func (sh *strictHandler) GetCatalogueSeasonChips(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueSeasonChipsParams) {
+	var request GetCatalogueSeasonChipsRequestObject
+
+	request.Run = run
+	request.Tournament = tournament
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCatalogueSeasonChips(ctx, request.(GetCatalogueSeasonChipsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCatalogueSeasonChips")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCatalogueSeasonChipsResponseObject); ok {
+		if err := validResponse.VisitGetCatalogueSeasonChipsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

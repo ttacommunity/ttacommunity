@@ -236,13 +236,38 @@ def _placed(conn, series, season, division, *players):
         )
 
 
+def seat_at(conn, cge_stage, name, *players, game=None):
+    """Seats players at table name of a stage of the cup played for chips (CGE's 6051), its game being game when it has one."""
+    conn.execute("INSERT INTO series (slug, name) VALUES ('chip_cup', 'Chip Cup') ON CONFLICT DO NOTHING")  # fmt: skip
+    conn.execute(
+        "INSERT INTO tournaments (series_id, label) SELECT series_id, '1' FROM series WHERE slug = 'chip_cup' ON CONFLICT DO NOTHING"
+    )
+    conn.execute(
+        "INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) SELECT tournament_id, %(l)s, 6051, %(n)s "
+        "FROM tournaments JOIN series USING (series_id) WHERE slug = 'chip_cup' ON CONFLICT DO NOTHING",
+        {"l": f"Stage {cge_stage}", "n": cge_stage},
+    )
+    group = conn.execute(
+        "INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number) SELECT stage_id, %s, %s, 6051, %s "
+        "FROM stages WHERE cge_tournament = 6051 AND cge_stage_number = %s RETURNING group_id",
+        (name, name, cge_stage, cge_stage),
+    ).fetchone()["group_id"]
+    conn.execute(
+        "INSERT INTO group_members (group_id, player_id) SELECT %s, player_id FROM players WHERE name = ANY(%s)",
+        (group, list(players)),
+    )
+    if game:
+        conn.execute("UPDATE games SET group_id = %s WHERE game_id = %s", (group, game))
+
+
 def golden_facts(conn, add_match):
     """What a run reads besides its rated games, for the golden season's players and the result series: a World
     Championship CGE finished, its podium recorded and its final played by four; an Intermezzo season the
     organisers placed, won by the World Championship's bronze in its year; an International season with its number corrected, its divisions and finish date
     recorded, in the community leaderboard by CGE's standings; a career honour; a rated game that is not
     eligible for ratings; a ladder round whose top group (CGE's lowest group) Cat won; and a cup CGE finished whose
-    final Dan won, its games not eligible for ratings; and a cup's group with a points table."""
+    final Dan won, its games not eligible for ratings; a cup's group with a points table; and a table of the cup
+    played for chips."""
     add_match(("Dan", 111), ("Ann", 100), day=date(2022, 2, 22), tournament="Cup", eligible=False)  # fmt: skip
     _placed(conn, "worlds", 2021, "Final", ("Cat", None), ("Ann", None), ("Bob", None))
     conn.execute(
@@ -360,6 +385,10 @@ def golden_facts(conn, add_match):
 
     add_match(("Ann", 150), ("Bob", 140), ("Cat", 130), ("Dan", 120), day=date(2022, 6, 1),
               tournament="Team Cup Round 1", eligible=False, placed="team_cup_1")  # fmt: skip
+    chips = add_match(("Ann", 150), ("Bob", 140), ("Cat", 130), ("Dan", -1), day=date(2022, 6, 2),
+                      tournament="Chip Cup", eligible=False, placed=None)  # fmt: skip
+    seat_at(conn, 1, "Low 1", "Ann", "Bob", "Cat", "Dan", game=chips)
+
     conn.execute(
         "INSERT INTO series (slug, name, is_group, teams) VALUES ('team_cup', 'Team Cup', true, true)"
     )

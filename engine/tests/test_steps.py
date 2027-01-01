@@ -13,6 +13,7 @@ from tta_ratings_engine.data.analysis_counts import derive_analysis_counts
 from tta_ratings_engine.data.badges import derive_tournament_badges
 from tta_ratings_engine.data.catalogue import derive_catalogue
 from tta_ratings_engine.data.champions import derive_season_champions
+from tta_ratings_engine.data.chip_counts import derive_chip_counts
 from tta_ratings_engine.data.community import derive_community
 from tta_ratings_engine.data.db import RunNotRunning
 from tta_ratings_engine.data.editions import derive_edition_podiums
@@ -80,6 +81,7 @@ STEPS = {
     "teams": (on_run(derive_teams), ["tournament_teams"]),
     "points tables": (on_run(derive_points_tables), ["points_tables"]),
     "team tables": (on_run(derive_team_tables), ["team_tables"]),
+    "chip counts": (on_run(derive_chip_counts), ["chip_counts"]),
     "titles": (on_run(derive_tournament_badges), ["player_titles", "player_peak_titles", "player_yearly_titles"]),
     "analysis counts": (on_run(derive_analysis_counts), ["seat_tier_stats", "run_format_counts"]),
     "win chance seats": (on_run(derive_winchance_seats), ["winchance_seats"]),

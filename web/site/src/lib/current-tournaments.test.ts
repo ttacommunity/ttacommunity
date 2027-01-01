@@ -90,8 +90,8 @@ describe('myPlaceText', () => {
 });
 
 describe('seasonText', () => {
-  const season = { label: '32', season_name: 'Season', stage: '', only: false, stages_are_seasons: true };
-  const cupSeason = { label: '2026', season_name: 'Season', stage: 'Round 7', only: false, stages_are_seasons: false };
+  const season = { label: '32', season_name: 'Season', stage: '', only: false, stages_are_seasons: true, chips: false };
+  const cupSeason = { label: '2026', season_name: 'Season', stage: 'Round 7', only: false, stages_are_seasons: false, chips: false };
   const started_at = '2031-03-01T00:00:00Z';
   it.each([
     { name: 'a league taking players', t: { state: 'preparing' as const, season }, want: 'Season 32' },

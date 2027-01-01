@@ -35,18 +35,20 @@ const stageAt = `(SELECT x.* FROM cge_sign_up_stages x WHERE x.cge_tournament = 
 	x.stage_number DESC LIMIT 1)`
 
 // CurrentSeason is our season a stage of CGE's is, or is part of: its label, what its series calls a season (empty
-// for the default), the stage's label in it, whether the series has had no other, and whether the tournament's
-// other stages on CGE are seasons of their own.
+// for the default), the stage's label in it, whether the series has had no other, whether the tournament's
+// other stages on CGE are seasons of their own, and whether a current run counted its chips.
 type CurrentSeason struct {
 	Label, SeasonName, Stage string
 	Only, StagesAreSeasons   bool
+	Chips                    bool
 }
 
 // seasonAt is the CurrentSeason, as JSON, of the stage s of a query; null when we hold none or its series is not shown.
 const seasonAt = `(SELECT jsonb_build_object('Label', n.label, 'SeasonName', t.tournament_noun, 'Stage', l.label,
 		'Only', NOT EXISTS (SELECT 1 FROM tournaments o WHERE o.series_id = n.series_id AND o.tournament_id <> n.tournament_id),
 		'StagesAreSeasons', EXISTS (SELECT 1 FROM stages o WHERE o.cge_tournament = s.cge_tournament AND o.tournament_id <> n.tournament_id)
-			OR EXISTS (SELECT 1 FROM groups g JOIN stages o USING (stage_id) WHERE g.cge_tournament = s.cge_tournament AND o.tournament_id <> n.tournament_id))
+			OR EXISTS (SELECT 1 FROM groups g JOIN stages o USING (stage_id) WHERE g.cge_tournament = s.cge_tournament AND o.tournament_id <> n.tournament_id),
+		'Chips', EXISTS (SELECT 1 FROM chip_counts c JOIN current_run USING (run_id) WHERE c.tournament_id = n.tournament_id))
 	FROM (SELECT x.tournament_id, x.label FROM stages x WHERE x.cge_tournament = s.cge_tournament AND x.cge_stage_number = s.stage_number
 		UNION SELECT x.tournament_id, x.label FROM groups g JOIN stages x USING (stage_id) WHERE g.cge_tournament = s.cge_tournament AND g.cge_stage_number = s.stage_number) l
 	JOIN tournaments n USING (tournament_id) JOIN series t USING (series_id)

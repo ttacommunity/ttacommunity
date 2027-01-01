@@ -103,6 +103,9 @@ export type SeasonTables = components['schemas']['SeasonTables'];
 export type GroupTable = components['schemas']['GroupTable'];
 export type TableRow = components['schemas']['TableRow'];
 export type TeamTable = components['schemas']['TeamTable'];
+export type SeasonChips = components['schemas']['SeasonChips'];
+export type ChipPlayer = components['schemas']['ChipPlayer'];
+export type ChipStage = components['schemas']['ChipStage'];
 export type TeamRow = components['schemas']['TeamRow'];
 export type LadderWin = components['schemas']['LadderWin'];
 export type EditionRules = components['schemas']['EditionRules'];
@@ -481,6 +484,11 @@ export async function stageGroups(base: string, run: number, slug: string, seaso
 /** Returns a season's tables: a league's, or those of one stage, its last for no stage. */
 export async function seasonTables(base: string, run: number, slug: string, season: string, stage?: string, fetchFn: typeof fetch = fetch): Promise<SeasonTables> {
   return get<SeasonTables>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/tables?${new URLSearchParams(stage === undefined ? { season } : { season, stage })}`);
+}
+
+/** Returns every player's chips in a season played for them: a feature admin can hide. */
+export async function seasonChips(base: string, run: number, slug: string, season: string, fetchFn: typeof fetch = fetch): Promise<SeasonChips> {
+  return get<SeasonChips>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/chips?${new URLSearchParams({ season })}`);
 }
 
 /** Returns a season of a tournament shown as a bracket: its rounds, groups and where each player went next. */

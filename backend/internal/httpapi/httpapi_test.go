@@ -272,6 +272,10 @@ func (f *fakeRatings) CatalogueStageGroups(context.Context, int64, string, strin
 	panic("not faked")
 }
 
+func (f *fakeRatings) SeasonChips(context.Context, int64, string, string) (store.SeasonChips, error) {
+	return store.SeasonChips{}, nil
+}
+
 func (f *fakeRatings) SeasonTables(context.Context, int64, string, string, *string) (store.SeasonTables, error) {
 	panic("not faked")
 }
