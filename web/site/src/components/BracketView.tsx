@@ -27,6 +27,7 @@ import {
   thirdInTree,
 } from '../lib/bracket';
 import { editionHref } from '@ttac/shared/blitz';
+import { useMyPlayer } from './FindMe';
 import PlayerSearch from './PlayerSearch';
 import RoadSteps from './RoadSteps';
 import Waiting from './Waiting';
@@ -75,6 +76,7 @@ export default function BracketView({
   const load = useLoad(JSON.stringify([run, slug, season]), () => seasonBracket(apiUrl, run, slug, season));
   const [chosen, setChosen] = useState<View | null>(null);
   const [followed, setFollowed] = useState<number | null | undefined>(undefined); // undefined until one is chosen or closed
+  const me = useMyPlayer(apiUrl);
   const [q, setQ] = useState('');
   const [single, setSingle] = useState<'tree' | 'grid'>('grid');
   useEffect(() => {
@@ -85,9 +87,11 @@ export default function BracketView({
 
   const rounds = load.kind === 'ready' ? bracketRounds(load.data) : [];
   const entrant = followed === undefined ? entrantNamed(rounds, player) : followed;
+  const nameOf = (of: number | null) => rounds.flatMap((r) => r.groups.flatMap((g) => g.seats)).find((s) => s.entrant === of)?.name ?? null;
+  const following = nameOf(entrant);
   const follow = (next: number | null) => {
     setFollowed(next);
-    onPlayer(rounds.flatMap((r) => r.groups.flatMap((g) => g.seats)).find((s) => s.entrant === next)?.name ?? '');
+    onPlayer(nameOf(next) ?? '');
   };
   const view = chosen ?? defaultView(rounds);
   const reach = treeReach(rounds);
@@ -145,7 +149,7 @@ export default function BracketView({
             </nav>
             <div className="bracket-find">
               <label htmlFor="bracket-find" className="visually-hidden">{tr('Find a player')}</label>
-              <PlayerSearch players={bracketPlayers(rounds)} value={q} onChange={setQ} id="bracket-find" />
+              <PlayerSearch players={bracketPlayers(rounds)} value={q} onChange={setQ} id="bracket-find" me={{ player: me, does: 'find', chosen: following === null ? [] : [following], onPick: (name) => follow(entrantNamed(rounds, name)) }} />
             </div>
           </div>
           {treeable && (

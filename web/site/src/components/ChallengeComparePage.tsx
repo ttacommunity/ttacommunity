@@ -8,7 +8,8 @@ import type { ChallengeTile } from '../lib/challenge-list';
 import { challengeSets, compareBests, formatMeasure, measureOf, setLabel, standing, type Measure, type SetId } from '../lib/challenges';
 import { ChallengePlayerLink, MeasureSwitch, SetGrid, useChoice, VerifiedSwitch } from './ChallengeParts';
 import { useKeptLoad } from './useLoad';
-import PlayerSearch from './PlayerSearch';
+import { useMyPlayer } from './FindMe';
+import PlayerSearch, { type OwnName } from './PlayerSearch';
 import Waiting from './Waiting';
 import Message from './Message';
 import { signed } from '@ttac/shared/numbers';
@@ -43,6 +44,7 @@ export default function ChallengeComparePage({ apiUrl, list }: { apiUrl: string;
   const find = (name: string) => known.find((p) => p.player.toLowerCase() === name.trim().toLowerCase());
   const pa = find(a);
   const pb = find(b);
+  const addMe: OwnName = { player: useMyPlayer(apiUrl), does: 'add', chosen: [pa?.player ?? '', pb?.player ?? ''] };
   const sideA = useKeptLoad(`cmp-${pa?.player}-${verified}`, pa ? () => challengePlayer(apiUrl, pa.player, v).catch(missing) : null);
   const sideB = useKeptLoad(`cmp-${pb?.player}-${verified}`, pb ? () => challengePlayer(apiUrl, pb.player, v).catch(missing) : null);
 
@@ -60,12 +62,12 @@ export default function ChallengeComparePage({ apiUrl, list }: { apiUrl: string;
         <div className="challenges-pickers">
           <div>
             <label htmlFor="cmp-a">{tr('Player A')}</label>
-            <PlayerSearch id="cmp-a" players={names} value={a} onChange={(v) => choose('a', v)} />
+            <PlayerSearch id="cmp-a" players={names} value={a} onChange={(v) => choose('a', v)} me={pa ? undefined : addMe} />
           </div>
           <span className="muted">{tr('vs')}</span>
           <div>
             <label htmlFor="cmp-b">{tr('Player B')}</label>
-            <PlayerSearch id="cmp-b" players={names} value={b} onChange={(v) => choose('b', v)} />
+            <PlayerSearch id="cmp-b" players={names} value={b} onChange={(v) => choose('b', v)} me={pa && !pb ? addMe : undefined} />
           </div>
         </div>
       </PageHeader>

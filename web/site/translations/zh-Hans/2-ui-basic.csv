@@ -1563,3 +1563,5 @@
 "Tournaments and Hall of Fame","No table yet","Above a league's groups where no game is finished","尚无排名表","","",""
 "Tournaments and Hall of Fame","{state}: {count}","How many groups are in a state, such as ""Finished: 137""","{state}：{count}","","",""
 "Current tournaments","Your group","Link to the signed-in player's own group in a tournament","你的小组","","",""
+"Several pages","Find me","A button that takes signed-in players to their own row in a table","找到我","","",""
+"Several pages","Add me","A button beside a player search: adds the signed-in player to those chosen","添加我","","",""

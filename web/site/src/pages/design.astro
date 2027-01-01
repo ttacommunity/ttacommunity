@@ -27,7 +27,7 @@ import SignInNote from '../components/SignInNote';
 import SignUpSamples from '../components/SignUpSamples';
 import ChipCellsSample from '../components/ChipCellsSample';
 import FindMeSample from '../components/FindMeSample';
-import PlayerSearchSamples from '../components/PlayerSearchSamples';
+import PlayerSearchSamples, { PlayerSearchMeSample } from '../components/PlayerSearchSamples';
 import ScrollTable from '../components/ScrollTable';
 import OrderList from '@ttac/shared/OrderList';
 import HelpButton from '../components/HelpButton';
@@ -171,8 +171,9 @@ const rows = [
       </DesignSection>
 
       <DesignSection title="Player search">
-        <p slot="about">Every player search and filter is this one box, <code>PlayerSearch</code>: its options say what it does (search, fill a field, filter), never how it looks or what it says.</p>
+        <p slot="about">Every player search and filter is this one box, <code>PlayerSearch</code>: its options say what it does (search, fill a field, filter), never how it looks or what it says. Its <code>me</code> option puts a button beside it that fills in the signed-in reader: Add me where a name joins a choice, Find me where it finds them on the page.</p>
         <PlayerSearchSamples client:only="react" />
+        <PlayerSearchMeSample client:only="react" />
       </DesignSection>
 
       <DesignSection title="Find me">
