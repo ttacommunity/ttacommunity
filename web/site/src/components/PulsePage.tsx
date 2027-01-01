@@ -1,7 +1,6 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
-import { statusClass } from '@ttac/shared/status';
 import { viewerZone } from '@ttac/shared/time';
 import CheckOption from './CheckOption';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
@@ -26,6 +25,7 @@ import {
   pulseSeasonOptionLabel,
   pulseSeasonStatus,
   pulseSeasonStatusBadge,
+  type PulseSeasonStatus,
   type PulseSeasonInfo,
   isOneAccountRequiredError,
   leaveMyPulseQueue,
@@ -95,6 +95,34 @@ import './PulsePage.css';
 
 interface Props {
   apiUrl: string;
+}
+
+function PulseSeasonStatusGlyph({ status }: { status: PulseSeasonStatus }) {
+  if (status === 'ongoing') {
+    return (
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.45" />
+        <circle cx="8" cy="8" r="3.2" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (status === 'finished') {
+    return (
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M3 2v12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M3.75 2.5h9v6h-9z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <rect x="4" y="2.75" width="2.8" height="2.75" fill="currentColor" />
+        <rect x="9.6" y="2.75" width="2.8" height="2.75" fill="currentColor" />
+        <rect x="6.8" y="5.5" width="2.8" height="2.75" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path d="M4 2.5h8M4 13.5h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M5 2.5c0 2.6 3 4 3 5.5s-3 2.9-3 5.5M11 2.5c0 2.6-3 4-3 5.5s3 2.9 3 5.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 export default function PulsePage({ apiUrl }: Props) {
@@ -502,7 +530,17 @@ export default function PulsePage({ apiUrl }: Props) {
           selectedSeason !== null ? (
             <>
               <div className="pulse-header-season-row">
-                {selectedBadge !== null && <span className={statusClass(selectedBadge.tone)}>{selectedBadge.label}</span>}
+                {selectedStatus !== null && selectedBadge !== null && (
+                  <Tip note={selectedBadge.label}>
+                    <span
+                      className={`pulse-season-status-icon pulse-season-status-icon-${selectedStatus}`}
+                      role="img"
+                      aria-label={selectedBadge.label}
+                    >
+                      <PulseSeasonStatusGlyph status={selectedStatus} />
+                    </span>
+                  </Tip>
+                )}
                 {seasons.length > 1 ? (
                   <label className="pulse-season-pick">
                     <span className="visually-hidden">{tr('Season')}</span>

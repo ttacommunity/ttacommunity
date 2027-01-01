@@ -1500,15 +1500,20 @@ export function pulseSeasonStatus(
   return 'ongoing';
 }
 
-/** pulseSeasonOptionLabel formats a season option label with its live status. */
+/** pulseSeasonStatusIcon returns a compact status icon for a season status. */
+export function pulseSeasonStatusIcon(status: PulseSeasonStatus): string {
+  if (status === 'upcoming') return '⏳';
+  if (status === 'finished') return '🏁';
+  return '🟢';
+}
+
+/** pulseSeasonOptionLabel formats a season option label prefixed with its status icon. */
 export function pulseSeasonOptionLabel(
   season: Pick<PulseSeasonInfo, 'name' | 'starts_at' | 'ends_at'>,
   nowMs: number,
 ): string {
   const status = pulseSeasonStatus(season, nowMs);
-  if (status === 'upcoming') return tr('{name} (Upcoming)', { name: season.name });
-  if (status === 'finished') return tr('{name} (Finished)', { name: season.name });
-  return tr('{name} (Ongoing)', { name: season.name });
+  return `${pulseSeasonStatusIcon(status)} ${season.name}`;
 }
 
 /** pulseSeasonStatusBadge returns the label and semantic status tone for a season status. */
