@@ -8,9 +8,9 @@ export const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/
 /** TURNSTILE_ACTION names the form to Turnstile; the api checks the token was solved for it. */
 export const TURNSTILE_ACTION = 'email-signin';
 
-/** sendEmailLink asks the api to email address a sign-in link, which comes back to back. */
-export function sendEmailLink(base: string, address: string, turnstile: string, back: string, fetchFn: typeof fetch = fetch): Promise<Done> {
-  return change(fetchFn, base, 'POST', '/v1/auth/email', { email: address.trim(), turnstile, return: back });
+/** sendEmailLink asks the api to email address a sign-in link, which comes back to back, in the account's language or else language, the page's. */
+export function sendEmailLink(base: string, address: string, turnstile: string, back: string, language: string, fetchFn: typeof fetch = fetch): Promise<Done> {
+  return change(fetchFn, base, 'POST', '/v1/auth/email', { email: address.trim(), turnstile, return: back, language });
 }
 
 /** tokenFromHash reads the link's token from the page's fragment, or null when it holds none. */

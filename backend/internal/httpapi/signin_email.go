@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 
+	"ttacommunity/backend/internal/messages"
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/turnstile"
 )
@@ -25,8 +26,9 @@ const (
 	linkNotSent
 )
 
-// sendLink records a link to address (to add it to account, when set) coming back to back, and emails it.
-func (s *server) sendLink(ctx context.Context, address string, account *int64, back string) (linkSent, error) {
+// sendLink records a link to address (to add it to account, when set) coming back to back, and emails it in the
+// account's language, else page's (nil for English).
+func (s *server) sendLink(ctx context.Context, address string, account *int64, back string, page *Language) (linkSent, error) {
 	token := newSecret()
 	err := s.signIns.NewEmailLink(ctx, address, account, back, hashToken(token), s.now())
 	switch {
@@ -37,7 +39,18 @@ func (s *server) sendLink(ctx context.Context, address string, account *int64, b
 	case err != nil:
 		return 0, err
 	}
-	if err := s.signIns.SendSignInLink(ctx, address, s.signIns.SiteOrigin()+emailPage+token); err != nil {
+	saved, err := s.signIns.EmailLanguage(ctx, address, account)
+	if err != nil {
+		return 0, err
+	}
+	lang := messages.English
+	switch {
+	case saved != "":
+		lang = messages.Of(saved)
+	case page != nil:
+		lang = messages.Of(string(*page))
+	}
+	if err := s.signIns.SendSignInLink(ctx, address, messages.Page(lang, s.signIns.SiteOrigin(), emailPage+token), lang); err != nil {
 		s.log.Error("sending a sign-in link failed", "request_id", requestID(ctx), "err", err)
 		return linkNotSent, nil
 	}
@@ -75,7 +88,7 @@ func (s *server) SendEmailSignIn(ctx context.Context, req SendEmailSignInRequest
 		s.log.Error("checking a Turnstile token failed", "request_id", requestID(ctx), "err", err)
 		return SendEmailSignIn503JSONResponse{notSetUp503("the check that you are a person could not be made: try again later")}, nil
 	}
-	sent, err := s.sendLink(ctx, address, nil, returnPath(req.Body.Return))
+	sent, err := s.sendLink(ctx, address, nil, returnPath(req.Body.Return), req.Body.Language)
 	switch {
 	case err != nil:
 		return nil, err
@@ -143,7 +156,7 @@ func (s *server) PostMyEmailLogin(ctx context.Context, req PostMyEmailLoginReque
 	if err != nil {
 		return PostMyEmailLogin400JSONResponse{badRequest400(err.Error())}, nil
 	}
-	sent, err := s.sendLink(ctx, address, &a.ID, accountPath)
+	sent, err := s.sendLink(ctx, address, &a.ID, accountPath, req.Body.Language)
 	switch {
 	case err != nil:
 		return nil, err

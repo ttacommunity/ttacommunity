@@ -19,6 +19,7 @@ import (
 	"ttacommunity/backend/internal/cge"
 	"ttacommunity/backend/internal/challenges"
 	"ttacommunity/backend/internal/discord"
+	"ttacommunity/backend/internal/messages"
 	"ttacommunity/backend/internal/openid"
 	"ttacommunity/backend/internal/store"
 )
@@ -130,8 +131,11 @@ type SignIns interface {
 	UseEmailLink(ctx context.Context, linkHash, sessionHash []byte, now time.Time) (store.EmailSignIn, error)
 	// VerifyTurnstile checks the email form's Turnstile token: turnstile.ErrFailed when it did not pass.
 	VerifyTurnstile(ctx context.Context, token string) error
-	// SendSignInLink emails link to address.
-	SendSignInLink(ctx context.Context, address, link string) error
+	// SendSignInLink emails link to address, in lang.
+	SendSignInLink(ctx context.Context, address, link string, lang messages.Lang) error
+	// EmailLanguage is the saved language of the account an email to address is for: the one it is added to, else
+	// the one it signs in to; "" for none.
+	EmailLanguage(ctx context.Context, address string, account *int64) (string, error)
 }
 
 // The cookies: the session's opaque token, and a sign-in's state, verifier and return path until Discord, Microsoft

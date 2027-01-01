@@ -7305,11 +7305,17 @@ type EditionRules struct {
 // EmailLoginAsk defines model for EmailLoginAsk.
 type EmailLoginAsk struct {
 	Email string `json:"email"`
+
+	// Language The page's language, which the email is in when the account has not chosen one
+	Language *Language `json:"language,omitempty"`
 }
 
 // EmailSignInAsk defines model for EmailSignInAsk.
 type EmailSignInAsk struct {
 	Email string `json:"email"`
+
+	// Language The page's language, which the email is in when the address's account has not chosen one
+	Language *Language `json:"language,omitempty"`
 
 	// Return The site path, with any query, to come back to; anything else comes back to /account/
 	Return *string `json:"return,omitempty"`

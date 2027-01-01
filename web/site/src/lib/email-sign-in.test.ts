@@ -38,17 +38,17 @@ describe('emailFinishTarget', () => {
 });
 
 describe('sendEmailLink', () => {
-  it('sends the address, the Turnstile token and the way back, with credentials', async () => {
+  it("sends the address, the Turnstile token, the way back and the page's language, with credentials", async () => {
     const { calls, fetchFn } = recorded(204, null);
-    expect(await sendEmailLink('https://api.example', ' player@example.test ', 'tok', '/blitz/', fetchFn)).toEqual({ ok: true });
+    expect(await sendEmailLink('https://api.example', ' player@example.test ', 'tok', '/blitz/', 'fr', fetchFn)).toEqual({ ok: true });
     expect(calls[0].url).toBe('https://api.example/v1/auth/email');
     expect(calls[0].init?.method).toBe('POST');
     expect(calls[0].init?.credentials).toBe('include');
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ email: 'player@example.test', turnstile: 'tok', return: '/blitz/' });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ email: 'player@example.test', turnstile: 'tok', return: '/blitz/', language: 'fr' });
   });
 
   it("returns the api's refusal", async () => {
-    expect(await sendEmailLink('https://api.example', 'player@example.test', 'tok', '/', recorded(429, { error: 'too many sign-in links sent: try again later' }).fetchFn)).toEqual({
+    expect(await sendEmailLink('https://api.example', 'player@example.test', 'tok', '/', 'en', recorded(429, { error: 'too many sign-in links sent: try again later' }).fetchFn)).toEqual({
       ok: false,
       message: 'too many sign-in links sent: try again later',
     });

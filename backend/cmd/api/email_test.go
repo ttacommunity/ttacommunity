@@ -4,6 +4,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"ttacommunity/backend/internal/messages"
 )
 
 // emailEnv is a complete production config for email sign-in, with invented values.
@@ -86,13 +88,26 @@ func TestTheDevMailerIsOnlyForThisMachine(t *testing.T) {
 }
 
 func TestTheSignInEmailGivesTheLinkItsHourAndWhereToWrite(t *testing.T) {
-	m := signInMail("player@example.test", "https://site.example.test/account/email/#TOKEN", "support@example.test")
+	m := signInMail("player@example.test", "https://site.example.test/account/email/#TOKEN", "support@example.test", messages.English)
 	if m.To != "player@example.test" || m.Subject == "" || m.HTML != "" {
 		t.Errorf("mail = to %q, subject %q, HTML %q; want the player, a subject and plain text only", m.To, m.Subject, m.HTML)
 	}
 	for _, want := range []string{"https://site.example.test/account/email/#TOKEN", "hour", "support@example.test"} {
 		if !strings.Contains(m.Text, want) {
 			t.Errorf("mail text lacks %q:\n%s", want, m.Text)
+		}
+	}
+}
+
+func TestTheSignInEmailIsInTheLanguageGiven(t *testing.T) {
+	m := signInMail("player@example.test", "https://site.example.test/fr/account/email/#TOKEN", "support@example.test", messages.French)
+	for _, tc := range []struct{ what, text, want string }{
+		{"the subject", m.Subject, "Votre lien de connexion à TTA Community"},
+		{"the hour", m.Text, "Ouvrez ce lien dans l'heure"},
+		{"where to write", m.Text, "Écrivez à support@example.test"},
+	} {
+		if !strings.Contains(tc.text, tc.want) {
+			t.Errorf("%s = %q, want it to hold %q", tc.what, tc.text, tc.want)
 		}
 	}
 }

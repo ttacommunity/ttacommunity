@@ -10964,9 +10964,13 @@ export interface components {
             turnstile: string;
             /** @description The site path, with any query, to come back to; anything else comes back to /account/ */
             return?: string;
+            /** @description The page's language, which the email is in when the address's account has not chosen one */
+            language?: components["schemas"]["Language"];
         };
         EmailLoginAsk: {
             email: string;
+            /** @description The page's language, which the email is in when the account has not chosen one */
+            language?: components["schemas"]["Language"];
         };
         EmailSignInToken: {
             /** @description The token from the link */

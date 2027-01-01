@@ -20,6 +20,7 @@ type BlitzAlert struct {
 	Round, Game         int
 	Opponent            string
 	Minutes             int
+	Language            string
 	DiscordUserID       string
 	PushTargets         []PulsePushTarget
 }
@@ -60,7 +61,7 @@ func (a *AdminStore) claimBlitzAlerts(ctx context.Context, now time.Time, claims
 			       CASE WHEN ac.blitz_discord THEN coalesce((
 			           SELECT l.subject FROM logins l WHERE l.account_id = ac.account_id AND l.provider = 'discord'
 			           ORDER BY l.signed_in_at DESC NULLS LAST, l.login_id DESC LIMIT 1), '') ELSE '' END,
-			       ac.blitz_push
+			       ac.blitz_push, coalesce(ac.language, '')
 			FROM claimed c JOIN blitz_matches bm USING (match_id) JOIN blitz_rounds r USING (round_id)
 			JOIN tournaments t ON t.tournament_id = r.tournament_id JOIN series s ON s.series_id = t.series_id
 			JOIN blitz_entries x ON x.entry_id = c.entry_id
@@ -75,7 +76,7 @@ func (a *AdminStore) claimBlitzAlerts(ctx context.Context, now time.Time, claims
 		for rows.Next() {
 			var al BlitzAlert
 			var wantsPush bool
-			if err := rows.Scan(&al.MemberID, &al.Slug, &al.Name, &al.Edition, &al.Round, &al.Game, &al.Opponent, &al.Minutes, &al.DiscordUserID, &wantsPush); err != nil {
+			if err := rows.Scan(&al.MemberID, &al.Slug, &al.Name, &al.Edition, &al.Round, &al.Game, &al.Opponent, &al.Minutes, &al.DiscordUserID, &wantsPush, &al.Language); err != nil {
 				rows.Close()
 				return fmt.Errorf("reading a blitz alert: %w", err)
 			}

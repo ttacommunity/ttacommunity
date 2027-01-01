@@ -344,3 +344,31 @@ func TestRemovingAWayIn(t *testing.T) {
 		t.Errorf("removing with no session = %v, want ErrNoSession", err)
 	}
 }
+
+func TestAnEmailIsWrittenInTheLanguageOfItsAccount(t *testing.T) {
+	p := NewPlayerStore(asPlayerLogin(t, db(t)))
+	ctx := context.Background()
+	b := build(db(t), "email-language")
+	address := strings.ToLower(b.n("french@example.test"))
+	french := addSignedIn(t, p.pool, Identity{Provider: "email", Subject: address, Username: address}, b.n("french")).ID
+	chinese := addSignedIn(t, p.pool, discordID(snowflake(), b.n("chinese"), b.n("Chinese")), b.n("chinese")).ID
+	for account, lang := range map[int64]string{french: "fr", chinese: "zh-Hans"} {
+		if _, err := db(t).Exec(ctx, "UPDATE accounts SET language = $2 WHERE account_id = $1", account, lang); err != nil {
+			t.Fatalf("choosing %s: %v", lang, err)
+		}
+	}
+	for _, tc := range []struct {
+		name, address string
+		account       *int64
+		want          string
+	}{
+		{"an address that signs in to an account", strings.ToUpper(address), nil, "fr"},
+		{"an address added to an account", strings.ToLower(b.n("new@example.test")), &chinese, "zh-Hans"},
+		{"an address with no account", strings.ToLower(b.n("nobody@example.test")), nil, ""},
+	} {
+		got, err := p.EmailLanguage(ctx, tc.address, tc.account)
+		if err != nil || got != tc.want {
+			t.Errorf("EmailLanguage(%s) = %q, %v, want %q", tc.name, got, err, tc.want)
+		}
+	}
+}

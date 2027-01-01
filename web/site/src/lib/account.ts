@@ -400,9 +400,9 @@ export function saveOutcome(details: Done | null): SaveOutcome {
   return details.ok ? { kind: 'done', text: tr('Saved your country and time zone.') } : { kind: 'refused', text: details.message };
 }
 
-/** addEmail emails a link that adds the address to the signed-in player's account, in place of any it has. */
-export function addEmail(base: string, email: string, fetchFn: typeof fetch = fetch): Promise<Done> {
-  return change(fetchFn, base, 'POST', '/v1/me/logins/email', { email: email.trim() });
+/** addEmail emails a link that adds the address to the signed-in player's account, in place of any it has, in the account's language or else language, the page's. */
+export function addEmail(base: string, email: string, language: string, fetchFn: typeof fetch = fetch): Promise<Done> {
+  return change(fetchFn, base, 'POST', '/v1/me/logins/email', { email: email.trim(), language });
 }
 
 /** removeWayIn removes one of the signed-in player's ways in. */

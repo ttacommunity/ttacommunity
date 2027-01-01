@@ -293,7 +293,7 @@ function EmailSignIn({ apiUrl, turnstileSitekey, back }: { apiUrl: string; turns
     e.preventDefault();
     setBusy(true);
     setProblem('');
-    const done = await sendEmailLink(apiUrl, address, token, back);
+    const done = await sendEmailLink(apiUrl, address, token, back, pageLanguage());
     setBusy(false);
     setRound((r) => r + 1);
     if (done.ok) setSentTo(address.trim());
@@ -530,7 +530,7 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
   const add = async (e: SubmitEvent) => {
     e.preventDefault();
     setBusy(true);
-    const done = await addEmail(apiUrl, address);
+    const done = await addEmail(apiUrl, address, pageLanguage());
     setBusy(false);
     const sent = `Check your inbox: open the link sent to ${address.trim()} within the hour to ${changing ? 'change to it' : 'add it'}.`;
     setSaid(done.ok ? { ok: true, text: sent } : { ok: false, text: done.message });

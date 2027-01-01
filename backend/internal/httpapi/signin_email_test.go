@@ -13,6 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"ttacommunity/backend/internal/messages"
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/turnstile"
 )
@@ -53,12 +54,21 @@ func (*fakeSignIns) VerifyTurnstile(_ context.Context, token string) error {
 	return turnstile.ErrFailed
 }
 
-func (f *fakeSignIns) SendSignInLink(_ context.Context, address, link string) error {
+func (f *fakeSignIns) SendSignInLink(_ context.Context, address, link string, lang messages.Lang) error {
 	if address == "bounce@example.test" {
 		return errors.New("resend: sending: status 422")
 	}
 	f.mails = append(f.mails, address+" "+link)
+	f.mailLangs = append(f.mailLangs, lang)
 	return nil
+}
+
+// EmailLanguage knows one address that signs in to an account in Chinese.
+func (*fakeSignIns) EmailLanguage(_ context.Context, address string, _ *int64) (string, error) {
+	if address == "chinese@example.test" {
+		return "zh-Hans", nil
+	}
+	return "", nil
 }
 
 func (f *fakeSignIns) AddLogin(_ context.Context, hash []byte, id store.Identity, _ time.Time) error {
@@ -132,6 +142,28 @@ func TestAnEmailedLinkSignsInOnTheSite(t *testing.T) {
 	}
 	if rec := playerDo(t, f, http.MethodPost, "/v1/auth/email/finish", siteOrigin, `{"token":"`+token+`"}`); rec.Code != http.StatusGone {
 		t.Errorf("opening the link again = %d, want 410", rec.Code)
+	}
+}
+
+func TestASignInEmailIsInItsAccountsLanguageElseThePages(t *testing.T) {
+	for _, tc := range []struct {
+		name, address, page, link string
+		lang                      messages.Lang
+	}{
+		{"asked from a French page", "player@example.test", `,"language":"fr"`, siteOrigin + "/fr/account/email/#", messages.French},
+		{"an account in Chinese, asked from a French page", "chinese@example.test", `,"language":"fr"`, siteOrigin + "/zh-hans/account/email/#", messages.Chinese},
+		{"no language given", "player@example.test", "", siteOrigin + "/account/email/#", messages.English},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			rec := playerDo(t, f, http.MethodPost, "/v1/auth/email", siteOrigin, `{"email":"`+tc.address+`","turnstile":"pass","return":"/ratings/"`+tc.page+`}`)
+			if rec.Code != http.StatusNoContent || len(f.mails) != 1 {
+				t.Fatalf("asking for a link = %d %s, mails %q, want 204 and one", rec.Code, rec.Body, f.mails)
+			}
+			if !strings.HasPrefix(f.mails[0], tc.address+" "+tc.link) || f.mailLangs[0] != tc.lang {
+				t.Errorf("mailed %q in %q, want a link to %s in %q", f.mails[0], f.mailLangs[0], tc.link, tc.lang)
+			}
+		})
 	}
 }
 

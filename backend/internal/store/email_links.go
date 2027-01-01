@@ -98,6 +98,25 @@ func (s *PlayerStore) NewEmailLink(ctx context.Context, address string, account 
 	})
 }
 
+// EmailLanguage is the language an email to address is written in: that of account, when the address is being added
+// to one, else that of the account the address signs in to; "" when neither has chosen one, or there is none.
+func (s *PlayerStore) EmailLanguage(ctx context.Context, address string, account *int64) (string, error) {
+	address, err := EmailAddress(address)
+	if err != nil {
+		return "", nil
+	}
+	var lang string
+	err = s.pool.QueryRow(ctx, `
+		SELECT coalesce(
+			(SELECT language FROM accounts WHERE account_id = $2),
+			(SELECT a.language FROM logins l JOIN accounts a ON a.account_id = l.account_id WHERE l.provider = 'email' AND l.subject = $1),
+			'')`, address, account).Scan(&lang)
+	if err != nil {
+		return "", fmt.Errorf("reading the language of an email: %w", err)
+	}
+	return lang, nil
+}
+
 // UseEmailLink opens the link whose token hashes to linkHash at now, once: it signs in by its address, or gives the
 // address to the account it was sent for, and starts a session whose token hashes to sessionHash. It returns
 // ErrLinkNotValid, or, to add, ErrLoginTaken.

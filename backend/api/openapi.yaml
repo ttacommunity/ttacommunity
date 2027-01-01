@@ -18217,6 +18217,10 @@ components:
           description: The site path, with any query, to come back to; anything else comes back to /account/
           type: string
           maxLength: 300
+        language:
+          description: The page's language, which the email is in when the address's account has not chosen one
+          allOf:
+            - $ref: "#/components/schemas/Language"
     EmailLoginAsk:
       type: object
       additionalProperties: false
@@ -18226,6 +18230,10 @@ components:
           type: string
           minLength: 1
           maxLength: 254
+        language:
+          description: The page's language, which the email is in when the account has not chosen one
+          allOf:
+            - $ref: "#/components/schemas/Language"
     EmailSignInToken:
       type: object
       additionalProperties: false

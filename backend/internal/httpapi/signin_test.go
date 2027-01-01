@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"ttacommunity/backend/internal/discord"
+	"ttacommunity/backend/internal/messages"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -36,9 +37,10 @@ type fakeSignIns struct {
 	signedOut     int
 	deleted       int
 	// emailOff turns email sign-in off; links are the emailed links waiting, mails what was sent.
-	emailOff bool
-	links    map[string]store.EmailSignIn
-	mails    []string
+	emailOff  bool
+	links     map[string]store.EmailSignIn
+	mails     []string
+	mailLangs []messages.Lang
 	// reportErr, when set, is what blitz reports, confirmations and flags answer (blitz_reports_test.go).
 	reportErr error
 	// blitzNotify is every account's blitz switches; unsubscribed counts the emails' links that stopped them.
