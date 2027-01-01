@@ -68,6 +68,7 @@ type fakeRatings struct {
 	seatsOf           []int64
 	seatsRun          int64
 	pulseAchievements []pulse.Achievement
+	pulseSeasonAwards map[string]store.PulseSeasonAwards
 	// ratingYears is what RatingYears answers; ratingYearsAsked what it was asked for, as "run player model".
 	ratingYears      []store.RatingYear
 	ratingYearsAsked []string

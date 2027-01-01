@@ -9889,6 +9889,32 @@ type PulseQueueRequest struct {
 	Partners   *[]string `json:"partners,omitempty"`
 }
 
+// PulseSeasonAchievements defines model for PulseSeasonAchievements.
+type PulseSeasonAchievements struct {
+	Awards         []PulseSeasonAward `json:"awards"`
+	PendingMatches bool               `json:"pending_matches"`
+	SeasonName     string             `json:"season_name"`
+	SeasonSlug     string             `json:"season_slug"`
+}
+
+// PulseSeasonAward defines model for PulseSeasonAward.
+type PulseSeasonAward struct {
+	Category   PulseAchievementCategory `json:"category"`
+	Code       PulseAchievementCode     `json:"code"`
+	EarnedAt   time.Time                `json:"earned_at"`
+	FieldSize  *int                     `json:"field_size,omitempty"`
+	Mode       *string                  `json:"mode,omitempty"`
+	Partner    *string                  `json:"partner,omitempty"`
+	Player     string                   `json:"player"`
+	Rank       *int                     `json:"rank,omitempty"`
+	SeasonName *string                  `json:"season_name,omitempty"`
+	SeasonSlug *string                  `json:"season_slug,omitempty"`
+	TeamName   *string                  `json:"team_name,omitempty"`
+	Threshold  *int                     `json:"threshold,omitempty"`
+	Tier       *int                     `json:"tier,omitempty"`
+	Value      *float32                 `json:"value,omitempty"`
+}
+
 // PulseSeasonCount defines model for PulseSeasonCount.
 type PulseSeasonCount struct {
 	EndsAt   time.Time `json:"ends_at"`
@@ -13630,6 +13656,9 @@ type ServerInterface interface {
 	// GetPulseSeasons List all TTA Pulse seasons
 	// (GET /v1/pulse/seasons)
 	GetPulseSeasons(w http.ResponseWriter, r *http.Request)
+	// GetPulseSeasonAchievements All seasonal badges awarded for a finished TTA Pulse season
+	// (GET /v1/pulse/seasons/{slug}/achievements)
+	GetPulseSeasonAchievements(w http.ResponseWriter, r *http.Request, slug string)
 	// GetPulseStats TTA Pulse's figures, players per season and players by slot
 	// (GET /v1/pulse/stats)
 	GetPulseStats(w http.ResponseWriter, r *http.Request)
@@ -22032,6 +22061,32 @@ func (siw *ServerInterfaceWrapper) GetPulseSeasons(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetPulseSeasonAchievements operation middleware
+func (siw *ServerInterfaceWrapper) GetPulseSeasonAchievements(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPulseSeasonAchievements(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPulseStats operation middleware
 func (siw *ServerInterfaceWrapper) GetPulseStats(w http.ResponseWriter, r *http.Request) {
 
@@ -24426,6 +24481,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse", wrapper.GetPulseState)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/seasons", wrapper.GetPulseSeasons)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/leaderboard", wrapper.GetPulseLeaderboard)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/seasons/{slug}/achievements", wrapper.GetPulseSeasonAchievements)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/players/{name}/achievements", wrapper.GetPulsePlayerAchievements)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/achievements-seen", wrapper.PostMyPulseAchievementsSeen)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/stats", wrapper.GetPulseStats)
@@ -50742,6 +50798,63 @@ func (response GetPulseSeasons200JSONResponse) VisitGetPulseSeasonsResponse(w ht
 	return err
 }
 
+type GetPulseSeasonAchievementsRequestObject struct {
+	Slug string `json:"slug"`
+}
+
+type GetPulseSeasonAchievementsResponseObject interface {
+	VisitGetPulseSeasonAchievementsResponse(w http.ResponseWriter) error
+}
+
+type GetPulseSeasonAchievements200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPulseSeasonAchievements200JSONResponse struct {
+	Body    PulseSeasonAchievements
+	Headers GetPulseSeasonAchievements200ResponseHeaders
+}
+
+func (response GetPulseSeasonAchievements200JSONResponse) VisitGetPulseSeasonAchievementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulseSeasonAchievements404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPulseSeasonAchievements404JSONResponse) VisitGetPulseSeasonAchievementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPulseStatsRequestObject struct {
 }
 
@@ -54681,6 +54794,9 @@ type StrictServerInterface interface {
 	// GetPulseSeasons List all TTA Pulse seasons
 	// (GET /v1/pulse/seasons)
 	GetPulseSeasons(ctx context.Context, request GetPulseSeasonsRequestObject) (GetPulseSeasonsResponseObject, error)
+	// GetPulseSeasonAchievements All seasonal badges awarded for a finished TTA Pulse season
+	// (GET /v1/pulse/seasons/{slug}/achievements)
+	GetPulseSeasonAchievements(ctx context.Context, request GetPulseSeasonAchievementsRequestObject) (GetPulseSeasonAchievementsResponseObject, error)
 	// GetPulseStats TTA Pulse's figures, players per season and players by slot
 	// (GET /v1/pulse/stats)
 	GetPulseStats(ctx context.Context, request GetPulseStatsRequestObject) (GetPulseStatsResponseObject, error)
@@ -62818,6 +62934,32 @@ func (sh *strictHandler) GetPulseSeasons(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPulseSeasonsResponseObject); ok {
 		if err := validResponse.VisitGetPulseSeasonsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPulseSeasonAchievements operation middleware
+func (sh *strictHandler) GetPulseSeasonAchievements(w http.ResponseWriter, r *http.Request, slug string) {
+	var request GetPulseSeasonAchievementsRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPulseSeasonAchievements(ctx, request.(GetPulseSeasonAchievementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPulseSeasonAchievements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPulseSeasonAchievementsResponseObject); ok {
+		if err := validResponse.VisitGetPulseSeasonAchievementsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

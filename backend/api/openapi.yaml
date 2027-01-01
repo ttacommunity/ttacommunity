@@ -3324,6 +3324,35 @@ paths:
                 $ref: "#/components/schemas/PulseLeaderboard"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/pulse/seasons/{slug}/achievements:
+    get:
+      operationId: getPulseSeasonAchievements
+      tags: [pulse]
+      summary: All seasonal badges awarded for a finished TTA Pulse season
+      description: |
+        Returns every season_result and season_award badge earned for the named
+        season, along with its recipient player name. Empty while a season is
+        still active or has matches still in progress.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          description: The season's awarded badges
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseSeasonAchievements"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/pulse/players/{name}/achievements:
     get:
       operationId: getPulsePlayerAchievements
@@ -21606,3 +21635,52 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PulseAchievement"
+    PulseSeasonAward:
+      type: object
+      additionalProperties: false
+      required: [player, code, category, earned_at]
+      properties:
+        player:
+          type: string
+        code:
+          $ref: "#/components/schemas/PulseAchievementCode"
+        category:
+          $ref: "#/components/schemas/PulseAchievementCategory"
+        season_slug:
+          type: string
+        season_name:
+          type: string
+        mode:
+          type: string
+        rank:
+          type: integer
+        tier:
+          type: integer
+        value:
+          type: number
+        threshold:
+          type: integer
+        field_size:
+          type: integer
+        partner:
+          type: string
+        team_name:
+          type: string
+        earned_at:
+          type: string
+          format: date-time
+    PulseSeasonAchievements:
+      type: object
+      additionalProperties: false
+      required: [season_slug, season_name, pending_matches, awards]
+      properties:
+        season_slug:
+          type: string
+        season_name:
+          type: string
+        pending_matches:
+          type: boolean
+        awards:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseSeasonAward"
