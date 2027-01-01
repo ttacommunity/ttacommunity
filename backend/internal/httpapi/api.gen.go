@@ -1941,6 +1941,108 @@ func (e PointsTables) Valid() bool {
 	}
 }
 
+// Defines values for PulseAchievementCategory.
+const (
+	Milestone    PulseAchievementCategory = "milestone"
+	SeasonAward  PulseAchievementCategory = "season_award"
+	SeasonResult PulseAchievementCategory = "season_result"
+)
+
+// Valid indicates whether the value is a known member of the PulseAchievementCategory enum.
+func (e PulseAchievementCategory) Valid() bool {
+	switch e {
+	case Milestone:
+		return true
+	case SeasonAward:
+		return true
+	case SeasonResult:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseAchievementCode.
+const (
+	AllRounder          PulseAchievementCode = "all_rounder"
+	BestNewcomer        PulseAchievementCode = "best_newcomer"
+	BestRandomPartner   PulseAchievementCode = "best_random_partner"
+	BiggestWinstreak    PulseAchievementCode = "biggest_winstreak"
+	Bulwark             PulseAchievementCode = "bulwark"
+	CultureKing         PulseAchievementCode = "culture_king"
+	FoundingSeason      PulseAchievementCode = "founding_season"
+	FullShield          PulseAchievementCode = "full_shield"
+	GamesMilestone      PulseAchievementCode = "games_milestone"
+	GiantSlayer         PulseAchievementCode = "giant_slayer"
+	HighestWinRate      PulseAchievementCode = "highest_win_rate"
+	Invincible          PulseAchievementCode = "invincible"
+	Ironman             PulseAchievementCode = "ironman"
+	Marathoner          PulseAchievementCode = "marathoner"
+	MostConsecutiveDays PulseAchievementCode = "most_consecutive_days"
+	MostGames           PulseAchievementCode = "most_games"
+	MostImproved        PulseAchievementCode = "most_improved"
+	MostUniqueOpponents PulseAchievementCode = "most_unique_opponents"
+	SeasonBronze        PulseAchievementCode = "season_bronze"
+	SeasonGold          PulseAchievementCode = "season_gold"
+	SeasonSilver        PulseAchievementCode = "season_silver"
+	SeasonTop10         PulseAchievementCode = "season_top10"
+	SeasonVeteran       PulseAchievementCode = "season_veteran"
+)
+
+// Valid indicates whether the value is a known member of the PulseAchievementCode enum.
+func (e PulseAchievementCode) Valid() bool {
+	switch e {
+	case AllRounder:
+		return true
+	case BestNewcomer:
+		return true
+	case BestRandomPartner:
+		return true
+	case BiggestWinstreak:
+		return true
+	case Bulwark:
+		return true
+	case CultureKing:
+		return true
+	case FoundingSeason:
+		return true
+	case FullShield:
+		return true
+	case GamesMilestone:
+		return true
+	case GiantSlayer:
+		return true
+	case HighestWinRate:
+		return true
+	case Invincible:
+		return true
+	case Ironman:
+		return true
+	case Marathoner:
+		return true
+	case MostConsecutiveDays:
+		return true
+	case MostGames:
+		return true
+	case MostImproved:
+		return true
+	case MostUniqueOpponents:
+		return true
+	case SeasonBronze:
+		return true
+	case SeasonGold:
+		return true
+	case SeasonSilver:
+		return true
+	case SeasonTop10:
+		return true
+	case SeasonVeteran:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PulseDiscordStatusState.
 const (
 	PulseDiscordStatusStateMember      PulseDiscordStatusState = "member"
@@ -7825,6 +7927,9 @@ type Me struct {
 	// Provider Where a player signs in
 	Provider LoginProvider `json:"provider"`
 
+	// PulseAchievementsSeenAt When the player last visited their Pulse achievements, or null if never
+	PulseAchievementsSeenAt *time.Time `json:"pulse_achievements_seen_at"`
+
 	// RatingDecimals Decimal places shown on ratings (0 whole numbers, or 1)
 	RatingDecimals RatingDecimals `json:"rating_decimals"`
 
@@ -7835,8 +7940,11 @@ type Me struct {
 	UnseenMovies *int `json:"unseen_movies,omitempty"`
 
 	// UnseenNews Number of news items the player has missed - published since they last opened the news page, and neither dismissed nor the banner they closed
-	UnseenNews *int   `json:"unseen_news,omitempty"`
-	Username   string `json:"username"`
+	UnseenNews *int `json:"unseen_news,omitempty"`
+
+	// UnseenPulseAchievements Number of earned TTA Pulse achievements newer than the player's last visit to their Pulse achievements
+	UnseenPulseAchievements *int   `json:"unseen_pulse_achievements,omitempty"`
+	Username                string `json:"username"`
 
 	// Zone Their time zone (IANA, a region such as US East, or Unknown); the member's once linked, until then the one they gave
 	Zone string `json:"zone"`
@@ -9563,6 +9671,29 @@ type PreviousRating struct {
 	Rd      float64 `json:"rd"`
 }
 
+// PulseAchievement defines model for PulseAchievement.
+type PulseAchievement struct {
+	Category   PulseAchievementCategory `json:"category"`
+	Code       PulseAchievementCode     `json:"code"`
+	EarnedAt   time.Time                `json:"earned_at"`
+	FieldSize  *int                     `json:"field_size,omitempty"`
+	Mode       *string                  `json:"mode,omitempty"`
+	Partner    *string                  `json:"partner,omitempty"`
+	Rank       *int                     `json:"rank,omitempty"`
+	SeasonName *string                  `json:"season_name,omitempty"`
+	SeasonSlug *string                  `json:"season_slug,omitempty"`
+	TeamName   *string                  `json:"team_name,omitempty"`
+	Threshold  *int                     `json:"threshold,omitempty"`
+	Tier       *int                     `json:"tier,omitempty"`
+	Value      *float32                 `json:"value,omitempty"`
+}
+
+// PulseAchievementCategory defines model for PulseAchievementCategory.
+type PulseAchievementCategory string
+
+// PulseAchievementCode defines model for PulseAchievementCode.
+type PulseAchievementCode string
+
 // PulseBandDependency defines model for PulseBandDependency.
 type PulseBandDependency struct {
 	CalibrationGames  int `json:"calibration_games"`
@@ -9731,6 +9862,12 @@ type PulsePeak struct {
 	// At When it first happened; null when no game has been played
 	At    *time.Time `json:"at"`
 	Count int        `json:"count"`
+}
+
+// PulsePlayerAchievements defines model for PulsePlayerAchievements.
+type PulsePlayerAchievements struct {
+	Achievements []PulseAchievement `json:"achievements"`
+	Player       string             `json:"player"`
 }
 
 // PulsePreferenceMode defines model for PulsePreferenceMode.
@@ -13382,6 +13519,9 @@ type ServerInterface interface {
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
 	// (GET /v1/me/pulse)
 	GetMyPulseQueue(w http.ResponseWriter, r *http.Request)
+	// PostMyPulseAchievementsSeen Mark TTA Pulse achievements as seen for the signed-in player
+	// (POST /v1/me/pulse/achievements-seen)
+	PostMyPulseAchievementsSeen(w http.ResponseWriter, r *http.Request)
 	// GetMyPulseDiscord Whether ready checks can reach you on Discord
 	// (GET /v1/me/pulse/discord)
 	GetMyPulseDiscord(w http.ResponseWriter, r *http.Request)
@@ -13484,6 +13624,9 @@ type ServerInterface interface {
 	// GetPulseMatches Recent TTA Pulse matches
 	// (GET /v1/pulse/matches)
 	GetPulseMatches(w http.ResponseWriter, r *http.Request, params GetPulseMatchesParams)
+	// GetPulsePlayerAchievements A player's earned TTA Pulse achievements and live milestones
+	// (GET /v1/pulse/players/{name}/achievements)
+	GetPulsePlayerAchievements(w http.ResponseWriter, r *http.Request, name string)
 	// GetPulseSeasons List all TTA Pulse seasons
 	// (GET /v1/pulse/seasons)
 	GetPulseSeasons(w http.ResponseWriter, r *http.Request)
@@ -20816,6 +20959,20 @@ func (siw *ServerInterfaceWrapper) GetMyPulseQueue(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// PostMyPulseAchievementsSeen operation middleware
+func (siw *ServerInterfaceWrapper) PostMyPulseAchievementsSeen(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyPulseAchievementsSeen(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyPulseDiscord operation middleware
 func (siw *ServerInterfaceWrapper) GetMyPulseDiscord(w http.ResponseWriter, r *http.Request) {
 
@@ -21826,6 +21983,32 @@ func (siw *ServerInterfaceWrapper) GetPulseMatches(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPulseMatches(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPulsePlayerAchievements operation middleware
+func (siw *ServerInterfaceWrapper) GetPulsePlayerAchievements(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPulsePlayerAchievements(w, r, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24243,6 +24426,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse", wrapper.GetPulseState)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/seasons", wrapper.GetPulseSeasons)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/leaderboard", wrapper.GetPulseLeaderboard)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/players/{name}/achievements", wrapper.GetPulsePlayerAchievements)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/achievements-seen", wrapper.PostMyPulseAchievementsSeen)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/stats", wrapper.GetPulseStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/matches", wrapper.GetPulseMatches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/feedback", wrapper.GetMyFeedback)
@@ -47638,6 +47823,63 @@ func (response GetMyPulseQueue403JSONResponse) VisitGetMyPulseQueueResponse(w ht
 	return err
 }
 
+type PostMyPulseAchievementsSeenRequestObject struct {
+}
+
+type PostMyPulseAchievementsSeenResponseObject interface {
+	VisitPostMyPulseAchievementsSeenResponse(w http.ResponseWriter) error
+}
+
+type PostMyPulseAchievementsSeen204Response struct {
+}
+
+func (response PostMyPulseAchievementsSeen204Response) VisitPostMyPulseAchievementsSeenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyPulseAchievementsSeen401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyPulseAchievementsSeen401JSONResponse) VisitPostMyPulseAchievementsSeenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseAchievementsSeen403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostMyPulseAchievementsSeen403JSONResponse) VisitPostMyPulseAchievementsSeenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyPulseDiscordRequestObject struct {
 }
 
@@ -50425,6 +50667,42 @@ func (response GetPulseMatches400JSONResponse) VisitGetPulseMatchesResponse(w ht
 		w.Header().Set("Cache-Control", v)
 	}
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulsePlayerAchievementsRequestObject struct {
+	Name string `json:"name"`
+}
+
+type GetPulsePlayerAchievementsResponseObject interface {
+	VisitGetPulsePlayerAchievementsResponse(w http.ResponseWriter) error
+}
+
+type GetPulsePlayerAchievements200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPulsePlayerAchievements200JSONResponse struct {
+	Body    PulsePlayerAchievements
+	Headers GetPulsePlayerAchievements200ResponseHeaders
+}
+
+func (response GetPulsePlayerAchievements200JSONResponse) VisitGetPulsePlayerAchievementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -54292,6 +54570,9 @@ type StrictServerInterface interface {
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
 	// (GET /v1/me/pulse)
 	GetMyPulseQueue(ctx context.Context, request GetMyPulseQueueRequestObject) (GetMyPulseQueueResponseObject, error)
+	// PostMyPulseAchievementsSeen Mark TTA Pulse achievements as seen for the signed-in player
+	// (POST /v1/me/pulse/achievements-seen)
+	PostMyPulseAchievementsSeen(ctx context.Context, request PostMyPulseAchievementsSeenRequestObject) (PostMyPulseAchievementsSeenResponseObject, error)
 	// GetMyPulseDiscord Whether ready checks can reach you on Discord
 	// (GET /v1/me/pulse/discord)
 	GetMyPulseDiscord(ctx context.Context, request GetMyPulseDiscordRequestObject) (GetMyPulseDiscordResponseObject, error)
@@ -54394,6 +54675,9 @@ type StrictServerInterface interface {
 	// GetPulseMatches Recent TTA Pulse matches
 	// (GET /v1/pulse/matches)
 	GetPulseMatches(ctx context.Context, request GetPulseMatchesRequestObject) (GetPulseMatchesResponseObject, error)
+	// GetPulsePlayerAchievements A player's earned TTA Pulse achievements and live milestones
+	// (GET /v1/pulse/players/{name}/achievements)
+	GetPulsePlayerAchievements(ctx context.Context, request GetPulsePlayerAchievementsRequestObject) (GetPulsePlayerAchievementsResponseObject, error)
 	// GetPulseSeasons List all TTA Pulse seasons
 	// (GET /v1/pulse/seasons)
 	GetPulseSeasons(ctx context.Context, request GetPulseSeasonsRequestObject) (GetPulseSeasonsResponseObject, error)
@@ -61555,6 +61839,30 @@ func (sh *strictHandler) GetMyPulseQueue(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// PostMyPulseAchievementsSeen operation middleware
+func (sh *strictHandler) PostMyPulseAchievementsSeen(w http.ResponseWriter, r *http.Request) {
+	var request PostMyPulseAchievementsSeenRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostMyPulseAchievementsSeen(ctx, request.(PostMyPulseAchievementsSeenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyPulseAchievementsSeen")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyPulseAchievementsSeenResponseObject); ok {
+		if err := validResponse.VisitPostMyPulseAchievementsSeenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMyPulseDiscord operation middleware
 func (sh *strictHandler) GetMyPulseDiscord(w http.ResponseWriter, r *http.Request) {
 	var request GetMyPulseDiscordRequestObject
@@ -62460,6 +62768,32 @@ func (sh *strictHandler) GetPulseMatches(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPulseMatchesResponseObject); ok {
 		if err := validResponse.VisitGetPulseMatchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPulsePlayerAchievements operation middleware
+func (sh *strictHandler) GetPulsePlayerAchievements(w http.ResponseWriter, r *http.Request, name string) {
+	var request GetPulsePlayerAchievementsRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPulsePlayerAchievements(ctx, request.(GetPulsePlayerAchievementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPulsePlayerAchievements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPulsePlayerAchievementsResponseObject); ok {
+		if err := validResponse.VisitGetPulsePlayerAchievementsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

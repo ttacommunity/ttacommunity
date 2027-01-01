@@ -60,6 +60,11 @@ func (f *fakeSignIns) MarkMoviesSeen(_ context.Context, account int64, _ time.Ti
 	return nil
 }
 
+func (f *fakeSignIns) MarkPulseAchievementsSeen(_ context.Context, account int64, _ time.Time) error {
+	f.notes = append(f.notes, "pulse_ach_seen:"+string(rune('0'+account)))
+	return nil
+}
+
 func (f *fakeAdmins) AdminMovies(_ context.Context) (store.AdminMoviesState, error) {
 	return store.AdminMoviesState{
 		Channels: []store.AdminVideoChannel{

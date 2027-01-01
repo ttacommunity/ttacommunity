@@ -37,6 +37,7 @@ type SignIns interface {
 	SetOwnDetails(ctx context.Context, login int64, country, zone *string) error
 	SetDisplayPreferences(ctx context.Context, account int64, p store.DisplayPreferences) error
 	MarkMoviesSeen(ctx context.Context, account int64, now time.Time) error
+	MarkPulseAchievementsSeen(ctx context.Context, account int64, now time.Time) error
 	// MarkNewsSeen records now as the player's last visit to the news page; DismissBanner the banner they closed and
 	// DismissNews an item they took off their account page, or store.ErrNoNews; DismissedNews lists those items.
 	MarkNewsSeen(ctx context.Context, account int64, now time.Time) error

@@ -3324,6 +3324,45 @@ paths:
                 $ref: "#/components/schemas/PulseLeaderboard"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/pulse/players/{name}/achievements:
+    get:
+      operationId: getPulsePlayerAchievements
+      tags: [pulse]
+      summary: A player's earned TTA Pulse achievements and live milestones
+      description: |
+        Returns all seasonal Pulse awards (unlocked once each season ends) and
+        live personal milestones earned by the player, newest first.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        "200":
+          description: The player's Pulse achievements
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulsePlayerAchievements"
+  /v1/me/pulse/achievements-seen:
+    post:
+      operationId: postMyPulseAchievementsSeen
+      tags: [players]
+      summary: Mark TTA Pulse achievements as seen for the signed-in player
+      description: Records the current time as the signed-in player's last visit to their Pulse achievements. The Origin must be the site.
+      responses:
+        "204":
+          description: Marked seen
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/pulse/stats:
     get:
       operationId: getPulseStats
@@ -17728,6 +17767,14 @@ components:
         unseen_movies:
           description: Number of visible Movies uploaded since the player last visited Movies
           type: integer
+        unseen_pulse_achievements:
+          description: Number of earned TTA Pulse achievements newer than the player's last visit to their Pulse achievements
+          type: integer
+        pulse_achievements_seen_at:
+          description: When the player last visited their Pulse achievements, or null if never
+          type: string
+          format: date-time
+          nullable: true
         unseen_news:
           description: Number of news items the player has missed - published since they last opened the news page, and neither dismissed nor the banner they closed
           type: integer
@@ -21487,3 +21534,75 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CardStatsTierOption"
+    PulseAchievementCode:
+      type: string
+      enum:
+        - season_gold
+        - season_silver
+        - season_bronze
+        - season_top10
+        - culture_king
+        - invincible
+        - most_games
+        - biggest_winstreak
+        - most_consecutive_days
+        - best_newcomer
+        - most_improved
+        - giant_slayer
+        - highest_win_rate
+        - best_random_partner
+        - most_unique_opponents
+        - marathoner
+        - all_rounder
+        - ironman
+        - bulwark
+        - founding_season
+        - full_shield
+        - season_veteran
+        - games_milestone
+    PulseAchievementCategory:
+      type: string
+      enum: [season_result, season_award, milestone]
+    PulseAchievement:
+      type: object
+      additionalProperties: false
+      required: [code, category, earned_at]
+      properties:
+        code:
+          $ref: "#/components/schemas/PulseAchievementCode"
+        category:
+          $ref: "#/components/schemas/PulseAchievementCategory"
+        season_slug:
+          type: string
+        season_name:
+          type: string
+        mode:
+          type: string
+        rank:
+          type: integer
+        tier:
+          type: integer
+        value:
+          type: number
+        threshold:
+          type: integer
+        field_size:
+          type: integer
+        partner:
+          type: string
+        team_name:
+          type: string
+        earned_at:
+          type: string
+          format: date-time
+    PulsePlayerAchievements:
+      type: object
+      additionalProperties: false
+      required: [player, achievements]
+      properties:
+        player:
+          type: string
+        achievements:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseAchievement"

@@ -124,12 +124,18 @@ type RatingsReader struct {
 	tournamentGames *runcache.Cache[string, tournamentGames]
 	// pulseBoards keeps each Pulse season's boards by mode; pulseRated counts the times one was rated.
 	pulseBoards *runcache.Cache[string, pulseBoard]
+	pulseAch    *runcache.Cache[string, pulseAchievementsSnap]
 	pulseRated  atomic.Int64
 }
 
 // NewRatingsReader returns a reader over pool, which should act as ratings_read.
 func NewRatingsReader(pool *pgxpool.Pool) *RatingsReader {
-	return &RatingsReader{pool: pool, tournamentGames: runcache.New[string, tournamentGames](), pulseBoards: runcache.New[string, pulseBoard]()}
+	return &RatingsReader{
+		pool:            pool,
+		tournamentGames: runcache.New[string, tournamentGames](),
+		pulseBoards:     runcache.New[string, pulseBoard](),
+		pulseAch:        runcache.New[string, pulseAchievementsSnap](),
+	}
 }
 
 // Ping returns an error if the database does not answer.

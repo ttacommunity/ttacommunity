@@ -48,6 +48,10 @@ import {
   shieldTooltip,
   defaultPulseSeasonSlug,
   effectiveSealLeadDays,
+  formatPulseSeasonWindow,
+  pulseSeasonOptionLabel,
+  pulseSeasonStatus,
+  pulseSeasonStatusBadge,
   inactivityNote,
   matchesPlayerFilter,
   needsOneAccountConfirmation,
@@ -1297,5 +1301,39 @@ describe('defaultPulseSeasonSlug', () => {
     { name: 'empty list returns empty string', list: [], now: '2026-12-31T12:00:00Z', want: '' },
   ])('$name', ({ list, now, want }) => {
     expect(defaultPulseSeasonSlug(list, Date.parse(now))).toBe(want);
+  });
+});
+
+describe('formatPulseSeasonWindow', () => {
+  const season = { starts_at: '2026-12-01T12:00:00Z', ends_at: '2027-01-15T12:00:00Z', seal_lead_days: 14 };
+
+  it.each([
+    { name: 'upcoming days', now: '2026-11-28T12:00:00Z', wantDeadline: 'Starts in 3d' },
+    { name: 'upcoming hours', now: '2026-12-01T06:00:00Z', wantDeadline: 'Starts in 6h' },
+    { name: 'upcoming minutes', now: '2026-12-01T11:40:00Z', wantDeadline: 'Starts in 20m' },
+    { name: 'days left', now: '2027-01-01T12:00:00Z', wantDeadline: '14d left' },
+    { name: 'hours left', now: '2027-01-15T06:00:00Z', wantDeadline: 'Ends in 6h' },
+    { name: 'minutes left', now: '2027-01-15T11:40:00Z', wantDeadline: 'Ends in 20m' },
+    { name: 'ended', now: '2027-01-16T00:00:00Z', wantDeadline: 'Season ended' },
+  ])('$name', ({ now, wantDeadline }) => {
+    const got = formatPulseSeasonWindow(season, Date.parse(now), 'UTC');
+    expect(got.deadline).toBe(wantDeadline);
+    expect(got.range).toMatch(/Dec|12/);
+    expect(got.tooltip).toContain('Calibration seals:');
+  });
+});
+
+describe('pulseSeasonStatus', () => {
+  const season = { name: 'Christmas Season', starts_at: '2026-12-23T08:06:00Z', ends_at: '2027-01-01T12:00:00Z' };
+
+  it.each([
+    { name: 'before start is upcoming', now: '2026-12-20T00:00:00Z', status: 'upcoming' as const, label: 'Christmas Season (Upcoming)', tone: 'warn' },
+    { name: 'at start is ongoing', now: '2026-12-23T08:06:00Z', status: 'ongoing' as const, label: 'Christmas Season (Ongoing)', tone: 'good' },
+    { name: 'during season is ongoing', now: '2026-12-30T00:00:00Z', status: 'ongoing' as const, label: 'Christmas Season (Ongoing)', tone: 'good' },
+    { name: 'at end is finished', now: '2027-01-01T12:00:00Z', status: 'finished' as const, label: 'Christmas Season (Finished)', tone: 'muted' },
+  ])('$name', ({ now, status, label, tone }) => {
+    expect(pulseSeasonStatus(season, Date.parse(now))).toBe(status);
+    expect(pulseSeasonOptionLabel(season, Date.parse(now))).toBe(label);
+    expect(pulseSeasonStatusBadge(status).tone).toBe(tone);
   });
 });

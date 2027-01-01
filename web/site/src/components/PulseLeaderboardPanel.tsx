@@ -77,6 +77,10 @@ const TEAM_VIEW_OPTIONS: Option<TeamView>[] = [
 
 interface Props {
   apiUrl: string;
+  /** Controlled season slug supplied by the parent header picker. */
+  seasonSlug?: string;
+  /** Seasons list supplied by the parent when controlled. */
+  seasons?: readonly PulseSeasonInfo[];
   initialSeasonSlug?: string;
   refreshKey?: number;
   myPlayerName?: string | null;
@@ -185,14 +189,17 @@ function CalibrationRangeBand({
 
 export default function PulseLeaderboardPanel({
   apiUrl,
+  seasonSlug: controlledSeason,
+  seasons: controlledSeasons,
   initialSeasonSlug,
   refreshKey = 0,
   myPlayerName,
   onPlayersChange,
 }: Props) {
-  const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
+  const isControlled = controlledSeason !== undefined;
+  const [ownSeasons, setOwnSeasons] = useState<PulseSeasonInfo[]>([]);
   const [seasonsAsked, setSeasonsAsked] = useState(false);
-  const [season, setSeason] = useState(initialSeasonSlug ?? '');
+  const [ownSeason, setOwnSeason] = useState(initialSeasonSlug ?? '');
   const [mode, setMode] = useState<PulseLeaderboardMode>(DEFAULT_PULSE_LEADERBOARD_MODE);
   const [teamView, setTeamView] = useState<TeamView>('individual');
   const [scopeOverride, setScopeOverride] = useState<StandingsScope | null>(null);
@@ -201,22 +208,25 @@ export default function PulseLeaderboardPanel({
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [board, setBoard] = useState<PulseLeaderboard | null>(null);
 
-  const seasonKnown = season !== '' || seasonsAsked;
+  const seasons = controlledSeasons ?? ownSeasons;
+  const season = isControlled ? controlledSeason : ownSeason;
+  const seasonKnown = isControlled ? controlledSeason !== '' : ownSeason !== '' || seasonsAsked;
 
   useEffect(() => {
+    if (isControlled) return undefined;
     let active = true;
     fetchPulseSeasons(apiUrl)
       .then((list) => {
         if (!active) return;
-        setSeasons(list);
-        setSeason((cur) => cur || defaultPulseSeasonSlug(list));
+        setOwnSeasons(list);
+        setOwnSeason((cur) => cur || defaultPulseSeasonSlug(list));
         setSeasonsAsked(true);
       })
       .catch(() => setSeasonsAsked(true));
     return () => {
       active = false;
     };
-  }, [apiUrl]);
+  }, [apiUrl, isControlled]);
 
   useEffect(() => {
     setLoad({ kind: 'loading' });
@@ -337,10 +347,10 @@ export default function PulseLeaderboardPanel({
     >
       <ViewBar
         actions={
-          seasons.length > 0 && (
+          !isControlled && seasons.length > 0 ? (
             <label className="pulse-season-pick">
               <span className="visually-hidden">{tr('Season')}</span>
-              <select className="input-antique" value={season} onChange={(e) => setSeason(e.target.value)}>
+              <select className="input-antique" value={season} onChange={(e) => setOwnSeason(e.target.value)}>
                 {seasons.map((s) => (
                   <option key={s.slug} value={s.slug}>
                     {s.name}
@@ -348,7 +358,7 @@ export default function PulseLeaderboardPanel({
                 ))}
               </select>
             </label>
-          )
+          ) : undefined
         }
       >
         <div className="pulse-mode-tabs">
