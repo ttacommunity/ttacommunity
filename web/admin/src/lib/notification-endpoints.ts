@@ -39,6 +39,7 @@ export const EVENTS: { key: Event; label: string; group: EventGroup }[] = [
   { key: 'blitz_finished', label: 'Blitz podiums', group: 'Blitz' },
   { key: 'blitz_reminder', label: 'Blitz deadline reminders', group: 'Blitz' },
   { key: 'blitz_sign_ups', label: 'Blitz sign-ups', group: 'Blitz' },
+  { key: 'blitz_withdrawal', label: 'Blitz withdrawals on the site', group: 'Blitz' },
   { key: 'ratings_run', label: 'New ratings', group: 'Ratings' },
   { key: 'ratings_top10', label: 'Top 10 changes', group: 'Ratings' },
   { key: 'ratings_list', label: 'Monthly ratings', group: 'Ratings' },

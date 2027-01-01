@@ -52,6 +52,18 @@ type Requests interface {
 // Option configures optional dependencies on NewMux.
 type Option func(*server)
 
+// CGEStages reads the CGE stage a blitz edition's players come from afresh, before a player confirms their place:
+// nothing for an edition linked to no CGE tournament, or read recently. An error means CGE did not answer.
+type CGEStages interface {
+	RefreshBlitzStage(ctx context.Context, slug, edition string, now time.Time) error
+}
+
+// WithCGEStages reads an edition's CGE stage with stages before a player confirms their place; without it, confirming
+// goes by the last read of CGE.
+func WithCGEStages(stages CGEStages) Option {
+	return func(s *server) { s.cgeStages = stages }
+}
+
 // WithCardParser enables screenshot-based leader and wonder extraction.
 func WithCardParser(p CardParser) Option {
 	return func(s *server) { s.cardParser = p }
@@ -346,6 +358,7 @@ type server struct {
 	visits     Visits
 	images     map[ImageBucket]ImageStore
 	cardParser CardParser
+	cgeStages  CGEStages
 	log        *slog.Logger
 	agreement  *runcache.Cache[Format, analysis.Agreement]
 	// now is the clock, for what depends on the time of the request (a time zone's offset today).

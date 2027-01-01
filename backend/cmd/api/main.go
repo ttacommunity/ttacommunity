@@ -233,7 +233,18 @@ func main() {
 	serveMetrics(ctx, os.Getenv("METRICS_ADDR"), reg, log)
 	go httpapi.FinishDeletes(ctx, admins, log)
 	parser := cardvision.New(cardsGemini(os.Getenv))
-	if err := httpapi.Serve(ctx, ln, httpapi.NewMux(ratings, admins, signIns, discord, hub, twitchHub, visits, images, log, reg, time.Now, httpapi.WithCardParser(parser)), log); err != nil {
+	opts := []httpapi.Option{httpapi.WithCardParser(parser)}
+	stages, err := openBlitzStages(os.Getenv, admins.AdminStore)
+	if err != nil {
+		log.Error("confirming blitz places", "err", err)
+		os.Exit(1)
+	}
+	if stages != nil {
+		opts = append(opts, httpapi.WithCGEStages(stages))
+	} else {
+		log.Info("confirming a blitz place goes by the daily read of CGE: CGE_CLIENT_ID and CGE_CLIENT_SECRET are not set")
+	}
+	if err := httpapi.Serve(ctx, ln, httpapi.NewMux(ratings, admins, signIns, discord, hub, twitchHub, visits, images, log, reg, time.Now, opts...), log); err != nil {
 		log.Error("api stopped", "err", err)
 		os.Exit(1)
 	}

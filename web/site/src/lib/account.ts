@@ -353,8 +353,17 @@ export async function fetchCountries(base: string, fetchFn: typeof fetch = fetch
 /** Done is how a change went: done, or refused with the api's message. */
 export type Done = { ok: true } | { ok: false; message: string };
 
+/** Answered is how a change went, with the api's answer when done (null for none). */
+export type Answered<T> = { ok: true; answer: T | null } | { ok: false; message: string };
+
 /** change sends a change to the api with the session cookie, answering how it went rather than throwing. */
 export async function change(fetchFn: typeof fetch, base: string, method: string, path: string, body?: unknown): Promise<Done> {
+  const got = await answered<unknown>(fetchFn, base, method, path, body);
+  return got.ok ? { ok: true } : got;
+}
+
+/** answered is change, keeping the api's answer. */
+export async function answered<T>(fetchFn: typeof fetch, base: string, method: string, path: string, body?: unknown): Promise<Answered<T>> {
   let res: Response;
   try {
     res = await fetchFn(url(base, path), {
@@ -365,7 +374,8 @@ export async function change(fetchFn: typeof fetch, base: string, method: string
   } catch {
     return { ok: false, message: tr('The site could not reach its server. Check your connection and try again.') };
   }
-  return res.ok ? { ok: true } : { ok: false, message: await failureMessage(res) };
+  if (!res.ok) return { ok: false, message: await failureMessage(res) };
+  return { ok: true, answer: res.status === 204 ? null : ((await res.json().catch(() => null)) as T | null) };
 }
 
 /** changeMyDetails changes the player's own country ('' for none) and zone: their member's once linked, kept with the sign-in until then. */

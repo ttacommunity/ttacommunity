@@ -278,6 +278,7 @@ type BlitzAdmin interface {
 	AcceptSignUp(ctx context.Context, slug, edition string, id int64, now time.Time) error
 	RemoveSignUp(ctx context.Context, slug, edition string, id int64) error
 	WaitingList(ctx context.Context, slug, edition string) ([]store.WaitingPlayer, error)
+	UnconfirmedOnCGE(ctx context.Context, slug, edition string) ([]store.UnconfirmedPlayer, error)
 	RemoveFromWaitingList(ctx context.Context, slug, edition string, member int64) error
 	SwapInWaiting(ctx context.Context, slug, edition string, out, member int64, now time.Time) error
 	// SkipBlitzRound has an entrant sit out the next Swiss round and returns its number; UnskipBlitzRound undoes a

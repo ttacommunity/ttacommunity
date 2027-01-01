@@ -1686,6 +1686,30 @@ func (e MyPushDeviceService) Valid() bool {
 	}
 }
 
+// Defines values for MySignUpCgeAnswer.
+const (
+	MySignUpCgeAnswerInvited   MySignUpCgeAnswer = "invited"
+	MySignUpCgeAnswerNone      MySignUpCgeAnswer = "none"
+	MySignUpCgeAnswerRequested MySignUpCgeAnswer = "requested"
+	MySignUpCgeAnswerUnread    MySignUpCgeAnswer = "unread"
+)
+
+// Valid indicates whether the value is a known member of the MySignUpCgeAnswer enum.
+func (e MySignUpCgeAnswer) Valid() bool {
+	switch e {
+	case MySignUpCgeAnswerInvited:
+		return true
+	case MySignUpCgeAnswerNone:
+		return true
+	case MySignUpCgeAnswerRequested:
+		return true
+	case MySignUpCgeAnswerUnread:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MySignUpStatus.
 const (
 	MySignUpStatusEntered MySignUpStatus = "entered"
@@ -1779,6 +1803,7 @@ const (
 	NotificationEventBlitzRound      NotificationEvent = "blitz_round"
 	NotificationEventBlitzSignUps    NotificationEvent = "blitz_sign_ups"
 	NotificationEventBlitzThreads    NotificationEvent = "blitz_threads"
+	NotificationEventBlitzWithdrawal NotificationEvent = "blitz_withdrawal"
 	NotificationEventFeedFailing     NotificationEvent = "feed_failing"
 	NotificationEventFeedback        NotificationEvent = "feedback"
 	NotificationEventPulsePactReport NotificationEvent = "pulse_pact_report"
@@ -1804,6 +1829,8 @@ func (e NotificationEvent) Valid() bool {
 	case NotificationEventBlitzSignUps:
 		return true
 	case NotificationEventBlitzThreads:
+		return true
+	case NotificationEventBlitzWithdrawal:
 		return true
 	case NotificationEventFeedFailing:
 		return true
@@ -5018,6 +5045,9 @@ type AdminSignUps struct {
 	// limit, and where they stand now
 	SignUps SignUps `json:"sign_ups"`
 
+	// Unconfirmed For an edition linked to a CGE tournament, the players CGE has as joined in its first stage who have not confirmed their place here, in CGE's order; empty otherwise. They are not paired until they confirm
+	Unconfirmed []AdminUnconfirmedPlayer `json:"unconfirmed"`
+
 	// WaitingList The waiting list, in the order they joined it
 	WaitingList []AdminWaitingPlayer `json:"waiting_list"`
 }
@@ -5173,6 +5203,15 @@ type AdminTournamentRow struct {
 	Slug            string `json:"slug"`
 	SuperblitzRated bool   `json:"superblitz_rated"`
 	Visible         bool   `json:"visible"`
+}
+
+// AdminUnconfirmedPlayer defines model for AdminUnconfirmedPlayer.
+type AdminUnconfirmedPlayer struct {
+	// Login Their TTA username on CGE
+	Login string `json:"login"`
+
+	// SignsIn Whether they sign in on the site with that CGE account
+	SignsIn bool `json:"signs_in"`
 }
 
 // AdminVideo defines model for AdminVideo.
@@ -8913,6 +8952,14 @@ type MySignUp struct {
 	// Cge Whether the player's account signs in with CGE, as signing up needs
 	Cge bool `json:"cge"`
 
+	// CgeAnswer Why confirming a place in an edition linked to a CGE tournament
+	// gave none: requested (the organisers have not accepted them on
+	// CGE yet), invited (they have not accepted CGE's invitation),
+	// none (CGE does not have them in the tournament), or unread (we
+	// have not read the tournament's players from CGE yet). Set only
+	// in that answer
+	CgeAnswer *MySignUpCgeAnswer `json:"cge_answer,omitempty"`
+
 	// Linked Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up
 	Linked bool `json:"linked"`
 
@@ -8923,6 +8970,14 @@ type MySignUp struct {
 	Place  *int           `json:"place"`
 	Status MySignUpStatus `json:"status"`
 }
+
+// MySignUpCgeAnswer Why confirming a place in an edition linked to a CGE tournament
+// gave none: requested (the organisers have not accepted them on
+// CGE yet), invited (they have not accepted CGE's invitation),
+// none (CGE does not have them in the tournament), or unread (we
+// have not read the tournament's players from CGE yet). Set only
+// in that answer
+type MySignUpCgeAnswer string
 
 // MySignUpStatus defines model for MySignUp.Status.
 type MySignUpStatus string
@@ -10965,6 +11020,11 @@ type SignUpGiven struct {
 // SignUps A tournament's sign-ups: admin's switch, the closing time, the player
 // limit, and where they stand now
 type SignUps struct {
+	// Cge Whether the edition is linked to a CGE tournament, whose first
+	// stage's players are its players: a player joins on CGE, then
+	// confirms their place here, and CGE's places decide, not limit
+	Cge bool `json:"cge"`
+
 	// ClosesAt When they stop taking entries; null for no closing time
 	ClosesAt *time.Time `json:"closes_at"`
 
@@ -50666,6 +50726,27 @@ func (response PutMySignUp409JSONResponse) VisitPutMySignUpResponse(w http.Respo
 		w.Header().Set("Cache-Control", v)
 	}
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMySignUp503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response PutMySignUp503JSONResponse) VisitPutMySignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

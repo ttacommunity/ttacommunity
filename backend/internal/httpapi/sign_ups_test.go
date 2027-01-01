@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -26,6 +28,9 @@ func (f *fakeSignIns) SignUp(_ context.Context, hash []byte, slug, edition, name
 	}
 	l := f.sessions[string(hash)]
 	f.notes = append(f.notes, fmt.Sprintf("sign up %s %s by %s name=%s", slug, edition, l.Username, name))
+	if f.signUpGot != "" {
+		return f.signUpGot, nil
+	}
 	if l.Member != nil {
 		return "entered", nil
 	}
@@ -57,6 +62,10 @@ func (f *fakeSignIns) MyWaitingPlace(_ context.Context, _ []byte, slug, edition 
 
 func (f *fakeAdmins) WaitingList(_ context.Context, _, _ string) ([]store.WaitingPlayer, error) {
 	return f.waiting, nil
+}
+
+func (f *fakeAdmins) UnconfirmedOnCGE(_ context.Context, _, _ string) ([]store.UnconfirmedPlayer, error) {
+	return nil, nil
 }
 
 func (f *fakeAdmins) RemoveFromWaitingList(_ context.Context, slug, edition string, member int64) error {
@@ -362,5 +371,59 @@ func TestAdminSignUpChangesFromAnotherOriginAreRefused(t *testing.T) {
 		if rec.Code != http.StatusForbidden || len(f.notes) != 0 {
 			t.Errorf("%s %s from another origin = %d, notes %q; want 403 and nothing done", r.method, r.path, rec.Code, f.notes)
 		}
+	}
+}
+
+// fakeCGEStages records each edition read afresh, and answers err.
+type fakeCGEStages struct {
+	read []string
+	err  error
+}
+
+func (f *fakeCGEStages) RefreshBlitzStage(_ context.Context, slug, edition string, _ time.Time) error {
+	f.read = append(f.read, slug+" "+edition)
+	return f.err
+}
+
+func TestConfirmingAPlaceReadsCGEFirstAndSaysWhyItGaveNone(t *testing.T) {
+	withCGE := member(1050, "Eve")
+	withCGE.Logins = []store.LoginName{{Provider: "cge"}}
+	tests := []struct {
+		name, got string
+		readErr   error
+		status    int
+		want      string
+		signedUp  bool
+	}{
+		{"entered", "entered", nil, http.StatusOK, `{"status": "entered", "name": null, "linked": true, "cge": true, "place": null}`, true},
+		{"the organisers have not accepted them on CGE", "cge-requested", nil, http.StatusOK,
+			`{"status": "none", "name": null, "linked": true, "cge": true, "place": null, "cge_answer": "requested"}`, true},
+		{"no place on CGE", "cge-none", nil, http.StatusOK,
+			`{"status": "none", "name": null, "linked": true, "cge": true, "place": null, "cge_answer": "none"}`, true},
+		{"CGE does not answer", "", errors.New("cge: 502"), http.StatusServiceUnavailable, `{"error": "CGE did not answer: try again in a minute"}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			f.signUpGot = tt.got
+			stages := &fakeCGEStages{err: tt.readErr}
+			req := httptest.NewRequest(http.MethodPut, mySignUp, strings.NewReader(`{}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", siteOrigin)
+			req.AddCookie(sessionFor(f, "token", withCGE))
+			rec := httptest.NewRecorder()
+			NewMux(&fakeRatings{blitzEdition: reportsEdition(nil)}, nil, f, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{},
+				stepClock(time.Millisecond), WithCGEStages(stages)).ServeHTTP(rec, req)
+			if rec.Code != tt.status {
+				t.Fatalf("PUT = %d %s, want %d", rec.Code, rec.Body, tt.status)
+			}
+			wantJSON(t, rec.Body.Bytes(), "", tt.want)
+			if len(stages.read) != 1 || stages.read[0] != "us_open 2026" {
+				t.Errorf("read from CGE first: %q, want us_open 2026 once", stages.read)
+			}
+			if signedUp := slices.ContainsFunc(f.notes, func(n string) bool { return strings.HasPrefix(n, "sign up ") }); signedUp != tt.signedUp {
+				t.Errorf("signed up = %v, want %v (notes %q)", signedUp, tt.signedUp, f.notes)
+			}
+		})
 	}
 }

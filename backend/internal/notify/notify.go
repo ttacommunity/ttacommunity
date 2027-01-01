@@ -102,6 +102,10 @@ func parts(n store.Notification, admin string) (string, string) {
 		where += fmt.Sprintf(", game %d", n.Game)
 	}
 	link := fmt.Sprintf("<%s/blitz/?t=%s&e=%s>", admin, url.QueryEscape(n.Slug), url.QueryEscape(n.Edition))
+	if n.Kind == "blitz_withdrawal" {
+		return "Blitz withdrawal", fmt.Sprintf("**%s** withdrew from %s %s on the site. If CGE still has them in the tournament, take them out there. %s",
+			esc(n.Name), esc(n.Series), esc(n.Edition), link)
+	}
 	if n.Kind == "blitz_game_failed" {
 		return "Blitz game failed", fmt.Sprintf("%s: %s v %s. %s They start it again by saying they are ready again. %s",
 			where, esc(n.A), esc(n.B), failures[n.Failure], link)

@@ -3062,6 +3062,14 @@ export interface paths {
          *     username, and their sign-up waits for the account to be linked.
          *     Signing up again is the same. A banned member is 403, a tournament
          *     the site does not show 404, one whose sign-ups are closed 409.
+         *
+         *     An edition linked to a CGE tournament (sign-ups' cge) takes its
+         *     players from that tournament's first stage, and this confirms the
+         *     player's place: the stage's players are read from CGE first (at
+         *     most every 30 seconds an edition; 503 when CGE does not answer).
+         *     Joined there enters the player, whatever the edition's own limit;
+         *     waiting puts them on the waiting list in CGE's order; otherwise
+         *     nothing changes and cge_answer says why.
          */
         put: operations["putMySignUp"];
         post?: never;
@@ -6873,7 +6881,7 @@ export interface components {
          * @description What a notification tells of, which an endpoint chooses among
          * @enum {string}
          */
-        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads" | "feedback" | "pulse_pact_report" | "blitz_game_failed";
+        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads" | "feedback" | "pulse_pact_report" | "blitz_game_failed" | "blitz_withdrawal";
         /**
          * @description A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
          * @enum {string}
@@ -11244,6 +11252,12 @@ export interface components {
         SignUps: {
             open: boolean;
             /**
+             * @description Whether the edition is linked to a CGE tournament, whose first
+             *     stage's players are its players: a player joins on CGE, then
+             *     confirms their place here, and CGE's places decide, not limit
+             */
+            cge: boolean;
+            /**
              * Format: date-time
              * @description When they stop taking entries; null for no closing time
              */
@@ -11288,6 +11302,16 @@ export interface components {
             place: number | null;
             /** @description The TTA username a pending sign-up gave; null otherwise */
             name: string | null;
+            /**
+             * @description Why confirming a place in an edition linked to a CGE tournament
+             *     gave none: requested (the organisers have not accepted them on
+             *     CGE yet), invited (they have not accepted CGE's invitation),
+             *     none (CGE does not have them in the tournament), or unread (we
+             *     have not read the tournament's players from CGE yet). Set only
+             *     in that answer
+             * @enum {string}
+             */
+            cge_answer?: "requested" | "invited" | "none" | "unread";
         };
         /**
          * @description What orders the seeds: the official ratings, players with none after
@@ -11364,10 +11388,18 @@ export interface components {
         };
         AdminSignUps: {
             sign_ups: components["schemas"]["SignUps"];
+            /** @description For an edition linked to a CGE tournament, the players CGE has as joined in its first stage who have not confirmed their place here, in CGE's order; empty otherwise. They are not paired until they confirm */
+            unconfirmed: components["schemas"]["AdminUnconfirmedPlayer"][];
             /** @description The waiting list, in the order they joined it */
             waiting_list: components["schemas"]["AdminWaitingPlayer"][];
             /** @description The sign-ups waiting for their account to be linked, oldest first */
             pending: components["schemas"]["AdminPendingSignUp"][];
+        };
+        AdminUnconfirmedPlayer: {
+            /** @description Their TTA username on CGE */
+            login: string;
+            /** @description Whether they sign in on the site with that CGE account */
+            signs_in: boolean;
         };
         AdminWaitingPlayer: {
             /** Format: int64 */
@@ -17026,6 +17058,7 @@ export interface operations {
             403: components["responses"]["NotLinked"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
         };
     };
     deleteMySignUp: {
@@ -22182,7 +22215,7 @@ export const cgeStageStateValues: ReadonlyArray<FlattenedDeepRequired<components
 export const cgeSignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeSignUpStatus"]> = ["invited", "requested", "joined", "waiting", "declined", "blocked", "not_participating"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
-export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback", "pulse_pact_report", "blitz_game_failed"];
+export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback", "pulse_pact_report", "blitz_game_failed", "blitz_withdrawal"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];
 export const discordReplyVisibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DiscordReplyVisibility"]> = ["private", "shared", "always_private", "always_shared"];
@@ -22243,6 +22276,7 @@ export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];
 export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "waiting", "pending"];
+export const mySignUpCge_answerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["cge_answer"]> = ["requested", "invited", "none", "unread"];
 export const seedingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeedingOrder"]> = ["ratings", "random", "pasted"];
 export const seedingDealValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeedingDeal"]> = ["snake", "pots", "together", "random"];
 export const myDataFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["kind"]> = ["feedback", "problem"];

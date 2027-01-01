@@ -62,6 +62,8 @@ type fakeSignIns struct {
 	// withdrawing answer, when set (sign_ups_test.go).
 	pending   *store.PendingSignUp
 	signUpErr error
+	// signUpGot is what signing up answers when set, in place of entered or pending.
+	signUpGot string
 	// place is the session's place on us_open 2026's waiting list, 0 for none.
 	place int
 

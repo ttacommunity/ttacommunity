@@ -4537,6 +4537,14 @@ paths:
         username, and their sign-up waits for the account to be linked.
         Signing up again is the same. A banned member is 403, a tournament
         the site does not show 404, one whose sign-ups are closed 409.
+
+        An edition linked to a CGE tournament (sign-ups' cge) takes its
+        players from that tournament's first stage, and this confirms the
+        player's place: the stage's players are read from CGE first (at
+        most every 30 seconds an edition; 503 when CGE does not answer).
+        Joined there enters the player, whatever the edition's own limit;
+        waiting puts them on the waiting list in CGE's order; otherwise
+        nothing changes and cge_answer says why.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/AdminSeasonLabel"
@@ -4566,6 +4574,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteMySignUp
       tags: [players]
@@ -11173,7 +11183,7 @@ components:
     NotificationEvent:
       description: What a notification tells of, which an endpoint chooses among
       type: string
-      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads, feedback, pulse_pact_report, blitz_game_failed]
+      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads, feedback, pulse_pact_report, blitz_game_failed, blitz_withdrawal]
     NotificationEndpointKind:
       description: A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
       type: string
@@ -18695,9 +18705,15 @@ components:
         A tournament's sign-ups: admin's switch, the closing time, the player
         limit, and where they stand now
       type: object
-      required: [open, closes_at, limit, state, taking, waiting, waiting_list]
+      required: [open, closes_at, limit, state, taking, waiting, waiting_list, cge]
       properties:
         open:
+          type: boolean
+        cge:
+          description: |
+            Whether the edition is linked to a CGE tournament, whose first
+            stage's players are its players: a player joins on CGE, then
+            confirms their place here, and CGE's places decide, not limit
           type: boolean
         closes_at:
           description: When they stop taking entries; null for no closing time
@@ -18771,6 +18787,16 @@ components:
           description: The TTA username a pending sign-up gave; null otherwise
           type: string
           nullable: true
+        cge_answer:
+          description: |
+            Why confirming a place in an edition linked to a CGE tournament
+            gave none: requested (the organisers have not accepted them on
+            CGE yet), invited (they have not accepted CGE's invitation),
+            none (CGE does not have them in the tournament), or unread (we
+            have not read the tournament's players from CGE yet). Set only
+            in that answer
+          type: string
+          enum: [requested, invited, none, unread]
     SeedingOrder:
       description: |
         What orders the seeds: the official ratings, players with none after
@@ -18890,10 +18916,15 @@ components:
           type: boolean
     AdminSignUps:
       type: object
-      required: [sign_ups, pending, waiting_list]
+      required: [sign_ups, pending, waiting_list, unconfirmed]
       properties:
         sign_ups:
           $ref: "#/components/schemas/SignUps"
+        unconfirmed:
+          description: For an edition linked to a CGE tournament, the players CGE has as joined in its first stage who have not confirmed their place here, in CGE's order; empty otherwise. They are not paired until they confirm
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUnconfirmedPlayer"
         waiting_list:
           description: The waiting list, in the order they joined it
           type: array
@@ -18904,6 +18935,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminPendingSignUp"
+    AdminUnconfirmedPlayer:
+      type: object
+      required: [login, signs_in]
+      properties:
+        login:
+          description: Their TTA username on CGE
+          type: string
+        signs_in:
+          description: Whether they sign in on the site with that CGE account
+          type: boolean
     AdminWaitingPlayer:
       type: object
       required: [member, name, joined_at, cge]
