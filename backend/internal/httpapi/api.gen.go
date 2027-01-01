@@ -1338,6 +1338,27 @@ func (e ImageBucket) Valid() bool {
 	}
 }
 
+// Defines values for Language.
+const (
+	En     Language = "en"
+	Fr     Language = "fr"
+	ZhHans Language = "zh-Hans"
+)
+
+// Valid indicates whether the value is a known member of the Language enum.
+func (e Language) Valid() bool {
+	switch e {
+	case En:
+		return true
+	case Fr:
+		return true
+	case ZhHans:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LevelPlaces.
 const (
 	LevelPlacesOpen   LevelPlaces = "open"
@@ -7660,6 +7681,9 @@ type LadderWin struct {
 	Wins   float64 `json:"wins"`
 }
 
+// Language A language the site is offered in
+type Language string
+
 // Leaderboard defines model for Leaderboard.
 type Leaderboard struct {
 	// Format Players per game. 0 is every format together
@@ -7790,6 +7814,9 @@ type Me struct {
 
 	// Features The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else
 	Features []string `json:"features"`
+
+	// Language The language they chose for the site and for what we send them; null until they choose
+	Language *Language `json:"language"`
 
 	// Logins Every way into the account, by provider
 	Logins []MyLogin `json:"logins"`
@@ -8138,9 +8165,12 @@ type MyDataAccount struct {
 	AutoLink bool `json:"auto_link"`
 
 	// Country The country given before a link, as a two-letter ISO code; null when none (a link moves it to the member)
-	Country   *string    `json:"country"`
-	CreatedAt time.Time  `json:"created_at"`
-	LinkedAt  *time.Time `json:"linked_at"`
+	Country   *string   `json:"country"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Language The language they chose for the site and for what we send them; null until they choose
+	Language *Language  `json:"language"`
+	LinkedAt *time.Time `json:"linked_at"`
 
 	// LinkedHow How the account was linked to its member, by a matching Discord name or email, by its CGE login, or by an admin (approved); null when not linked
 	LinkedHow *LinkedHow `json:"linked_how"`
@@ -8471,6 +8501,9 @@ type MyNostradamusEntryStatus string
 
 // MyPreferencesChange defines model for MyPreferencesChange.
 type MyPreferencesChange struct {
+	// Language A language the site is offered in
+	Language *Language `json:"language,omitempty"`
+
 	// RatingDecimals Decimal places shown on ratings (0 whole numbers, or 1)
 	RatingDecimals *RatingDecimals `json:"rating_decimals,omitempty"`
 
@@ -13343,7 +13376,7 @@ type ServerInterface interface {
 	// PutMyNostradamusAnswers Answer an open Nostradamus round
 	// (PUT /v1/me/nostradamus/{edition}/rounds/{round}/answers)
 	PutMyNostradamusAnswers(w http.ResponseWriter, r *http.Request, edition NostradamusEditionSlug, round NostradamusRoundId)
-	// PatchMyPreferences Change your own rating display preferences
+	// PatchMyPreferences Change your own display preferences
 	// (PATCH /v1/me/preferences)
 	PatchMyPreferences(w http.ResponseWriter, r *http.Request)
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
@@ -54253,7 +54286,7 @@ type StrictServerInterface interface {
 	// PutMyNostradamusAnswers Answer an open Nostradamus round
 	// (PUT /v1/me/nostradamus/{edition}/rounds/{round}/answers)
 	PutMyNostradamusAnswers(ctx context.Context, request PutMyNostradamusAnswersRequestObject) (PutMyNostradamusAnswersResponseObject, error)
-	// PatchMyPreferences Change your own rating display preferences
+	// PatchMyPreferences Change your own display preferences
 	// (PATCH /v1/me/preferences)
 	PatchMyPreferences(ctx context.Context, request PatchMyPreferencesRequestObject) (PatchMyPreferencesResponseObject, error)
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot

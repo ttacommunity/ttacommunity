@@ -1,6 +1,8 @@
 /** Keeps a reader in their language: links lead to its pages, and the picker's choice is remembered. */
 import { pageLanguage } from '@ttac/shared/i18n';
 import { browserStorage } from '@ttac/shared/storage';
+import { seemsSignedIn } from './account';
+import { markPicked } from './account-language';
 import { LANGUAGE_KEY, languageOf, localPath, offeredLanguage, type LanguagePath } from './languages';
 
 /** herePath is a link's address in the page's language, for code that goes there itself. */
@@ -13,13 +15,15 @@ export function linkAddress(href: string, picked: LanguagePath | undefined, here
   return picked === undefined ? herePath(href) : localPath(picked, here.pathname + here.search + here.hash);
 }
 
-/** pick remembers the language chosen; a browser that keeps nothing asks again next time. */
+/** pick remembers the language chosen, marked for the account when signed in; a browser that keeps nothing asks again next time. */
 function pick(language: LanguagePath): void {
+  const store = browserStorage();
   try {
-    browserStorage()?.setItem(LANGUAGE_KEY, language);
+    store?.setItem(LANGUAGE_KEY, language);
   } catch {
     // The page still opens in the language picked.
   }
+  if (seemsSignedIn(store)) markPicked(store);
 }
 
 /** startLanguage starts the page's language links, and on an English page offers the browser's language until one is picked. */

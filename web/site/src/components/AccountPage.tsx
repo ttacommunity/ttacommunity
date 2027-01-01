@@ -1,7 +1,7 @@
 /** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, its tabs: the player's own stats; the news for them; notifications; TTA Pulse; the ways in, connecting a CGE account (which links them to their TTA username), the player's own country and zone and, linked, any ban, and signing out; the data we keep and deleting the account; help and feedback. A first sign-in lands here, with the way back to the page it started from. */
 import { saveGeminiKey, savedGeminiKey } from '../lib/gemini-key';
 import { useFeature } from './useFeature';
-import { tr } from '@ttac/shared/i18n';
+import { pageLanguage, tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
@@ -14,6 +14,8 @@ import { knownZones, shownZone, viewerZone } from '@ttac/shared/time';
 import { countryNames, type Country } from '@ttac/shared/countries';
 import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, backLabel, backPath, banNotice, cgeAccount, changeMyDetails, deleteAccount, deleteQuestion, draftChanged, fetchCountries, fetchMe, isFirstSignIn, rememberSignedIn, removeQuestion, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
+import { chooseLanguage, type LanguageCode } from '../lib/account-language';
+import { LANGUAGES, languageOf } from '../lib/languages';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
 import AccountNotifications from './AccountNotifications';
@@ -422,14 +424,16 @@ function CGEConnection({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked:
 
 type DetailsProps = { apiUrl: string; me: Me; back: string | null; refresh: () => void };
 
-/** Details is the player's form: their country and zone, saved together. */
+/** Details is the player's form: their country, zone and language, saved together; a new language opens the page in it. */
 function Details({ apiUrl, me, back, refresh }: DetailsProps) {
   const saved: Draft = { country: me.country ?? '', zone: me.zone };
   const [draft, setDraft] = useState<Draft>(saved);
+  const savedLanguage: LanguageCode = me.language ?? languageOf(pageLanguage()).code;
+  const [language, setLanguage] = useState<LanguageCode>(savedLanguage);
   const [countries, setCountries] = useState<Country[]>([]);
   const [outcome, setOutcome] = useState<SaveOutcome | null>(null);
   const [busy, setBusy] = useState(false);
-  const changed = draftChanged(saved, draft);
+  const changed = draftChanged(saved, draft) || language !== savedLanguage;
 
   useEffect(() => {
     fetchCountries(apiUrl)
@@ -441,9 +445,12 @@ function Details({ apiUrl, me, back, refresh }: DetailsProps) {
     e.preventDefault();
     setBusy(true);
     setOutcome(null);
-    const details = changed ? await changeMyDetails(apiUrl, { country: draft.country, zone: draft.zone }) : null;
+    const details = draftChanged(saved, draft) ? await changeMyDetails(apiUrl, { country: draft.country, zone: draft.zone }) : null;
+    const moved = details?.ok !== false && language !== savedLanguage ? await chooseLanguage(apiUrl, language, browserStorage(), window.location) : null;
+    // A language saved opens the page in it, which shows the rest as saved.
+    if (moved?.ok === true) return;
     setBusy(false);
-    setOutcome(saveOutcome(details));
+    setOutcome(saveOutcome(moved ?? details));
     if (details?.ok === true) refresh();
   };
 
@@ -480,6 +487,16 @@ function Details({ apiUrl, me, back, refresh }: DetailsProps) {
         {browserZone !== draft.zone && (
           <button type="button" className="btn-antique" onClick={() => setDraft({ ...draft, zone: browserZone })}>{tr('Use {country}', { country: browserZone })}</button>
         )}
+      </div>
+      <label htmlFor="account-language">{tr('Language, for the site and what we send you')}</label>
+      <div className="account-row">
+        <select id="account-language" className="input-antique" value={language} onChange={(e) => setLanguage(e.target.value as LanguageCode)}>
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code} lang={l.code}>
+              {l.name}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="account-row">
         <button type="submit" className="btn-antique" disabled={busy || !changed}>

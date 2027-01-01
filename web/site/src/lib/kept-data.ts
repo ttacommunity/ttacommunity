@@ -5,6 +5,7 @@ import { formatTime } from '@ttac/shared/time';
 import { AccountApiError, failureMessage } from './account';
 import { FEEDBACK_STATES } from './feedback';
 import { modeLabel, type PulsePreferenceMode } from './pulse';
+import { LANGUAGES } from './languages';
 
 export type MyData = components['schemas']['MyData'];
 type Provider = MyData['logins'][number]['provider'];
@@ -117,6 +118,7 @@ function accountFacts(a: MyData['account'], when: (instant: string) => string, c
     fact('auto_link', tr('Linking by a matching Discord name or email'), a.auto_link ? tr('On') : tr('Off: an admin unlinked this account')),
     fact('rating_decimals', tr('Rating decimals'), a.rating_decimals === 1 ? tr('1 decimal') : tr('Whole numbers')),
     fact('rating_delta', tr('Rating deltas'), a.rating_delta === 'none' ? tr('Off') : a.rating_delta),
+    fact('language', tr('Language'), a.language === null ? tr('Not chosen') : (LANGUAGES.find((l) => l.code === a.language)?.name ?? a.language)),
   ];
   // Once linked, the country and zone given before moved to the player record.
   if (a.linked_how === null || a.country !== null) facts.push(fact('country', tr('Country you gave'), a.country === null ? tr('None given') : countryName(a.country)));

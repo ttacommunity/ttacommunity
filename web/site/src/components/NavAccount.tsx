@@ -1,9 +1,11 @@
 /** The nav's account: Sign in, leading to the account page with the way back to this one, or the signed-in name opening the menu of accountMenu. It asks the api only in a browser that has signed in. */
-import { tr } from '@ttac/shared/i18n';
+import { pageLanguage, tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import AccountMenu from '@ttac/shared/AccountMenu';
 import { accountHref, accountMenu, fetchMe, navLabel, rememberSignedIn, seemsSignedIn, sharedMe, withoutSignInParam, type Me } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
+import { keepAccountLanguage } from '../lib/account-language';
+import { languageOf } from '../lib/languages';
 import { countText, type NavCount } from '../lib/nav';
 
 /** NavAccount marks a sign-in that just finished, then names whoever is signed in, with their menu. */
@@ -27,6 +29,7 @@ export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: stri
       sharedMe(apiUrl)
         .then((me) => {
           if (me === null) rememberSignedIn(store, false);
+          else void keepAccountLanguage(apiUrl, me.language, languageOf(pageLanguage()).path, store, window.location);
           setMe(me);
           showCount('movies', me?.unseen_movies ?? 0);
           showCount('news', me?.unseen_news ?? 0);
