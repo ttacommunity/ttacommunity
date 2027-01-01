@@ -127,6 +127,15 @@
   white-space: nowrap;
 }
 
+/* A table of many columns: headings each on one line, and columns closer together so they fit. */
+.leaderboard-table.many-columns :is(th, td) {
+  padding-inline: 0.4rem;
+}
+
+.leaderboard-table.many-columns thead th {
+  white-space: nowrap;
+}
+
 .leaderboard-table tbody tr:hover td,
 .leaderboard-table tbody tr:hover th {
   background: var(--accent-wash-faint);

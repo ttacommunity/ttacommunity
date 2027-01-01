@@ -259,14 +259,14 @@ function PlayersTable({ players, own, of = 'playing', chips = false }: { players
   return (
     <>
       <ScrollTable label={label}>
-        <table className="leaderboard-table">
+        <table className={chips ? 'leaderboard-table many-columns' : 'leaderboard-table'}>
           <caption className="visually-hidden">{label}</caption>
           <thead>
             <tr>
               {chips && <SortHeader col="chips" sort={sort} onSort={onSort} align="end">{tr('Chips')}</SortHeader>}
               {!chips && rankHeader}
               <SortHeader col="player" sort={sort} onSort={onSort}>{tr('Player')}</SortHeader>
-              {chips && of === 'playing' && <SortHeader col="in_play" sort={sort} onSort={onSort} align="end" hint={tr('What a player whose game is still going paid to play it, and the pot the table plays for.')}>{tr('In play')}</SortHeader>}
+              {chips && of === 'playing' && <SortHeader col="in_play" sort={sort} onSort={onSort} align="end" hint={tr('What a player whose game is still going paid to play it, and the prize pool the table plays for.')}>{tr('In play')}</SortHeader>}
               {chips && of === 'playing' && <SortHeader col="cashback" sort={sort} onSort={onSort} align="end" hint={tr('Earned in the games so far and not paid out yet. It joins the chips when the tournament pays it.')}>{tr('Cashback')}</SortHeader>}
               {chips && of === 'eliminated' && <th scope="col">{tr('Eliminated in')}</th>}
               {chips && rankHeader}
