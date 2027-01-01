@@ -307,6 +307,19 @@ be deleted and paired again without them): they are left out of its
 pairing and score the edition's skip points for it, and the site lists
 them under the round.
 
+**Stepladder finals.** The knockout is a bracket, best seed against worst,
+unless the edition's format makes it a stepladder (`blitz_editions.stepladder`,
+a top 8 only), which takes four rounds: seeds 5 v 8 and 6 v 7; then seeds 3
+and 4 join the two winners; then 1 and 2, in the semi-finals; then the
+final. A seed sitting a round out is a match with a slot and a seed but no
+opponent, so each round holds everyone still in and the next is paired from
+it alone. Once a round has both its winners, the higher of the two seeds
+joining next chooses which one to meet, on the edition's page; the database
+checks it is theirs to choose (`choose_blitz_opponent`) and keeps it on their
+bye (`blitz_matches.chosen`). Pairing the next round follows the choice, or
+gives them the lowest seed left when none was made, and an organiser may swap
+the two opponents while the round is a draft.
+
 **Sign-ups and the waiting list.** Players sign up on the site while an
 edition's sign-ups are open, and only with a CGE sign-in, since CGE makes
 the games for their CGE login; admin cannot enter anyone without one

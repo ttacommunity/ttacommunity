@@ -107,13 +107,14 @@ export function zoneLabel(zone: string, offset: string): string {
   return o === '' ? zone : `${o} · ${zone}`;
 }
 
-/** roundSummary sums a round up for when it is folded away: its games, how many have a result, and its bye. */
+/** roundSummary sums a round up for when it is folded away: its games, how many have a result, and its byes. */
 export function roundSummary(matches: readonly { b: unknown; result: unknown }[]): string {
   const games = matches.filter((m) => m.b !== null);
   if (matches.length === 0) return 'no matches';
   const played = games.filter((m) => m.result !== null).length;
   const done = played === games.length ? 'all played' : played === 0 ? 'none played' : `${played} played`;
-  const bye = games.length < matches.length ? ', and a bye' : '';
+  const byes = matches.length - games.length;
+  const bye = byes === 0 ? '' : byes === 1 ? ', and a bye' : `, and ${byes} byes`;
   return `${counted(games.length, 'game')}, ${done}${bye}`;
 }
 
@@ -126,6 +127,11 @@ export function roundShown(round: number, newest: number, toggled: ReadonlySet<n
 export function formatLabel(f: BlitzFormat): string {
   const rounds = counted(f.swiss_rounds, 'Swiss round');
   if (f.knockout_size === 0) return tr('{rounds}, no knockout', { rounds });
+  if (f.stepladder) {
+    return hasThirdPlace(f)
+      ? tr('{rounds}, then stepladder finals for the top {players} with a third-place match', { rounds, players: f.knockout_size })
+      : tr('{rounds}, then stepladder finals for the top {players}', { rounds, players: f.knockout_size });
+  }
   return hasThirdPlace(f)
     ? tr('{rounds}, then a top-{players} knockout with a third-place match', { rounds, players: f.knockout_size })
     : tr('{rounds}, then a top-{players} knockout', { rounds, players: f.knockout_size });
@@ -263,12 +269,23 @@ export function scoringLine(p: BlitzPoints, fide: boolean): string {
   return tr('Win {win} · Draw {draw} · Loss {loss} · Forfeit win {forfeit_win} · Forfeit loss {forfeit_loss} · Bye {bye} · Skip {skip}', { win: pointsText(p.win), draw: pointsText(p.draw), loss: pointsText(p.loss), forfeit_win: pointsText(p.forfeit_win), forfeit_loss: pointsText(p.forfeit_loss), bye: pointsText(p.bye), skip: pointsText(p.skip) });
 }
 
-/** knockoutStage names a knockout round by how many still play in it (Final, Semi-finals, Quarter-finals, Round of 16), or null for a round outside the knockout. */
-export function knockoutStage(round: number, f: BlitzFormat): string | null {
+/** STEPLADDER_IN is how many players are still in at each round of stepladder finals, those sitting it out included. */
+const STEPLADDER_IN = [8, 6, 4, 2];
+
+/** knockoutPlayers is how many players are still in at a round of the knockout, or null for a round outside it. */
+export function knockoutPlayers(round: number, f: { swiss_rounds: number; knockout_size: number; stepladder?: boolean }): number | null {
   const k = round - f.swiss_rounds;
   if (k < 1 || f.knockout_size === 0) return null;
+  if (f.stepladder === true) return STEPLADDER_IN[k - 1] ?? null;
   const players = f.knockout_size / 2 ** (k - 1);
-  if (players < 2) return null;
+  return players < 2 ? null : players;
+}
+
+/** knockoutStage names a knockout round by how many still play in it (Final, Semi-finals, Quarter-finals, Round of 16), a stepladder's rounds before its semi-finals by their number (Knockout round 1), or null for a round outside the knockout. */
+export function knockoutStage(round: number, f: BlitzFormat): string | null {
+  const players = knockoutPlayers(round, f);
+  if (players === null) return null;
+  if (f.stepladder && players > 4) return tr('Knockout round {round}', { round: round - f.swiss_rounds });
   return { 2: tr('Final'), 4: tr('Semi-finals'), 8: tr('Quarter-finals') }[players] ?? tr('Round of {players}', { players });
 }
 
@@ -278,14 +295,14 @@ export function roundTitle(round: number, f: BlitzFormat): string {
   return stage === null ? tr('Round {round}', { round }) : tr('Round {round} · {stage}', { round, stage });
 }
 
-/** matchTitle names a match by its round and, in the knockout, by its place in the bracket (slot, from 0): "Round 3", "Round 7 · Semi-final 2", "Round 7 · Round of 16, match 3", "Round 8 · Third-place match"; a knockout match without a place by its round's stage. */
+/** matchTitle names a match by its round and, in the knockout, by its place in the bracket (slot, from 0): "Round 3", "Round 7 · Semi-final 2", "Round 7 · Round of 16, match 3", "Round 8 · Third-place match"; a knockout match without a place, or a stepladder's seed sitting the round out, by its round's stage. */
 export function matchTitle(round: number, f: BlitzFormat, m: { slot: number | null; third_place: boolean }): string {
   if (m.third_place) return tr('Round {round} · Third-place match', { round });
   const stage = knockoutStage(round, f);
-  const players = f.knockout_size / 2 ** (round - f.swiss_rounds - 1);
-  if (stage === null || players === 2 || m.slot === null) return roundTitle(round, f);
+  const players = knockoutPlayers(round, f);
+  if (stage === null || players === null || players === 2 || m.slot === null || (f.stepladder && m.slot > 1)) return roundTitle(round, f);
   const n = m.slot + 1;
-  const single = { 4: tr('Semi-final'), 8: tr('Quarter-final') }[players];
+  const single = f.stepladder && players > 4 ? undefined : { 4: tr('Semi-final'), 8: tr('Quarter-final') }[players];
   return single === undefined ? tr('Round {round} · {stage}, match {number}', { round, stage, number: n }) : tr('Round {round} · {stage} {number}', { round, stage: single, number: n });
 }
 

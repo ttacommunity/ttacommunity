@@ -286,6 +286,8 @@ type BlitzAdmin interface {
 	SetBlitzRoundMatches(ctx context.Context, slug, edition string, roundID int64, matches []store.BlitzMatch) error
 	PublishBlitzRound(ctx context.Context, slug, edition string, roundID int64) error
 	DeleteBlitzRound(ctx context.Context, slug, edition string, roundID int64) error
+	// SwapBlitzOpponents gives each seed joining a stepladder's draft round the other's opponent.
+	SwapBlitzOpponents(ctx context.Context, slug, edition string, roundID int64) error
 	// ReplaceBlitzPlayer puts an active entrant not in the knockout round in the place of a player who dropped.
 	ReplaceBlitzPlayer(ctx context.Context, slug, edition string, roundID, matchID, out, in int64) error
 	// RecordBlitzGame records or corrects a game of a match; RecordBlitzRuling decides the match by ruling.

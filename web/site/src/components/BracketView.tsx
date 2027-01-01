@@ -19,6 +19,7 @@ import {
   entrantNamed,
   tapRound,
   shownRounds,
+  sitsOut,
   treeReach,
   type BracketView as View,
   type ViewRound,
@@ -318,7 +319,7 @@ function GroupCard({ rounds, r, group, q, onPlayer, titled = false, third = fals
   const x = rounds[r];
   if (x === undefined) return null;
   const title = third ? tr('Third-place match') : groupLabel(rounds, r, group, titled);
-  const state = x.unit === 'Seed' ? tr('Qualified') : group.seats.length === 0 ? tr('To come') : group.state === 'played' ? tr('Finished') : group.state === 'running' ? tr('Being played') : tr('To play');
+  const state = x.unit === 'Seed' || sitsOut(x, group) ? tr('Qualified') : group.seats.length === 0 ? tr('To come') : group.state === 'played' ? tr('Finished') : group.state === 'running' ? tr('Being played') : tr('To play');
   const want = q.trim().toLowerCase();
   return (
     <article className="bracket-card">

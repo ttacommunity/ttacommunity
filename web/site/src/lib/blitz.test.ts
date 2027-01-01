@@ -49,7 +49,7 @@ describe('openingView', () => {
 });
 
 describe('standingsTitle', () => {
-  const top4 = { swiss_rounds: 6, knockout_size: 4, third_place: false };
+  const top4 = { swiss_rounds: 6, knockout_size: 4, third_place: false, stepladder: false };
   it.each([
     ['a Swiss-only edition', { ...top4, knockout_size: 0 }, false, { label: 'Standings', caption: 'The standings after the results recorded so far' }],
     ['the Swiss rounds before a knockout', top4, false, { label: 'Swiss standings', caption: 'The Swiss standings after the results recorded so far: the top 4 go through to the knockout' }],
@@ -81,7 +81,7 @@ describe('placeLabel', () => {
 type Round = components['schemas']['BlitzRound'];
 type Match = components['schemas']['BlitzPublicMatch'];
 
-const format = { swiss_rounds: 8, knockout_size: 8, third_place: false };
+const format = { swiss_rounds: 8, knockout_size: 8, third_place: false, stepladder: false };
 type Played = Match['games'][number]['game'];
 /** match is a one-game match; a game given becomes its game 1, its result the match's. */
 const match = (a: string, b: string | null, { game, ...extra }: Partial<Match> & { game?: Played } = {}): Match => ({
@@ -233,12 +233,12 @@ describe('blitzGames', () => {
     expect([got.rows.length, got.page, got.pages]).toEqual([10, 2, 2]);
   });
   it('names the third-place match by its stage, beside the final', () => {
-    const top4 = { swiss_rounds: 8, knockout_size: 4, third_place: true };
+    const top4 = { swiss_rounds: 8, knockout_size: 4, third_place: true, stepladder: false };
     const final = { number: 10, kind: 'knockout' as const, method: null, pairing_order: null, published_at: '2026-12-01T12:00:00Z', matches: [match('Ann', 'Cy', { slot: 0 }), match('Bob', 'Dee', { slot: 1, third_place: true })], skipped: [], best_of: 1 };
     expect(blitzGames([final], top4, all, 'UTC').rows.map((r) => r.context)).toEqual(['Round 10 · Final', 'Round 10 · Third-place match']);
   });
   it('names a knockout match by its place in the bracket, its one game as game 1', () => {
-    const top4 = { swiss_rounds: 8, knockout_size: 4, third_place: false };
+    const top4 = { swiss_rounds: 8, knockout_size: 4, third_place: false, stepladder: false };
     const semis = { number: 9, kind: 'knockout' as const, method: null, pairing_order: null, published_at: '2026-12-01T12:00:00Z', matches: [match('Bob', 'Cy', { slot: 1 }), match('Ann', 'Dee', { slot: 0 })], skipped: [], best_of: 1 };
     expect(blitzGames([semis], top4, all, 'UTC').rows.map((r) => [r.context, r.where])).toEqual([
       ['Round 9 · Semi-final 2', 'Game 1'],
@@ -247,12 +247,12 @@ describe('blitzGames', () => {
   });
   it('names knockout players with their seeds', () => {
     const final = { number: 9, kind: 'knockout' as const, method: null, pairing_order: null, published_at: '2026-12-01T12:00:00Z', matches: [match('Ann', 'Cy', { a_seed: 1, b_seed: 2 })], skipped: [], best_of: 1 };
-    expect(blitzGames([final], { swiss_rounds: 8, knockout_size: 2, third_place: false }, all, 'UTC').rows[0].seats.map((s) => s.label)).toEqual(['(1) Ann', '(2) Cy']);
+    expect(blitzGames([final], { swiss_rounds: 8, knockout_size: 2, third_place: false, stepladder: false }, all, 'UTC').rows[0].seats.map((s) => s.label)).toEqual(['(1) Ann', '(2) Cy']);
   });
 });
 
 describe('asksToSignIn', () => {
-  const mine = { match: null };
+  const mine = { match: null, choice: null };
   it.each([
     ['a visitor, while it runs', null, null, true],
     ['a visitor, once it has a champion', null, 'Ann', false],
@@ -306,7 +306,7 @@ describe('pairingNotes', () => {
     pairing: { first, later, first_order: firstOrder, later_order: laterOrder },
     ranks_fixed_by: fixedBy,
     points: { bye },
-    format: { swiss_rounds: swiss, knockout_size: 8, third_place: false },
+    format: { swiss_rounds: swiss, knockout_size: 8, third_place: false, stepladder: false },
   });
   it.each([
     ['round 1 in its own words, then the later rounds', ed('dutch', 'dutch', 'lot', 'lot'), [['Round 1', 'dutch', 'first', 'lot'], ['Later rounds', 'dutch', 'later', 'lot']]],

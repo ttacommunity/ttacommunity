@@ -10,7 +10,10 @@
   border-radius: 8px;
   box-shadow: 0 8px 32px var(--overlay-shadow);
   color: var(--text-main);
-  /* Its text wraps even when its opener sits in a cell that does not. */
+  /* Its text reads the same wherever its opener sits: a panel's title, a table cell, a row of buttons. */
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: normal;
   white-space: normal;
 }
 /* A table or a video. */
@@ -47,6 +50,10 @@
   padding: 1rem 1.25rem 1.5rem;
   overflow-y: auto;
   line-height: 1.5;
+}
+/* The page-wide reset takes paragraphs' margins: a sheet's paragraphs keep a gap between them. */
+.sheet-body > p + p {
+  margin-top: 0.75rem;
 }
 .sheet-foot {
   display: flex;

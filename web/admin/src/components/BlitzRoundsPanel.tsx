@@ -10,7 +10,7 @@ import * as req from '../lib/admin-requests';
 import { type AdminBlitzEntrant } from '../lib/blitz-page';
 import { publishWarning } from '../lib/blitz-deadlines';
 import { outcomeOf, refused, shownAt, succeeded } from '../lib/outcome';
-import { pairName, asChanges, byeTakers, gameView, matchView, canDeleteRound, canResetEdition, decidedOnly, hiddenNote, matchColumns, nextPairing, type MatchColumn, resetsOf, newestFirst, openRound, pairAction, pairCounts, partnersFor, reconcilePending, replaceableSide, samePairs, shownAfter, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzMatch, type AdminBlitzRound, type Pending } from '../lib/blitz-rounds';
+import { pairName, asChanges, byeTakers, canSwapOpponents, choiceNote, gameView, matchView, canDeleteRound, canResetEdition, decidedOnly, hiddenNote, matchColumns, nextPairing, type MatchColumn, resetsOf, newestFirst, openRound, pairAction, pairCounts, partnersFor, reconcilePending, replaceableSide, samePairs, shownAfter, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzMatch, type AdminBlitzRound, type Pending } from '../lib/blitz-rounds';
 import InfoTip from './InfoTip';
 import Notice, { NoticeRow } from './Notice';
 import Note from '@ttac/shared/Note';
@@ -228,6 +228,11 @@ export function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) 
             {open.published_at === null ? 'Publish' : 'Update'}
           </button>
         )}
+        {open !== null && canSwapOpponents(open, ed.format) && (
+          <button type="button" className="btn-antique" onClick={() => void run(req.swapBlitzOpponents(at.slug, at.edition, open.id), 'Opponents swapped.', 'rounds')}>
+            Swap opponents
+          </button>
+        )}
         {open !== null && changed(open) && (
           <button type="button" className="btn-antique" onClick={() => setPending(null)}>
             Discard changes
@@ -246,6 +251,10 @@ export function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) 
           </span>
         )}
       </div>
+      {ed.choice !== null && action.kind === 'next' && <Note>{choiceNote(ed.choice)}</Note>}
+      {open !== null && canSwapOpponents(open, ed.format) && (
+        <p className="muted round-hint">If the higher seed tells you they choose the other opponent, Swap opponents before you publish.</p>
+      )}
       {action.kind === 'next' && action.round.kind === 'swiss' && (
         <p className="muted round-hint">
           {roundTitle(action.round.number, ed.format)} is paired by {roundLine(...nextPairing(ed.pairing, ed.rounds))} (Settings, Pairing).

@@ -496,6 +496,50 @@ describe('a blitz knockout', () => {
   });
 });
 
+describe('a stepladder', () => {
+  const alone = (number: number, s: BracketSeat): BracketGroup => ({ name: 'bye', number, state: 'played', seats: [s] });
+  const names = ['Aster', 'Brook', 'Cove', 'Dune', 'Ember', 'Fern', 'Gale', 'Heath'];
+  const seed = (n: number, place = 0, next = 0) => seeded(n, at(names, n - 1), n, place, next);
+  const first = [played(1, [seed(8, 1), seed(5, 2)]), { name: 'match 2', number: 2, state: 'prepared' as const, seats: [seed(6), seed(7)] }, alone(3, seed(1, 1)), alone(4, seed(2, 1)), alone(5, seed(3, 1)), alone(6, seed(4, 1))];
+  const ladder: SeasonBracket = {
+    ...blitz,
+    stepladder: true,
+    rounds: [
+      { stage: 'Qualifiers', qualifiers: true, groups: names.map((_, i) => played(i + 1, [seed(i + 1, 1)])) },
+      { stage: 'Round 9', qualifiers: false, groups: first },
+    ],
+  };
+  const rounds = bracketRounds(ladder);
+
+  it('has two rounds before its semi-finals, then the final', () => {
+    expect(rounds.map((r) => [r.name, r.short, r.state, r.groups.length])).toEqual([
+      ['Qualifiers', 'Q', 'finished', 8],
+      ['Round 1', 'R1', 'in_play', 6],
+      ['Round 2', 'R2', 'to_come', 2],
+      ['Semi-finals', 'SF', 'to_come', 2],
+      ['Final', 'F', 'to_come', 1],
+    ]);
+  });
+
+  it('opens on its rounds, with lines only from the semi-finals, where nobody sits out', () => {
+    expect(defaultView(rounds)).toEqual({ first: 1, last: 4, anchor: null });
+    const second = [played(1, [seed(3, 1, 2), seed(8, 2)]), played(2, [seed(4, 1, 1), seed(6, 2)]), alone(3, seed(1, 1, 1)), alone(4, seed(2, 1, 2))];
+    const semis = [1, 2].map((n) => ({ name: `match ${n}`, number: n, state: 'prepared' as const, seats: [seed(n), seed(5 - n)] }));
+    const later = bracketRounds({ ...ladder, rounds: [...ladder.rounds, { stage: 'Round 10', qualifiers: false, groups: second }, { stage: 'Round 11', qualifiers: false, groups: semis }] });
+    expect(treeReach(later)).toBe(3);
+  });
+
+  it('shows a seed sitting a round out as through, never out', () => {
+    const bye = at(first, 2);
+    expect(seatView(rounds, 1, bye, at(bye.seats, 0))).toMatchObject({ through: true, out: false });
+    expect(groupLabel(rounds, 1, bye, true)).toBe('R1 · Bye');
+    expect(road(rounds, 1).map((s) => [s.round, s.label, s.result])).toEqual([
+      ['Qualifiers', 'Seed 1', 'Seed 1'],
+      ['Round 1', 'Bye', 'Qualified'],
+    ]);
+  });
+});
+
 describe('a third-place match', () => {
   const third = (state: BracketGroup['state']): BracketGroup => ({ name: 'third-place match', number: 1, state, seats: [seat(2, 'Bob', state === 'played' ? 1 : 0), seat(4, 'Dee', state === 'played' ? 2 : 0)] });
 
@@ -554,7 +598,7 @@ describe('bracketCard', () => {
     tournament: 'grand_blitz',
     name: 'Grand Blitz',
     edition,
-    format: { swiss_rounds: 8, knockout_size: 8, third_place: false },
+    format: { swiss_rounds: 8, knockout_size: 8, third_place: false, stepladder: false },
     entrants: 20,
     round: 3,
     champion: null,

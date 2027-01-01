@@ -99,6 +99,8 @@ describe('formatLabel', () => {
     [{ swiss_rounds: 1, knockout_size: 4, third_place: false }, '1 Swiss round, then a top-4 knockout'],
     [{ swiss_rounds: 6, knockout_size: 4, third_place: true }, '6 Swiss rounds, then a top-4 knockout with a third-place match'],
     [{ swiss_rounds: 6, knockout_size: 2, third_place: true }, '6 Swiss rounds, then a top-2 knockout'],
+    [{ swiss_rounds: 8, knockout_size: 8, third_place: false, stepladder: true }, '8 Swiss rounds, then stepladder finals for the top 8'],
+    [{ swiss_rounds: 8, knockout_size: 8, third_place: true, stepladder: true }, '8 Swiss rounds, then stepladder finals for the top 8 with a third-place match'],
     [{ swiss_rounds: 6, knockout_size: 0, third_place: false }, '6 Swiss rounds, no knockout'],
   ])('describes %o', (format, want) => {
     expect(formatLabel(format)).toBe(want);
@@ -117,6 +119,9 @@ describe('matchTitle', () => {
     ['the final', top4, 8, 0, false, 'Round 8 · Final'],
     ['the third-place match', top4, 8, 1, true, 'Round 8 · Third-place match'],
     ['the fourth quarter-final', top8, 7, 3, false, 'Round 7 · Quarter-final 4'],
+    ["a stepladder's match before its semi-finals", { ...top8, stepladder: true }, 8, 1, false, 'Round 8 · Knockout round 2, match 2'],
+    ['a seed sitting a stepladder round out', { ...top8, stepladder: true }, 8, 2, false, 'Round 8 · Knockout round 2'],
+    ["a stepladder's semi-final", { ...top8, stepladder: true }, 9, 1, false, 'Round 9 · Semi-final 2'],
     ['a match in the round of 16', top16, 7, 2, false, 'Round 7 · Round of 16, match 3'],
     ['a knockout match without its place', top4, 7, null, false, 'Round 7 · Semi-finals'],
   ] as const)('names %s', (_, format, round, slot, thirdPlace, want) => {
@@ -149,6 +154,10 @@ describe('knockoutStage and roundTitle', () => {
     ['a round of sixteen', 6, { swiss_rounds: 5, knockout_size: 16 }, 'Round of 16', 'Round 6 · Round of 16'],
     ['a final straight after the Swiss', 2, { swiss_rounds: 1, knockout_size: 2 }, 'Final', 'Round 2 · Final'],
     ['a round past the final', 12, usOpen, null, 'Round 12'],
+    ["a stepladder's first round", 9, { ...usOpen, stepladder: true }, 'Knockout round 1', 'Round 9 · Knockout round 1'],
+    ["a stepladder's semi-finals", 11, { ...usOpen, stepladder: true }, 'Semi-finals', 'Round 11 · Semi-finals'],
+    ["a stepladder's final", 12, { ...usOpen, stepladder: true }, 'Final', 'Round 12 · Final'],
+    ["a round past a stepladder's final", 13, { ...usOpen, stepladder: true }, null, 'Round 13'],
     ['a round past the Swiss with no knockout', 9, { swiss_rounds: 8, knockout_size: 0 }, null, 'Round 9'],
   ])('names %s', (_name, round, format, stage, title) => {
     expect(knockoutStage(round, format)).toBe(stage);
@@ -182,6 +191,7 @@ describe('roundSummary', () => {
   const bye = { b: null, result: null };
   it.each([
     ['every game played, and the bye', [game('a'), game('draw'), bye], '2 games, all played, and a bye'],
+    ['the seeds sitting a stepladder round out', [game('a'), bye, bye], '1 game, all played, and 2 byes'],
     ['some still to play', [game('a'), game(null), game(null)], '3 games, 1 played'],
     ['none played', [game(null)], '1 game, none played'],
     ['no matches', [], 'no matches'],

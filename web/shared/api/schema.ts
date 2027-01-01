@@ -2928,6 +2928,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/opponent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose your next opponent in stepladder finals
+         * @description Audited. The Origin must be the site. For the higher of the two seeds
+         *     joining next, once the round they sat out has both its winners: the
+         *     match is their bye, the opponent one of the two. They may choose
+         *     again until the next round is paired.
+         */
+        post: operations["postMyBlitzOpponent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready": {
         parameters: {
             query?: never;
@@ -5252,6 +5275,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Swap the opponents of the two seeds joining a stepladder's draft round
+         * @description Audited. The Origin must be the admin site. For a seed who tells an
+         *     organiser their choice. Only a draft round of stepladder finals in
+         *     which two seeds join: not its first, nor its final.
+         */
+        post: operations["postAdminBlitzRoundSwap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/pairing": {
         parameters: {
             query?: never;
@@ -7185,6 +7230,12 @@ export interface components {
         };
         /** @description How a blitz edition runs, Swiss rounds and then a knockout of that many players (0 for none) */
         BlitzFormat: {
+            /**
+             * @description Whether the knockout is stepladder finals, for a knockout of 8 only: seeds 5 to 8 play first, 3 and 4 join
+             *     in the second round and 1 and 2 in the third, the semi-finals, the higher of the two joining choosing their
+             *     opponent. It changes until the knockout starts
+             */
+            stepladder: boolean;
             /** @description Whether the semi-finals' losers play a third-place match beside the final; a knockout of 4 or more only. It changes until the final round is paired */
             third_place: boolean;
             swiss_rounds: number;
@@ -7930,6 +7981,8 @@ export interface components {
             skips: number[];
         };
         AdminBlitzEdition: {
+            /** @description The opponent choice open in stepladder finals, whoever's it is; null for none */
+            choice: components["schemas"]["BlitzOpponentChoice"] | null;
             /** @description Whether the site shows the tournament; its rounds are published only then */
             shown: boolean;
             /** @description The members the Discord thread messages tell players to ping, in the order added */
@@ -8118,7 +8171,42 @@ export interface components {
             turn: number;
         };
         MyBlitz: {
+            /** @description The opponent choice open to the player now; null when none is theirs */
+            choice: components["schemas"]["BlitzOpponentChoice"] | null;
             match: components["schemas"]["MyBlitzMatch"] | null;
+        };
+        /**
+         * @description A choice open in stepladder finals: once a round has both its winners and until the next is paired, the higher of
+         *     the two seeds joining next chooses which winner to meet, and the other seed meets the other. With no
+         *     choice made, they meet the lowest seed left
+         */
+        BlitzOpponentChoice: {
+            /**
+             * Format: int64
+             * @description The bye the choosing player sat the round out with, which the choice is recorded on
+             */
+            match: number;
+            by: components["schemas"]["BlitzSeededPlayer"];
+            /** @description The round's two winners, the lowest seed first */
+            options: components["schemas"]["BlitzSeededPlayer"][];
+            /**
+             * Format: int64
+             * @description The entrant chosen; null for nobody yet
+             */
+            chosen: number | null;
+        };
+        BlitzSeededPlayer: {
+            /** Format: int64 */
+            entrant: number;
+            name: string;
+            seed: number;
+        };
+        BlitzOpponent: {
+            /**
+             * Format: int64
+             * @description The entrant chosen
+             */
+            opponent: number;
         };
         /** @description A signed-in player's match, sides as the match names them, and what they may do with it now */
         MyBlitzMatch: {
@@ -9866,6 +9954,11 @@ export interface components {
             season: string;
             /** @description The season's stages, first to last */
             rounds: components["schemas"]["BracketRound"][];
+            /**
+             * @description True for a blitz edition's stepladder finals, whose top seeds join in later rounds: a round shows each seed sitting
+             *     it out alone in a played group, after its matches. Absent otherwise
+             */
+            stepladder?: boolean;
             /** @description A blitz knockout's third-place match, between the semi-finals' losers, once paired; absent otherwise. Not in rounds, whose last stage is the final */
             third_place?: components["schemas"]["BracketGroup"];
         };
@@ -15793,6 +15886,39 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    postMyBlitzOpponent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                match: components["parameters"]["BlitzMatchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzOpponent"];
+            };
+        };
+        responses: {
+            /** @description Chosen */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotYourMatch"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     postMyBlitzReady: {
         parameters: {
             query?: never;
@@ -19627,6 +19753,34 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postAdminBlitzRoundSwap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                round: components["parameters"]["BlitzRoundId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Swapped */
             204: {
                 headers: {
                     [name: string]: unknown;

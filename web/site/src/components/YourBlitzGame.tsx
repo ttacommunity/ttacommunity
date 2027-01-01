@@ -1,10 +1,11 @@
-/** The signed-in player's own match in an edition's latest round: where it stands, game by game, saying they are ready for a game on CGE, and agreeing best of 3. Nothing for a visitor or a player with no match there. */
+/** The signed-in player's own match in an edition's latest round: where it stands, game by game, saying they are ready for a game on CGE, and agreeing best of 3, and choosing their next opponent in stepladder finals. Nothing for a visitor or a player with no match there. */
 import { tr } from '@ttac/shared/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { turnOrder } from '@ttac/shared/blitz';
 import { seemsSignedIn } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
-import { answerBestOf, BEST_OF_LABELS, bestOfStatus, fetchMyBlitz, gameLines, type BestOfAction, type GameLine, type MyBlitz, type MyBlitzMatch } from '../lib/your-blitz';
+import ChooseOpponent from './ChooseOpponent';
+import { chooseOpponent, answerBestOf, BEST_OF_LABELS, bestOfStatus, fetchMyBlitz, gameLines, type BestOfAction, type GameLine, type MyBlitz, type MyBlitzMatch, type OpponentChoice } from '../lib/your-blitz';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import { readyFor, sayReady } from '../lib/blitz-ready';
 import GameSeats from './GameSeats';
@@ -17,6 +18,7 @@ type Props = { apiUrl: string; slug: string; edition: string; onChanged: () => v
 /** YourBlitzGame shows the player's match once the api names one, tells the page what the api says to this viewer (null for nobody signed in), and refreshes the page's edition after a change. */
 export default function YourBlitzGame({ apiUrl, slug, edition, onChanged, onSeen }: Props) {
   const [match, setMatch] = useState<MyBlitzMatch | null>(null);
+  const [choice, setChoice] = useState<OpponentChoice | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -27,6 +29,7 @@ export default function YourBlitzGame({ apiUrl, slug, edition, onChanged, onSeen
     }
     const mine = await fetchMyBlitz(apiUrl, slug, edition);
     setMatch(mine?.match ?? null);
+    setChoice(mine?.choice ?? null);
     onSeen(mine);
   }, [apiUrl, slug, edition, onSeen]);
   useEffect(() => {
@@ -64,6 +67,10 @@ export default function YourBlitzGame({ apiUrl, slug, edition, onChanged, onSeen
     setBusy(true);
     await done(await answerBestOf(apiUrl, slug, edition, match.id, a), a === 'decline' ? tr('Declined: one game.') : tr('Saved.'));
   };
+  const choose = async (opponent: number) => {
+    setBusy(true);
+    await done(await chooseOpponent(apiUrl, slug, edition, match.id, opponent), tr('Saved.'));
+  };
   const lines = gameLines(match);
   const oneGame = match.best_of === 1;
   const orderOf = (l: GameLine) => turnOrder({ a: match.a, b: match.b, result: null, game: l.game, ruled: false });
@@ -81,6 +88,7 @@ export default function YourBlitzGame({ apiUrl, slug, edition, onChanged, onSeen
         {oneGame && orderOf(first) !== '' && ` ${orderOf(first)}.`}
       </p>
       {oneGame && bestOf !== '' && <p className="blitz-intro">{bestOf}</p>}
+      {choice !== null && <ChooseOpponent choice={choice} busy={busy} onChoose={(id) => void choose(id)} />}
       {match.best_of_actions.length > 0 && (
         <div className="your-game-row">
           {match.best_of_actions.map((a) => (

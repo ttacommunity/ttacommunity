@@ -30,6 +30,14 @@ func (f *fakeSignIns) AnswerBlitzBestOf(_ context.Context, hash []byte, slug, ed
 	return nil
 }
 
+func (f *fakeSignIns) ChooseBlitzOpponent(_ context.Context, hash []byte, slug, edition string, match, opponent int64, _ time.Time) error {
+	if f.reportErr != nil {
+		return f.reportErr
+	}
+	f.notes = append(f.notes, fmt.Sprintf("opponent %s %s %d by %s: %d", slug, edition, match, f.sessions[string(hash)].Username, opponent))
+	return nil
+}
+
 func (f *fakeSignIns) ReadyForBlitzGame(_ context.Context, hash []byte, slug, edition string, match int64, _ time.Time) (bool, error) {
 	if f.reportErr != nil {
 		return false, f.reportErr

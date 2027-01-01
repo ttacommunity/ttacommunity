@@ -1,6 +1,6 @@
 /** The rounds card's decisions: when a round can be paired, which round may still change, who is unpaired, the matches a change by hand produces, and the rounds the standings order by. */
 import type { components } from '@ttac/shared/api';
-import type { MatchResultView, PairingMethod, PairingMethods, PairingOrder } from '@ttac/shared/blitz';
+import { seededName, type MatchResultView, type PairingMethod, type PairingMethods, type PairingOrder } from '@ttac/shared/blitz';
 import type { SortColumns } from '@ttac/shared/sort';
 import { emptyGameForm, type GameForm } from '@ttac/shared/game-form';
 import { clockIn, type Region } from './zones';
@@ -8,6 +8,7 @@ import { clockIn, type Region } from './zones';
 type Schemas = components['schemas'];
 export type AdminBlitzRound = Schemas['AdminBlitzRound'];
 export type AdminBlitzMatch = Schemas['AdminBlitzMatch'];
+export type OpponentChoice = Schemas['BlitzOpponentChoice'];
 export type AdminBlitzEntrant = Schemas['AdminBlitzEntrant'];
 /** MatchChange is a match as the API takes it back: entrant ids, b left out for the bye. */
 export type MatchChange = { a: number; b?: number };
@@ -255,10 +256,25 @@ export function leftUnpaired(id: number, rounds: readonly AdminBlitzRound[]): nu
 
 /** replaceableSide is the player who dropped from a knockout match still to play, whom Replace puts someone in place of; null for none. */
 export function replaceableSide(m: AdminBlitzMatch, round: AdminBlitzRound, entrants: readonly { id: number; status: AdminBlitzEntrant['status'] }[]): number | null {
-  if (round.kind !== 'knockout' || m.result !== null || m.b === null) return null;
+  if (round.kind !== 'knockout' || m.result !== null) return null;
   const dropped = (id: number) => entrants.some((e) => e.id === id && e.status === 'dropped');
   if (dropped(m.a)) return m.a;
-  return dropped(m.b) ? m.b : null;
+  return m.b !== null && dropped(m.b) ? m.b : null;
+}
+
+/** canSwapOpponents says whether a round is a stepladder's draft in which two seeds join, so an organiser may give each the other's opponent: not its first round, nor its final. */
+export function canSwapOpponents(r: AdminBlitzRound, f: { swiss_rounds: number; stepladder: boolean }): boolean {
+  const games = r.matches.filter((m) => m.b !== null && !m.third_place);
+  return f.stepladder && r.kind === 'knockout' && r.published_at === null && r.number > f.swiss_rounds + 1 && games.length === 2;
+}
+
+/** choiceNote says whose choice of opponent a stepladder waits for, between whom, and what pairing now would do. */
+export function choiceNote(c: OpponentChoice): string {
+  const name = (p: OpponentChoice['by']) => seededName(p.name, p.seed);
+  const chosen = c.options.find((o) => o.entrant === c.chosen);
+  const who = `${name(c.by)} chooses their next opponent: ${c.options.map(name).join(' or ')}.`;
+  if (chosen !== undefined) return `${who} They chose ${name(chosen)}, and Pair follows it.`;
+  return `${who} Not chosen yet: Pair now gives them ${c.options[0] === undefined ? 'the lowest seed left' : `${name(c.options[0])}, the lowest seed left`}.`;
 }
 
 type RoundMatches = { number: number; matches: readonly AdminBlitzMatch[] };

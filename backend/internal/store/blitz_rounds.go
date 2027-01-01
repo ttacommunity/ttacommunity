@@ -26,6 +26,8 @@ type BlitzMatch struct {
 	Slot  *int
 	SeedA *int
 	SeedB *int
+	// Chosen is who the player of a stepladder's bye chose to meet in the next round; nil for nobody.
+	Chosen *int64
 	// ThirdPlace marks the final round's match between the semi-finals' losers.
 	ThirdPlace bool
 	Result     string
@@ -150,7 +152,7 @@ func blitzRounds(ctx context.Context, db conn, public bool, slug, edition string
 	}
 	matches, err := db.Query(ctx, `
 		SELECT m.round_id, m.match_id, m.entry_a, m.entry_b, m.slot, m.seed_a, m.seed_b, m.third_place, coalesce(m.result, ''), m.ruling, m.decided_at, m.games, m.proposed_by,
-		       cg.number, coalesce(cg.state, ''), coalesce(cg.age, '')
+		       cg.number, coalesce(cg.state, ''), coalesce(cg.age, ''), m.chosen
 		FROM blitz_matches m
 		LEFT JOIN LATERAL (SELECT g.number, g.state, g.age FROM blitz_cge_games g
 		                   WHERE g.match_id = m.match_id AND g.state IN ('counting', 'prepared', 'running') ORDER BY g.number DESC LIMIT 1) cg ON true
@@ -163,7 +165,7 @@ func blitzRounds(ctx context.Context, db conn, public bool, slug, edition string
 	var liveNumber *int
 	var live BlitzLiveGame
 	if _, err := pgx.ForEachRow(matches, []any{&roundID, &m.ID, &m.A, &m.B, &m.Slot, &m.SeedA, &m.SeedB, &m.ThirdPlace, &m.Result, &m.Ruling, &m.DecidedAt,
-		&m.BestOf, &m.ProposedBy, &liveNumber, &live.State, &live.Age}, func() error {
+		&m.BestOf, &m.ProposedBy, &liveNumber, &live.State, &live.Age, &m.Chosen}, func() error {
 		m.Live = nil
 		if liveNumber != nil {
 			m.Live = &BlitzLiveGame{Number: *liveNumber, State: live.State, Age: live.Age}
@@ -248,7 +250,7 @@ func matchKey(m BlitzMatch) [2]int64 {
 
 // checkBlitzMatches refuses matches of round number that name anyone but an active entrant once. A Swiss round (kind
 // swiss) is also refused an entrant skipping it, a pair met in another round of the edition and, with complete, an
-// active entrant left out who is not skipping it; a knockout round's matches each need two players, a slot and both
+// active entrant left out who is not skipping it; a knockout round's matches each need a slot and their players'
 // seeds, and may repeat a pairing.
 func checkBlitzMatches(ctx context.Context, tx pgx.Tx, edID, roundID int64, number int, kind string, matches []BlitzMatch, complete bool) error {
 	knockout := kind == "knockout"
@@ -292,8 +294,9 @@ func insertBlitzMatches(ctx context.Context, tx pgx.Tx, roundID int64, matches [
 }
 
 // AddBlitzRound makes the edition's next round as a draft, from r's kind (swiss when empty), criteria, seed and
-// matches (a Swiss round may leave entrants unpaired until it is published). It returns the round with its ids and
-// number, or ErrBlitzDraftExists, ErrBlitzRoundUndecided, ErrBlitzFinished, ErrBadBlitzMatch or ErrBlitzRepeat.
+// matches (a Swiss round may leave entrants unpaired until it is published); a knockout round offers best of 3 when the
+// knockout round before it does. It returns the round with its ids, number and games, or ErrBlitzDraftExists,
+// ErrBlitzRoundUndecided, ErrBlitzFinished, ErrBadBlitzMatch or ErrBlitzRepeat.
 func (a *AdminStore) AddBlitzRound(ctx context.Context, slug, edition string, r BlitzRound) (BlitzRound, error) {
 	if r.Kind == "" {
 		r.Kind = "swiss"
@@ -329,8 +332,12 @@ func (a *AdminStore) AddBlitzRound(ctx context.Context, slug, edition string, r 
 			return err
 		}
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO blitz_rounds (tournament_id, number, kind, method, pairing_order, seed) VALUES ($1, $2, $3, nullif($4, ''), nullif($5, ''), $6)
-			RETURNING round_id`, edID, r.Number, r.Kind, r.Method, r.Order, r.Seed).Scan(&r.ID); err != nil {
+			INSERT INTO blitz_rounds (tournament_id, number, kind, method, pairing_order, seed, best_of)
+			SELECT $1, $2, $3, nullif($4, ''), nullif($5, ''), $6,
+			       CASE WHEN $3 = 'knockout' THEN coalesce((
+			           SELECT best_of FROM blitz_rounds WHERE tournament_id = $1 AND kind = 'knockout' ORDER BY number DESC LIMIT 1), 1)
+			       ELSE 1 END
+			RETURNING round_id, best_of`, edID, r.Number, r.Kind, r.Method, r.Order, r.Seed).Scan(&r.ID, &r.BestOf); err != nil {
 			return fmt.Errorf("adding a round to %s %s: %w", slug, edition, err)
 		}
 		if r.Kind == "knockout" {
@@ -512,7 +519,7 @@ func (a *AdminStore) DeleteBlitzRound(ctx context.Context, slug, edition string,
 }
 
 // ReplaceBlitzPlayer puts in, an active entrant not in the round, in the place of out, a player who dropped, in a
-// knockout match without a result or a game, keeping out's slot and seed and dropping any proposal. It returns ErrNoBlitzEdition, ErrNoBlitzRound,
+// knockout match without a result or a game, keeping out's slot and seed and dropping any proposal or choice of opponent. It returns ErrNoBlitzEdition, ErrNoBlitzRound,
 // ErrNoBlitzMatch, ErrBlitzNotKnockout, ErrBlitzMatchDecided, ErrBlitzNotDropped, or ErrBadBlitzMatch naming
 // whom it cannot take.
 func (a *AdminStore) ReplaceBlitzPlayer(ctx context.Context, slug, edition string, roundID, matchID, out, in int64) error {
@@ -558,7 +565,7 @@ func (a *AdminStore) ReplaceBlitzPlayer(ctx context.Context, slug, edition strin
 		if _, err := tx.Exec(ctx, `
 			UPDATE blitz_matches SET entry_a = CASE WHEN entry_a = $2 THEN $3 ELSE entry_a END,
 			                         entry_b = CASE WHEN entry_b = $2 THEN $3 ELSE entry_b END,
-			                         proposed_by = NULL
+			                         proposed_by = NULL, chosen = NULL
 			WHERE match_id = $1`, matchID, out, in); err != nil {
 			return fmt.Errorf("replacing a player of match %d: %w", matchID, err)
 		}
@@ -577,7 +584,13 @@ func matchWithGames(m BlitzMatch, games []BlitzMatchGame) BlitzMatch {
 		got.B = new(*m.B)
 	}
 	if m.Slot != nil {
-		got.Slot, got.SeedA, got.SeedB = new(*m.Slot), new(*m.SeedA), new(*m.SeedB)
+		got.Slot, got.SeedA = new(*m.Slot), new(*m.SeedA)
+	}
+	if m.SeedB != nil {
+		got.SeedB = new(*m.SeedB)
+	}
+	if m.Chosen != nil {
+		got.Chosen = new(*m.Chosen)
 	}
 	if m.ProposedBy != nil {
 		got.ProposedBy = new(*m.ProposedBy)
@@ -594,7 +607,7 @@ func matchWithGames(m BlitzMatch, games []BlitzMatchGame) BlitzMatch {
 
 // checkMatches refuses matches that name anyone but an entrant who plays the round (plays), or one twice; a
 // Swiss round's pair that met in another round (met, by lower id first) and, when complete, a player left out; a
-// knockout match without two players, a slot and both seeds. names names entrants in the errors.
+// knockout match without a slot and its players' seeds (a stepladder's bye has one player). names names entrants in the errors.
 func checkMatches(matches []BlitzMatch, knockout, complete bool, names map[int64]string, plays map[int64]bool, met map[[2]int64]bool) error {
 	who := func(id int64) string {
 		if n, ok := names[id]; ok {
@@ -617,8 +630,8 @@ func checkMatches(matches []BlitzMatch, knockout, complete bool, names map[int64
 		if err := take(m.A); err != nil {
 			return err
 		}
-		if knockout && (m.B == nil || m.Slot == nil || m.SeedA == nil || m.SeedB == nil) {
-			return fmt.Errorf("%w: a knockout match needs two players, a slot and their seeds: %s", ErrBadBlitzMatch, who(m.A))
+		if knockout && (m.Slot == nil || m.SeedA == nil || (m.B == nil) != (m.SeedB == nil)) {
+			return fmt.Errorf("%w: a knockout match needs a slot and its players' seeds: %s", ErrBadBlitzMatch, who(m.A))
 		}
 		if m.B == nil {
 			continue

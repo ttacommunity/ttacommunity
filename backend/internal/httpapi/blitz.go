@@ -19,7 +19,7 @@ func blitzEditionRow(r store.BlitzEditionRow) BlitzEditionRow {
 
 // blitzFormat is an edition's format as the API sends it.
 func blitzFormat(f store.BlitzFormat) BlitzFormat {
-	return BlitzFormat{SwissRounds: f.SwissRounds, KnockoutSize: f.KnockoutSize, ThirdPlace: f.ThirdPlace}
+	return BlitzFormat{SwissRounds: f.SwissRounds, KnockoutSize: f.KnockoutSize, ThirdPlace: f.ThirdPlace, Stepladder: f.Stepladder}
 }
 
 // blitzPoints is an edition's points as the API sends them.

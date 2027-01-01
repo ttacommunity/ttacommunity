@@ -120,7 +120,7 @@ func (f *fakeAdmins) SetBlitzFormat(_ context.Context, slug, edition string, for
 	if rounds && slices.ContainsFunc(f.rounds, func(r store.BlitzRound) bool { return r.Kind == "knockout" }) {
 		return store.ErrBlitzFormatLocked
 	}
-	final := f.format.SwissRounds + blitz.KnockoutRounds(f.format.KnockoutSize)
+	final := f.format.SwissRounds + f.format.Knockout().Rounds()
 	if format.ThirdPlace != f.format.ThirdPlace && slices.ContainsFunc(f.rounds, func(r store.BlitzRound) bool { return r.Kind == "knockout" && r.Number >= final }) {
 		return store.ErrBlitzThirdPlaceLocked
 	}

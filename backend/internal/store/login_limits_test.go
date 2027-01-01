@@ -111,6 +111,8 @@ func TestEachLoginReadsAndWritesOnlyWhatItMay(t *testing.T) {
 		}{
 			{"ratings_player", "blitz_ready(bytea, timestamptz, text, text, bigint)", true},
 			{"ratings_player", "answer_blitz_best_of(bytea, timestamptz, text, text, bigint, text)", true},
+			{"ratings_player", "choose_blitz_opponent(bytea, timestamptz, text, text, bigint, bigint)", true},
+			{"ratings_read", "choose_blitz_opponent(bytea, timestamptz, text, text, bigint, bigint)", false},
 			{"ratings_player", "blitz_game_open(bigint, integer)", false},
 			{"ratings_player", "blitz_match_result(bigint, timestamptz)", false},
 			{"ratings_player", "write_game(bigint, text, text, timestamptz, text, text, text, jsonb, bigint)", false},
