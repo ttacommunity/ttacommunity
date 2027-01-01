@@ -5538,6 +5538,9 @@ type CurrentTournament struct {
 
 // CurrentTournamentPlayer defines model for CurrentTournamentPlayer.
 type CurrentTournamentPlayer struct {
+	// EliminatedIn The stage of a knockout they went out in, by its label here. Null for one still in, and in a tournament that is not a knockout. Who went out in the last stage is known once the next one starts
+	EliminatedIn *string `json:"eliminated_in"`
+
 	// Known Whether they have a page here
 	Known bool `json:"known"`
 
@@ -6733,6 +6736,9 @@ type MyCultureGame struct {
 type MyCurrentTournament struct {
 	// CgeTournament CGE's id for it
 	CgeTournament int `json:"cge_tournament"`
+
+	// EliminatedIn The stage of a knockout they went out in, by its label here. Null for one they are in
+	EliminatedIn *string `json:"eliminated_in"`
 
 	// Waiting Whether they wait for a place rather than having joined
 	Waiting bool `json:"waiting"`

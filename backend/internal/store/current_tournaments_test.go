@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"ttacommunity/backend/internal/cge"
 )
 
 // linkCGE gives the player of that name CGE's id id.
@@ -141,7 +143,7 @@ func TestAPlayersCurrentTournamentsAreThoseWhoseLatestStageTheyAreIn(t *testing.
 	if err != nil {
 		t.Fatalf("CurrentTournamentsOf: %v", err)
 	}
-	if want := []OwnCurrentTournament{{b.num(71), false}, {b.num(72), true}}; !slices.Equal(got, want) {
+	if want := []OwnCurrentTournament{{b.num(71), false, ""}, {b.num(72), true, ""}}; !slices.Equal(got, want) {
 		t.Errorf("their tournaments = %+v, want %+v", got, want)
 	}
 	if got, err := r.CurrentTournamentsOf(context.Background(), 0, ""); err != nil || len(got) != 0 {
@@ -181,7 +183,7 @@ func TestACurrentTournamentIsBetweenStagesUntilItsNextOneTakesSignUps(t *testing
 		}
 	}
 	own, err := r.CurrentTournamentsOf(context.Background(), 0, b.id("1"))
-	if want := []OwnCurrentTournament{{b.num(61), false}, {b.num(62), false}}; err != nil || !slices.Equal(own, want) {
+	if want := []OwnCurrentTournament{{b.num(61), false, ""}, {b.num(62), false, ""}}; err != nil || !slices.Equal(own, want) {
 		t.Errorf("the player of stage 1 is in %+v, %v; want %+v", own, err, want)
 	}
 }
@@ -222,6 +224,46 @@ func TestACurrentTournamentsSeasonIsOursOfItsStage(t *testing.T) {
 	} {
 		if got[b.num(n)] != want {
 			t.Errorf("tournament %d's season = %+v, want %+v", n, got[b.num(n)], want)
+		}
+	}
+}
+
+func TestAKnockoutsEliminatedPlayersFollowThoseStillIn(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "knockout")
+	at := time.Date(2031, 2, 1, 1, 0, 0, 0, time.UTC)
+	names := []string{b.n("Ann"), b.n("Bob"), b.n("Cat")}
+	addPlayers(t, pool, names...)
+	ann, bob, cat := cgeIDFrom(names[0], "").Subject, cgeIDFrom(names[1], "").Subject, cgeIDFrom(names[2], "").Subject
+	for i, id := range []string{ann, bob, cat} {
+		linkCGE(t, pool, names[i], id)
+	}
+	in := func(id string) cge.StagePlayer { return signedUp(id, b.n("x"), "joined", 1) }
+	add := func(cgeID int, podium string) {
+		exec(t, pool, "adding a cup decided by "+podium, `
+			WITH r AS (INSERT INTO rulesets (name, podium) VALUES ($1, $2) RETURNING ruleset_id),
+			se AS (INSERT INTO series (slug, name, original_name, kind, visible, ruleset_id) SELECT $1, $1, $1, 'cup', true, ruleset_id FROM r RETURNING series_id),
+			n AS (INSERT INTO tournaments (series_id, label) SELECT series_id, '1' FROM se RETURNING tournament_id)
+			INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) SELECT tournament_id, 'Stage ' || i, $3, i FROM n, generate_series(1, 3) i`,
+			b.n(podium), podium, cgeID)
+		writeSignUps(t, pool, at, cgeID, podium, "running", readStage(1, "finished", in(ann), in(bob), in(cat)), readStage(2, "finished", in(ann), in(cat)),
+			readStage(3, "running", in(ann)))
+	}
+	add(b.num(41), "final_stage")
+	add(b.num(42), "all_stages")
+
+	r := NewRatingsReader(asReader(t, pool))
+	for id, want := range map[int][]string{41: {names[0] + " ", names[2] + " Stage 2", names[1] + " Stage 1"}, 42: {names[0] + " "}} {
+		c, _, err := r.CurrentTournament(context.Background(), b.num(id))
+		if err != nil {
+			t.Fatalf("CurrentTournament(%d): %v", id, err)
+		}
+		var got []string
+		for _, p := range c.Players {
+			got = append(got, p.Name+" "+p.EliminatedIn)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("tournament %d's players = %q, want %q", id, got, want)
 		}
 	}
 }

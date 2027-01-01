@@ -157,6 +157,7 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
   const { tournament: t, ratings_month: month, players } = load.data;
   const zone = viewerZone();
   const waiting = players.filter((p) => p.waiting);
+  const eliminated = players.filter((p) => p.eliminated_in !== null);
   const place = myPlaceText(t, mine);
   return (
     <>
@@ -194,12 +195,20 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
           {t.joined === null ? (
             <Message form="inline">{tr("This stage's players have not been read from CGE.")}</Message>
           ) : (
-            <PlayersTable players={players.filter((p) => !p.waiting)} me={me} />
+            <PlayersTable players={players.filter((p) => !p.waiting && p.eliminated_in === null)} me={me} />
           )}
         </Panel>
         {waiting.length > 0 && (
           <Panel title={tr('Waiting for a place')} subtitle={tr('In the order they get a free place.')}>
-            <PlayersTable players={waiting} me={me} waiting />
+            <PlayersTable players={waiting} me={me} of="waiting" />
+          </Panel>
+        )}
+        {eliminated.length > 0 && (
+          <Panel
+            title={tr('Eliminated')}
+            subtitle={t.state === 'between_stages' && t.started_at === null ? tr('Players who went out in the last stage are added once the next one starts.') : undefined}
+          >
+            <PlayersTable players={eliminated} me={me} of="eliminated" />
           </Panel>
         )}
       </Panels>
@@ -208,10 +217,10 @@ function CurrentDetail({ apiUrl, fetchFn, id }: { apiUrl: string; fetchFn: typeo
 }
 
 /** PlayersTable lists players with their monthly rank and ratings, in the order given until a column is chosen; me is the reader's own name, whose row is marked. */
-function PlayersTable({ players, me, waiting = false }: { players: CurrentTournamentPlayer[]; me: string | null; waiting?: boolean }) {
-  const [rows, sort, onSort] = useSort(players, PLAYER_COLUMNS, waiting ? null : { col: 'rank', desc: false });
+function PlayersTable({ players, me, of = 'playing' }: { players: CurrentTournamentPlayer[]; me: string | null; of?: 'playing' | 'waiting' | 'eliminated' }) {
+  const [rows, sort, onSort] = useSort(players, PLAYER_COLUMNS, of === 'playing' ? { col: 'rank', desc: false } : null);
   const [page, pager] = usePaged(rows, `${sort?.col}-${sort?.desc}`, 'players');
-  const label = waiting ? tr('Waiting for a place') : tr('Players');
+  const label = { playing: tr('Players'), waiting: tr('Waiting for a place'), eliminated: tr('Eliminated') }[of];
   if (players.length === 0) return <Message form="inline">{tr('Nobody has joined yet.')}</Message>;
   return (
     <>
@@ -224,6 +233,7 @@ function PlayersTable({ players, me, waiting = false }: { players: CurrentTourna
               <SortHeader col="player" sort={sort} onSort={onSort}>{tr('Player')}</SortHeader>
               <SortHeader col="c_rating" sort={sort} onSort={onSort} align="end">{tr('C-Rating')}</SortHeader>
               <SortHeader col="rating" sort={sort} onSort={onSort} align="end">{tr('Rating')}</SortHeader>
+              {of === 'eliminated' && <th scope="col">{tr('Eliminated in')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -233,6 +243,7 @@ function PlayersTable({ players, me, waiting = false }: { players: CurrentTourna
                 <td>{p.known ? <PlayerLink name={p.name} /> : p.name}</td>
                 <td className={alignClass('end')}>{p.list === null ? '—' : Math.round(p.list.c_rating)}</td>
                 <td className={alignClass('end')}>{p.list === null ? '—' : Math.round(p.list.rating)}</td>
+                {of === 'eliminated' && <td className="cell-nowrap">{p.eliminated_in}</td>}
               </tr>
             ))}
           </tbody>

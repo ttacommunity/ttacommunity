@@ -55,10 +55,11 @@ export function statusText(t: CurrentTournament): string {
   return t.state === 'between_stages' && t.season?.stages_are_seasons === true ? tr('Between seasons') : stateLabel(t.state);
 }
 
-/** myPlaceText says how the signed-in player is in the stage a tournament is at, null when they are not or nobody is known to be signed in. */
+/** myPlaceText says how the signed-in player is in the stage a tournament is at, or which stage of a knockout they went out in; null when neither or nobody is known to be signed in. */
 export function myPlaceText(t: CurrentTournament, mine: MyCurrentTournaments | null): string | null {
   const own = mine?.tournaments.find((m) => m.cge_tournament === t.cge_tournament);
   if (own === undefined) return null;
+  if (own.eliminated_in !== null) return tr('Eliminated in {stage}', { stage: own.eliminated_in });
   if (t.state === 'between_stages' && t.started_at !== null) return tr('You played');
   return own.waiting ? tr('You are waiting for a place') : tr('You joined');
 }

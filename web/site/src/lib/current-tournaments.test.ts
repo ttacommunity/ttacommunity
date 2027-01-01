@@ -71,8 +71,9 @@ describe('myPlaceText', () => {
   const mine = {
     linked: true,
     tournaments: [
-      { cge_tournament: 1, waiting: false },
-      { cge_tournament: 2, waiting: true },
+      { cge_tournament: 1, waiting: false, eliminated_in: null },
+      { cge_tournament: 2, waiting: true, eliminated_in: null },
+      { cge_tournament: 3, waiting: false, eliminated_in: 'Stage 2' },
     ],
   };
   it.each([
@@ -80,6 +81,7 @@ describe('myPlaceText', () => {
     { name: 'waiting', t: cup('A', { cge_tournament: 2, stage: 1 }), who: mine, want: 'You are waiting for a place' },
     { name: 'the last stage of one between stages, which they played', t: cup('A', { cge_tournament: 1, stage: 3, state: 'between_stages', started_at: '2031-03-01T00:00:00Z' }), who: mine, want: 'You played' },
     { name: 'through to the next round of one between stages', t: cup('A', { cge_tournament: 1, stage: 4, state: 'between_stages' }), who: mine, want: 'You joined' },
+    { name: 'eliminated from a knockout still going on', t: cup('A', { cge_tournament: 3, stage: 4, state: 'between_stages' }), who: mine, want: 'Eliminated in Stage 2' },
     { name: 'in neither', t: cup('A', { cge_tournament: 4 }), who: mine, want: null },
     { name: 'nobody signed in', t: cup('A', { cge_tournament: 1 }), who: null, want: null },
   ])('$name', ({ t, who, want }) => {

@@ -1951,7 +1951,7 @@ export interface paths {
         /**
          * Which of the current tournaments the signed-in player is in
          * @description Those of `/v1/current-tournaments` whose stage shown there they joined or
-         *     wait for a place in, by the CGE account they sign in with or that of
+         *     wait for a place in, and the knockouts they were eliminated from, by the CGE account they sign in with or that of
          *     the player they are linked to. Part of the same feature: 404 while it
          *     is hidden from them. Never cached.
          */
@@ -6207,6 +6207,8 @@ export interface components {
             tournaments: components["schemas"]["MyCurrentTournament"][];
         };
         MyCurrentTournament: {
+            /** @description The stage of a knockout they went out in, by its label here. Null for one they are in */
+            eliminated_in: string | null;
             /** @description CGE's id for it */
             cge_tournament: number;
             /** @description Whether they wait for a place rather than having joined */
@@ -6222,6 +6224,8 @@ export interface components {
             players: components["schemas"]["CurrentTournamentPlayer"][];
         };
         CurrentTournamentPlayer: {
+            /** @description The stage of a knockout they went out in, by its label here. Null for one still in, and in a tournament that is not a knockout. Who went out in the last stage is known once the next one starts */
+            eliminated_in: string | null;
             /** @description Their name here, or their CGE login when they have no page here */
             name: string;
             /** @description Whether they have a page here */

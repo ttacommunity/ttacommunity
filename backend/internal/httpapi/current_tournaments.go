@@ -55,12 +55,20 @@ func (s *server) GetCurrentTournament(ctx context.Context, req GetCurrentTournam
 		body.RatingsMonth = &openapi_types.Date{Time: *got.RatingsMonth}
 	}
 	for i, p := range got.Players {
-		body.Players[i] = CurrentTournamentPlayer{Name: p.Name, Known: p.Known, Waiting: p.Waiting}
+		body.Players[i] = CurrentTournamentPlayer{Name: p.Name, Known: p.Known, Waiting: p.Waiting, EliminatedIn: eliminatedIn(p.EliminatedIn)}
 		if p.List != nil {
 			body.Players[i].List = &ListFigures{Rating: p.List.Rating, Rd: p.List.RD, CRating: p.List.CRating, Rank: p.List.Rank}
 		}
 	}
 	return GetCurrentTournament200JSONResponse{Body: body, Headers: GetCurrentTournament200ResponseHeaders{CacheControl: cacheCurrent}}, nil
+}
+
+// eliminatedIn is the stage a player went out in, nil for none.
+func eliminatedIn(stage string) *string {
+	if stage == "" {
+		return nil
+	}
+	return &stage
 }
 
 // GetMyCurrentTournaments returns which of them the signed-in player joined or waits for.
@@ -84,7 +92,7 @@ func (s *server) GetMyCurrentTournaments(ctx context.Context, _ GetMyCurrentTour
 			return nil, err
 		}
 		for _, t := range own {
-			body.Tournaments = append(body.Tournaments, MyCurrentTournament{CgeTournament: t.CGETournament, Waiting: t.Waiting})
+			body.Tournaments = append(body.Tournaments, MyCurrentTournament{CgeTournament: t.CGETournament, Waiting: t.Waiting, EliminatedIn: eliminatedIn(t.EliminatedIn)})
 		}
 	}
 	return GetMyCurrentTournaments200JSONResponse{Body: body, Headers: GetMyCurrentTournaments200ResponseHeaders{CacheControl: cacheNone}}, nil
