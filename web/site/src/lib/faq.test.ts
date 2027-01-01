@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
 import type { Activity, CalibrationRow } from '@ttac/shared/ratings';
-import { faqFigures, resolveTab } from './faq';
+import { faqFigures, resolveTab, shownTopics } from './faq';
 
 const row = (model: CalibrationRow['model'], format: CalibrationRow['format'], brier: number, ece: number, matches = 1000): CalibrationRow => ({
   mode: 'walk_forward',
@@ -66,5 +66,16 @@ describe('faqFigures from the run', () => {
 
   it('leaves out what the run did not record', () => {
     expect(faqFigures([], null, { ...run, games: null, players: null, first_game: null })).toEqual({});
+  });
+});
+
+describe('shownTopics', () => {
+  const topics = [{ tab: 'philosophy' }, { tab: 'leaders-wonders', feature: 'game-cards' }, { tab: 'resets' }];
+
+  it.each([
+    ['a visitor the feature is hidden from', new Set<string>(), ['philosophy', 'resets']],
+    ['one who sees it', new Set(['game-cards']), ['philosophy', 'leaders-wonders', 'resets']],
+  ])('keeps a feature\'s topic only for %s, with its slot', (_name, shown, want) => {
+    expect(shownTopics(topics, shown).map(({ topic, slot }) => [topic.tab, slot])).toEqual(want.map((tab) => [tab, topics.findIndex((t) => t.tab === tab)]));
   });
 });

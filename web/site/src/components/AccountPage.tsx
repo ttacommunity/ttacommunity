@@ -1,4 +1,6 @@
 /** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, its tabs: the player's own stats; the news for them; notifications; TTA Pulse; the ways in, connecting a CGE account (which links them to their TTA username), the player's own country and zone and, linked, any ban, and signing out; the data we keep and deleting the account; help and feedback. A first sign-in lands here, with the way back to the page it started from. */
+import { saveGeminiKey, savedGeminiKey } from '../lib/gemini-key';
+import { useFeature } from './useFeature';
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
@@ -167,6 +169,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, notice, opening, 
           <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
           <Details apiUrl={apiUrl} me={me} back={back} refresh={refresh} />
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
+          <GeminiKeySetting apiUrl={apiUrl} />
           <SignOut apiUrl={apiUrl} />
         </Panel>
       ),
@@ -605,6 +608,58 @@ async function leave(end: () => Promise<Done>, to: string, problem: (message: st
   }
   rememberSignedIn(browserStorage(), false);
   window.location.assign(to);
+}
+
+/** GeminiKeySetting keeps a player's own Gemini API key in this browser for reading game screenshots, while they see the game cards. */
+function GeminiKeySetting({ apiUrl }: { apiUrl: string }) {
+  const cards = useFeature(apiUrl, 'game-cards');
+  const [key, setKey] = useState(() => savedGeminiKey());
+  const [saved, setSaved] = useState(false);
+
+  const save = () => setSaved(saveGeminiKey(key));
+
+  if (cards === null) return null;
+  return (
+    <section className="account-section">
+      <h3>Screenshot parser (Gemini API key)</h3>
+      <p className="muted">
+        Stored only in this browser for <code>Ctrl+V</code> leader &amp; wonder parsing. Get a key at{' '}
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+          aistudio.google.com/apikey
+        </a>
+        .
+      </p>
+      <div className="account-row">
+        <input
+          type="password"
+          className="input-antique"
+          placeholder="Paste Gemini API key"
+          value={key}
+          onChange={(e) => {
+            setKey(e.target.value);
+            setSaved(false);
+          }}
+        />
+        <button type="button" className="btn-antique" onClick={save}>
+          Save key
+        </button>
+        {key && (
+          <button
+            type="button"
+            className="btn-antique"
+            onClick={() => {
+              setKey('');
+              saveGeminiKey('');
+              setSaved(false);
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      {saved && <p className="muted">Saved in this browser.</p>}
+    </section>
+  );
 }
 
 /** SignOut signs this browser out. */

@@ -12,6 +12,7 @@ import (
 	"ttacommunity/backend/internal/ratingdelta"
 	"ttacommunity/backend/internal/round"
 	"ttacommunity/backend/internal/store"
+	"ttacommunity/backend/internal/ttacards"
 )
 
 // maxNameLength matches the spec's PlayerName, which the generated code does not check.
@@ -148,9 +149,20 @@ func (s *server) GetPlayerMatches(ctx context.Context, req GetPlayerMatchesReque
 		return GetPlayerMatches400JSONResponse{badRequestBody(msg)}, nil
 	}
 
+	cards := featureShown(ctx, "game-cards")
+	var cardID string
+	if req.Params.Card != nil && strings.TrimSpace(*req.Params.Card) != "" {
+		if !cards {
+			return GetPlayerMatches404JSONResponse{notFound404("not found")}, nil
+		}
+		cardID = strings.TrimSpace(*req.Params.Card)
+		if _, ok := ttacards.Lookup(cardID); !ok {
+			return GetPlayerMatches400JSONResponse{badRequestBody("unknown card")}, nil
+		}
+	}
 	unrated := req.Params.Unrated != nil && *req.Params.Unrated
 	rated := req.Params.Rated == nil || *req.Params.Rated
-	name, mp, err := s.ratings.PlayerMatches(ctx, req.Run, req.Name, int(format), page, rated, unrated)
+	name, mp, err := s.ratings.PlayerMatches(ctx, req.Run, req.Name, int(format), page, rated, unrated, cardID)
 	if nf, ok := notFound(err); ok {
 		return GetPlayerMatches404JSONResponse{nf}, nil
 	}
@@ -194,6 +206,9 @@ func (s *server) GetPlayerMatches(ctx context.Context, req GetPlayerMatchesReque
 		pm := PlayerMatch{
 			MatchId: m.ID, Tournament: m.Tournament, Place: gamePlace(m.Place), Date: openapi_types.Date{Time: m.Date},
 			PlayerCount: m.PlayerCount, ReplayCode: m.ReplayCode, Placement: 1, Rated: m.Rated, Seats: make([]Seat, 0, len(m.Seats)),
+		}
+		if cards {
+			pm.CardsLogged = &m.CardsLogged
 		}
 		for i, seat := range byScore {
 			if seat.Name == name {

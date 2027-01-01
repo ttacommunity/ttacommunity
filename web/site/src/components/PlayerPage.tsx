@@ -22,6 +22,9 @@ import {
   type PlayerSeatStats,
 } from '@ttac/shared/ratings';
 import CareerBox from './CareerBox';
+import GameCardsSheet from './GameCardsSheet';
+import { useFeature } from './useFeature';
+import { AGES, cardsFor } from '../lib/tta-cards';
 import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
 import WinLossDraw from './WinLossDraw';
@@ -30,7 +33,8 @@ import { compareHref } from '../lib/compare';
 import * as show from '../lib/leaderboard-display';
 import { DEFAULT_VIEW, listLine } from '../lib/leaderboard-view';
 import { recall } from '../lib/remembered';
-import { seemsSignedIn, sharedMe } from '../lib/account';
+import { seemsSignedIn, sharedMe, type Me } from '../lib/account';
+import { logsCardsOf } from '../lib/card-stats';
 import { browserStorage } from '@ttac/shared/storage';
 import {
   RIVAL_COLUMNS,
@@ -177,6 +181,9 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const runId = run.kind === 'ready' && view.name !== '' ? run.data : null;
   const model = pageModel(view.engine, view.reset);
   const { name, format, matchPage } = view;
+  // The game cards' filter and marks come only to whoever sees them, an admin's with the session cookie.
+  const cards = useFeature(apiUrl, 'game-cards');
+  const card = cards === null ? undefined : view.card;
   const pulseData = useLoad<PulseProfileData>(
     isPulse && name !== '' ? `pulse|${name}|${pulseSeason}` : '',
     isPulse && name !== ''
@@ -206,13 +213,13 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   );
   const [gamesFilter, setGamesFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const games = useLoad<PlayerMatches>(
-    `${runId}|${name}|${format}|${model}|${matchPage}|${gamesFilter.rated}|${gamesFilter.unrated}`,
+    `${runId}|${name}|${format}|${model}|${matchPage}|${gamesFilter.rated}|${gamesFilter.unrated}|${card ?? ''}|${cards?.audience === 'admins'}`,
     isPulse || runId === null
       ? null
       : () =>
           !gamesFilter.rated && !gamesFilter.unrated
             ? Promise.resolve({ run_id: runId, name, format, model, page: 1, pages: 1, total: 0, matches: [] })
-            : playerMatches(apiUrl, runId, name, format, model, matchPage, gamesFilter.unrated, gamesFilter.rated),
+            : playerMatches(apiUrl, runId, name, format, model, matchPage, gamesFilter.unrated, gamesFilter.rated, cards?.fetchFn, card),
   );
   const [rivalsFilter, setRivalsFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const rivals = useLoad<PlayerRivals>(
@@ -357,6 +364,8 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           <PlayerPulsePanel apiUrl={apiUrl} playerName={p.name} />
         ) : (
           <Games
+            apiUrl={apiUrl}
+            cards={cards?.fetchFn ?? null}
             state={games}
             view={view}
             provisional={provisional}
@@ -517,6 +526,8 @@ function FormatCards({ player, view, decimals, linkTo }: { player: Player; view:
 type LinkTo = (next: PlayerView) => Link;
 
 function Games({
+  apiUrl,
+  cards,
   state,
   view,
   provisional,
@@ -526,6 +537,9 @@ function Games({
   ratingFilter,
   onRatingFilter,
 }: {
+  apiUrl: string;
+  /** The fetch the game cards are asked for with, when this visitor sees them. */
+  cards: typeof fetch | null;
   state: Load<PlayerMatches>;
   view: PlayerView;
   provisional: boolean;
@@ -535,6 +549,24 @@ function Games({
   ratingFilter: GameRatingFilter;
   onRatingFilter: (next: GameRatingFilter) => void;
 }) {
+  const [cardsForGame, setCardsForGame] = useState<{ gameId: number; opener: HTMLElement } | null>(null);
+  const [loggedOverrides, setLoggedOverrides] = useState<Record<number, boolean>>({});
+  const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    sharedMe(apiUrl)
+      .then((m) => {
+        if (!cancelled) setMe(m);
+      })
+      .catch(() => {
+        if (!cancelled) setMe(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl]);
+  const logs = cards !== null && logsCardsOf(me, view.name);
+  const colSpan = logs ? 8 : 7;
   const data = state.kind === 'ready' ? state.data : null;
   const total = data?.total ?? gamesInFormat;
   const deltaNote =
@@ -553,6 +585,42 @@ function Games({
             >
               ⏳ {tr('Prior Calibration ({count}/15)', { count: gamesInFormat })}
             </span>
+          )}
+          {cards !== null && (
+          <>
+          <a
+            href={`/ratings/cards/?player=${encodeURIComponent(view.name)}`}
+            className="btn-antique btn-compact"
+            title={`View ${view.name}'s personal Leaders & Wonders statistics`}
+          >
+            <span aria-hidden="true">🃏</span> Leaders &amp; Wonders
+          </a>
+          <select
+            className="input-antique"
+            aria-label="Filter games by leader or wonder"
+            value={view.card ?? ''}
+            onChange={(e) => {
+              const next = e.target.value;
+              go({ ...view, card: next || undefined, matchPage: 1 });
+            }}
+          >
+            <option value="">All cards</option>
+            {AGES.map((a) => (
+              <optgroup key={`L-${a}`} label={`Age ${a} Leaders`}>
+                {cardsFor('leader', a).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </optgroup>
+            ))}
+            {AGES.map((a) => (
+              <optgroup key={`W-${a}`} label={`Age ${a} Wonders`}>
+                {cardsFor('wonder', a).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          </>
           )}
           <RatedFilter value={ratingFilter} onChange={onRatingFilter} />
         </>
@@ -574,19 +642,22 @@ function Games({
                 <ColumnNote note={deltaNote} />
               </th>
               <th>{tr('Replay')}</th>
+              {logs && <th title="Log leaders &amp; wonders">Cards</th>}
               <th>{tr('Participants & Scores')}</th>
             </tr>
           </thead>
           <tbody>
-            <Waiting load={state} what="the games" form="row" colSpan={7} />
+            <Waiting load={state} what="the games" form="row" colSpan={colSpan} />
             {data !== null && data.matches.length === 0 && (
               <tr>
-                <td colSpan={7} className="cell-empty">
+                <td colSpan={colSpan} className="cell-empty">
                   {!ratingFilter.rated && !ratingFilter.unrated ? tr('Select Rated or Unrated above to see matches.') : tr('No recent match history found.')}
                 </td>
               </tr>
             )}
-            {data?.matches.map((m) => (
+            {data?.matches.map((m) => {
+              const cardsLogged = loggedOverrides[m.match_id] ?? Boolean(m.cards_logged);
+              return (
               <tr key={m.match_id}>
                 <td className="cell-date">{m.date}</td>
                 <td className="cell-tournament">{m.place.name}</td>
@@ -602,6 +673,22 @@ function Games({
                 <td>
                   <CopyCode code={m.replay_code} />
                 </td>
+                {logs && (
+                  <td>
+                    <button
+                      type="button"
+                      className={cardsLogged ? 'btn-antique btn-compact cards-logged' : 'btn-antique btn-compact'}
+                      title={
+                        cardsLogged
+                          ? 'Leaders & wonders tracked — click to view or edit'
+                          : 'Log leaders & wonders for this game'
+                      }
+                      onClick={(e) => setCardsForGame({ gameId: m.match_id, opener: e.currentTarget })}
+                    >
+                      {cardsLogged ? '✓ 🃏' : '🃏'}
+                    </button>
+                  </td>
+                )}
                 <td>
                   <div className="seats">
                     {m.seats.map((s, i) => (
@@ -618,7 +705,8 @@ function Games({
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </ScrollTable>
@@ -628,6 +716,18 @@ function Games({
           pages={data.pages}
           link={(matchPage) => linkTo({ ...view, matchPage })}
           go={(matchPage) => go({ ...view, matchPage })}
+        />
+      )}
+      {cardsForGame && cards !== null && (
+        <GameCardsSheet
+          apiUrl={apiUrl}
+          fetchFn={cards}
+          gameId={cardsForGame.gameId}
+          opener={cardsForGame.opener}
+          onClose={() => setCardsForGame(null)}
+          onSaved={(hasCards) =>
+            setLoggedOverrides((prev) => ({ ...prev, [cardsForGame.gameId]: hasCards }))
+          }
         />
       )}
     </Panel>

@@ -126,6 +126,10 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: movies-dev
+            - name: CARDS_GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-api-dev
             - name: TWITCH_CLIENT_ID
               valueFrom:
                 secretKeyRef:

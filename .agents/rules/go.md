@@ -29,6 +29,10 @@ description: Go backend rules: the API spec first, net/http, connection pools, m
 - Errors: wrap with `%w` and context. An error crossing a trust boundary is
   rewritten, not wrapped (a database error can carry hosts and users)
 - `slog`, JSON to stdout. A type holding a secret gets a redacting `String()`
+- **A speed check is a benchmark**, never a time limit in a test: a busy
+  machine or `-race` (which CI uses) fails a limit without anything being
+  slower. Write `Benchmark…` with `b.Loop()` and run it by hand:
+  `go test -run '^$' -bench <Name> ./internal/<pkg>`
 - Tests: table tests with `name` and `t.Run`; messages read
   `got = %q, want %q`. Integration tests sit behind `//go:build integration`.
   Tests touching shared tables live in `internal/store`. The scripts reuse

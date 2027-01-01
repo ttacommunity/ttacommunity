@@ -27,19 +27,28 @@ type FeatureAdmin interface {
 
 // featureGate answers 404 on a route of a feature hidden from the caller, and while its settings cannot be read. A
 // feature shown to admins alone answers them to the site with their session cookie, and is never cached; one open
-// to all is cached for a minute at most, so hiding it takes effect within one.
+// to all is cached for a minute at most, so hiding it takes effect within one. A route carrying a part of a feature
+// always answers, and tells its handler which of those features the caller sees (featureShown).
 func featureGate(next http.Handler, mux *http.ServeMux, list []features.Feature, ratings FeatureReads, signIns SignIns, now func() time.Time, log *slog.Logger) http.Handler {
-	byRoute := map[string]string{}
+	byRoute, byPart := map[string]string{}, map[string][]string{}
 	for _, f := range list {
 		for _, route := range f.Routes {
 			byRoute[route] = f.Key
 		}
+		for _, route := range f.Parts {
+			byPart[route] = append(byPart[route], f.Key)
+		}
 	}
-	if len(byRoute) == 0 {
+	if len(byRoute) == 0 && len(byPart) == 0 {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key, ok := byRoute[routeOf(mux, r)]
+		route := routeOf(mux, r)
+		if keys, ok := byPart[route]; ok {
+			withParts(next, w, r, keys, ratings, signIns, now(), log)
+			return
+		}
+		key, ok := byRoute[route]
 		if !ok {
 			next.ServeHTTP(w, r)
 			return
@@ -58,11 +67,7 @@ func featureGate(next http.Handler, mux *http.ServeMux, list []features.Feature,
 			}}, r)
 			return
 		case features.Admins:
-			if signIns != nil && r.Header.Get("Origin") == signIns.SiteOrigin() {
-				w.Header().Set("Access-Control-Allow-Origin", signIns.SiteOrigin())
-				w.Header().Set("Access-Control-Allow-Credentials", "true")
-				w.Header().Set("Vary", "Origin")
-			}
+			allowSession(w, r, signIns)
 			if inAdmin(r, signIns, now(), log) {
 				next.ServeHTTP(&cacheWriter{ResponseWriter: w, control: func(string) string { return cacheNone }}, r)
 				return
@@ -70,6 +75,51 @@ func featureGate(next http.Handler, mux *http.ServeMux, list []features.Feature,
 		}
 		writeError(w, http.StatusNotFound, "not found")
 	})
+}
+
+type shownPartsKey struct{}
+
+// withParts answers a route carrying parts of the features keys, telling its handler which of them the caller
+// sees. An answer with a part only admins see is theirs alone, never kept; every answer while only admins see one
+// varies by the session cookie, so a browser never reuses another's.
+func withParts(next http.Handler, w http.ResponseWriter, r *http.Request, keys []string, ratings FeatureReads, signIns SignIns, now time.Time, log *slog.Logger) {
+	settings, err := ratings.FeatureSettings(r.Context())
+	if err != nil {
+		log.Error("reading the feature settings failed", "request_id", requestID(r.Context()), "err", err)
+	}
+	shown, private := map[string]bool{}, false
+	for _, key := range keys {
+		switch settings[key].Setting {
+		case features.On:
+			shown[key] = true
+		case features.Admins:
+			w.Header().Add("Vary", "Cookie")
+			allowSession(w, r, signIns)
+			if inAdmin(r, signIns, now, log) {
+				shown[key], private = true, true
+			}
+		}
+	}
+	r = r.WithContext(context.WithValue(r.Context(), shownPartsKey{}, shown))
+	if private {
+		w = &cacheWriter{ResponseWriter: w, control: func(string) string { return cacheNone }}
+	}
+	next.ServeHTTP(w, r)
+}
+
+// featureShown reports whether the caller sees the feature key, on a route that carries a part of it.
+func featureShown(ctx context.Context, key string) bool {
+	shown, _ := ctx.Value(shownPartsKey{}).(map[string]bool)
+	return shown[key]
+}
+
+// allowSession lets the site send its session cookie, for a feature only admins see.
+func allowSession(w http.ResponseWriter, r *http.Request, signIns SignIns) {
+	if signIns != nil && r.Header.Get("Origin") == signIns.SiteOrigin() {
+		w.Header().Set("Access-Control-Allow-Origin", signIns.SiteOrigin())
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		w.Header().Add("Vary", "Origin")
+	}
 }
 
 // inAdmin reports whether the request's session is an admin's or an organiser's.

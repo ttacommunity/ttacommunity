@@ -226,3 +226,79 @@ func TestEveryFeatureNamesRoutesTheAPIHas(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryCardRouteIsHiddenWithTheGameCards(t *testing.T) {
+	patterns := bound{}
+	registerRoutes(patterns, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	i := slices.IndexFunc(features.All, func(f features.Feature) bool { return f.Key == "game-cards" })
+	if i < 0 {
+		t.Fatal("no feature game-cards")
+	}
+	for route := range patterns {
+		if strings.Contains(route, "/cards") && !strings.Contains(route, " "+adminPrefix) && !slices.Contains(features.All[i].Routes, route) {
+			t.Errorf("%q is not one of game-cards' routes", route)
+		}
+	}
+}
+
+func TestAPlayersGamesShowTheirCardsOnlyToThoseTheGameCardsAreShownTo(t *testing.T) {
+	const visitor, player, admin = "a visitor", "a player", "an admin"
+	for _, tt := range []struct {
+		name    string
+		setting features.Setting
+		sees    []string
+	}{
+		{"never set", "", nil},
+		{"off", features.Off, nil},
+		{"admins only", features.Admins, []string{admin}},
+		{"on", features.On, []string{visitor, player, admin}},
+	} {
+		for _, who := range []string{visitor, player, admin} {
+			t.Run(tt.name+" to "+who, func(t *testing.T) {
+				signIns := newFakeSignIns()
+				var cookies []*http.Cookie
+				if who != visitor {
+					role := map[string]string{admin: store.RoleAdmin}[who]
+					cookies = append(cookies, sessionFor(signIns, "token", store.Account{ID: 7, AdminRole: role}))
+				}
+				f := &fakePlayers{page: store.MatchPage{Page: 1, Pages: 1, Total: 1, Matches: []store.PlayerMatch{
+					{ID: 9, Tournament: "Cup", Date: time.Date(2026, 8, 31, 0, 0, 0, 0, time.UTC), PlayerCount: 2, CardsLogged: true,
+						Seats: []store.Seat{{Name: "Ann", Score: 70}, {Name: "bob", Score: 90}}},
+				}}}
+				if tt.setting != "" {
+					f.featureSettings = map[string]store.FeatureSetting{"game-cards": set(tt.setting)}
+				}
+				shown := slices.Contains(tt.sees, who)
+				ask := func(path string) *httptest.ResponseRecorder {
+					req := httptest.NewRequest(http.MethodGet, path, nil)
+					req.Header.Set("Origin", siteOrigin)
+					for _, c := range cookies {
+						req.AddCookie(c)
+					}
+					rec := httptest.NewRecorder()
+					muxWith(features.All, f, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond)).ServeHTTP(rec, req)
+					return rec
+				}
+
+				rec := ask("/v1/runs/7/players/ann/matches")
+				if rec.Code != http.StatusOK {
+					t.Fatalf("the games: got = %d, want 200", rec.Code)
+				}
+				if _, got := jsonAt(rec.Body.Bytes(), "matches.0.cards_logged"); got != shown {
+					t.Errorf("cards_logged in the games: got = %v, want %v", got, shown)
+				}
+				if got := rec.Header().Get("Cache-Control"); tt.setting == features.Admins && who == admin && got != "no-store" {
+					t.Errorf("Cache-Control of an admin's games while only admins see the cards: got = %q, want no-store", got)
+				}
+
+				want := http.StatusNotFound
+				if shown {
+					want = http.StatusOK
+				}
+				if got := ask("/v1/runs/7/players/ann/matches?card=hammurabi").Code; got != want {
+					t.Errorf("the games with one card: got = %d, want %d", got, want)
+				}
+			})
+		}
+	}
+}

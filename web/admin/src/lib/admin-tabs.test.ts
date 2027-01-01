@@ -23,7 +23,7 @@ describe('admin tabs', () => {
 
   it.each([
     ['community', 'admin', ['community']],
-    ['data', 'admin', ['data', 'runs', 'games', 'standings']],
+    ['data', 'admin', ['data', 'runs', 'games', 'standings', 'replay-codes', 'card-import', 'card-sprites']],
     ['data', 'organiser', ['data', 'games', 'standings']],
     ['titles', 'admin', ['titles', 'badges']],
   ] as const)('shows the %s tab to an %s as its panels', (tab, role, want) => {
@@ -31,7 +31,7 @@ describe('admin tabs', () => {
   });
 
   it.each([
-    ['admin', [['data', 'Summary'], ['runs', 'Runs'], ['games', 'Games'], ['standings', 'Standings check']]],
+    ['admin', [['data', 'Summary'], ['runs', 'Runs'], ['games', 'Games'], ['standings', 'Standings check'], ['replay-codes', 'Replay codes'], ['card-import', 'Import cards'], ['card-sprites', 'Card sprites']]],
     ['organiser', [['data', 'Summary'], ['games', 'Games'], ['standings', 'Standings check']]],
   ] as const)("names the data tab's sub tabs %s sees, each with its address", (role, want) => {
     expect(dataTabs(role).map((t) => [t.hash, t.label])).toEqual(want);
