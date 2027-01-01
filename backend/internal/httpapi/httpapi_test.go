@@ -21,6 +21,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"ttacommunity/backend/internal/analysis"
+	"ttacommunity/backend/internal/pulse"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -63,9 +64,10 @@ type fakeRatings struct {
 	banner       *store.NewsItem
 
 	// playedSeats is what PlayedSeats answers; seatsOf the players it was asked for, seatsRun the run (me_stats_test.go).
-	playedSeats []store.PlayedSeat
-	seatsOf     []int64
-	seatsRun    int64
+	playedSeats       []store.PlayedSeat
+	seatsOf           []int64
+	seatsRun          int64
+	pulseAchievements []pulse.Achievement
 	// ratingYears is what RatingYears answers; ratingYearsAsked what it was asked for, as "run player model".
 	ratingYears      []store.RatingYear
 	ratingYearsAsked []string

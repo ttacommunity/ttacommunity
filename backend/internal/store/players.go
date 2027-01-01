@@ -36,18 +36,19 @@ type Identity struct {
 type Account struct {
 	ID int64
 	// LoginID is the login this session signed in by; Logins are every way into the account, by provider.
-	LoginID      int64
-	Logins       []LoginName
-	Provider     string
-	Username     string
-	DisplayName  string
-	Member       *LinkedMember
-	AdminRole    string
-	Country      string
-	Zone         string
-	Banned       bool
-	BanReason    string
-	UnseenMovies int
+	LoginID                 int64
+	Logins                  []LoginName
+	Provider                string
+	Username                string
+	DisplayName             string
+	Member                  *LinkedMember
+	AdminRole               string
+	Country                 string
+	Zone                    string
+	Banned                  bool
+	BanReason               string
+	UnseenMovies            int
+	PulseAchievementsSeenAt *time.Time
 	// UnseenNews counts the news the player has missed: published since NewsSeenAt, their last visit to the news page
 	// (or the account's making), and neither dismissed nor the banner they closed; DismissedBanner is that banner.
 	UnseenNews      int
@@ -400,7 +401,7 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 			(SELECT count(*)::int FROM news n WHERE n.published_at <= $2 AND n.published_at > coalesce(ac.news_seen_at, ac.created_at)
 				AND n.news_id IS DISTINCT FROM ac.banner_dismissed
 				AND NOT EXISTS (SELECT 1 FROM news_dismissals d WHERE d.account_id = ac.account_id AND d.news_id = n.news_id)),
-			ac.rating_decimals, ac.rating_delta, coalesce(ac.language, '')
+			ac.rating_decimals, ac.rating_delta, coalesce(ac.language, ''), ac.pulse_achievements_seen_at
 		FROM player_sessions s
 		JOIN logins l USING (login_id)
 		JOIN accounts ac USING (account_id)
@@ -412,7 +413,7 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 		&memberID, &member.Name, &member.Player, &member.PlayerID, &l.Country, &l.Zone, &l.Banned, &l.BanReason,
 		&l.AdminRole, &l.Logins,
 		&l.NewsSeenAt, &l.DismissedBanner, &l.UnseenNews,
-		&l.RatingDecimals, &l.RatingDelta, &l.Language)
+		&l.RatingDecimals, &l.RatingDelta, &l.Language, &l.PulseAchievementsSeenAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrNoSession
 	}
@@ -462,6 +463,15 @@ func (s *PlayerStore) MarkMoviesSeen(ctx context.Context, account int64, now tim
 	_, err := s.pool.Exec(ctx, "UPDATE accounts SET movies_seen_at = $2 WHERE account_id = $1", account, now)
 	if err != nil {
 		return fmt.Errorf("marking movies seen: %w", err)
+	}
+	return nil
+}
+
+// MarkPulseAchievementsSeen records now as the last time account viewed their Pulse achievements.
+func (s *PlayerStore) MarkPulseAchievementsSeen(ctx context.Context, account int64, now time.Time) error {
+	_, err := s.pool.Exec(ctx, "UPDATE accounts SET pulse_achievements_seen_at = $2 WHERE account_id = $1", account, now)
+	if err != nil {
+		return fmt.Errorf("marking pulse achievements seen: %w", err)
 	}
 	return nil
 }

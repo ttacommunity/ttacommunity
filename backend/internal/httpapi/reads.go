@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"ttacommunity/backend/internal/challenges"
+	"ttacommunity/backend/internal/pulse"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -41,6 +42,8 @@ type PulseReads interface {
 	PulsePlayers(ctx context.Context) ([]string, error)
 	PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (store.PulseLeaderboard, error)
 	PulseStats(ctx context.Context, asOf time.Time) (store.PulseStats, error)
+	PulsePlayerAchievements(ctx context.Context, name string, asOf time.Time) ([]pulse.Achievement, error)
+	UnseenPulseAchievements(ctx context.Context, playerName string, seenAt *time.Time, asOf time.Time) (int, error)
 }
 
 // DiscordReads are the reads only the Discord bot makes (discord.go).

@@ -2274,6 +2274,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pulse/players/{name}/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A player's earned TTA Pulse achievements and live milestones
+         * @description Returns all seasonal Pulse awards (unlocked once each season ends) and
+         *     live personal milestones earned by the player, newest first.
+         */
+        get: operations["getPulsePlayerAchievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/achievements-seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark TTA Pulse achievements as seen for the signed-in player
+         * @description Records the current time as the signed-in player's last visit to their Pulse achievements. The Origin must be the site.
+         */
+        post: operations["postMyPulseAchievementsSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pulse/stats": {
         parameters: {
             query?: never;
@@ -10622,6 +10663,13 @@ export interface components {
             display_name: string;
             /** @description Number of visible Movies uploaded since the player last visited Movies */
             unseen_movies?: number;
+            /** @description Number of earned TTA Pulse achievements newer than the player's last visit to their Pulse achievements */
+            unseen_pulse_achievements?: number;
+            /**
+             * Format: date-time
+             * @description When the player last visited their Pulse achievements, or null if never
+             */
+            pulse_achievements_seen_at?: string | null;
             /** @description Number of news items the player has missed - published since they last opened the news page, and neither dismissed nor the banner they closed */
             unseen_news?: number;
             /**
@@ -12498,6 +12546,30 @@ export interface components {
             available_series: components["schemas"]["CardStatsSeriesOption"][];
             available_years: number[];
             available_tiers: components["schemas"]["CardStatsTierOption"][];
+        };
+        /** @enum {string} */
+        PulseAchievementCode: "season_gold" | "season_silver" | "season_bronze" | "season_top10" | "culture_king" | "invincible" | "most_games" | "biggest_winstreak" | "most_consecutive_days" | "best_newcomer" | "most_improved" | "giant_slayer" | "highest_win_rate" | "best_random_partner" | "most_unique_opponents" | "marathoner" | "all_rounder" | "ironman" | "bulwark" | "founding_season" | "full_shield" | "season_veteran" | "games_milestone";
+        /** @enum {string} */
+        PulseAchievementCategory: "season_result" | "season_award" | "milestone";
+        PulseAchievement: {
+            code: components["schemas"]["PulseAchievementCode"];
+            category: components["schemas"]["PulseAchievementCategory"];
+            season_slug?: string;
+            season_name?: string;
+            mode?: string;
+            rank?: number;
+            tier?: number;
+            value?: number;
+            threshold?: number;
+            field_size?: number;
+            partner?: string;
+            team_name?: string;
+            /** Format: date-time */
+            earned_at: string;
+        };
+        PulsePlayerAchievements: {
+            player: string;
+            achievements: components["schemas"]["PulseAchievement"][];
         };
     };
     responses: {
@@ -15446,6 +15518,49 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getPulsePlayerAchievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player's Pulse achievements */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulsePlayerAchievements"];
+                };
+            };
+        };
+    };
+    postMyPulseAchievementsSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked seen */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getPulseStats: {
@@ -21749,6 +21864,8 @@ export const cardRefKindValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const cardFormatStatFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardFormatStat"]["format"]> = ["2p", "3p", "4p"];
 export const adminImportSeatPreviewMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportSeatPreview"]["method"]> = ["seat", "name", "rank"];
 export const adminImportGamePreviewActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportGamePreview"]["action"]> = ["import", "update", "skip_existing"];
+export const pulseAchievementCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseAchievementCode"]> = ["season_gold", "season_silver", "season_bronze", "season_top10", "culture_king", "invincible", "most_games", "biggest_winstreak", "most_consecutive_days", "best_newcomer", "most_improved", "giant_slayer", "highest_win_rate", "best_random_partner", "most_unique_opponents", "marathoner", "all_rounder", "ironman", "bulwark", "founding_season", "full_shield", "season_veteran", "games_milestone"];
+export const pulseAchievementCategoryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseAchievementCategory"]> = ["season_result", "season_award", "milestone"];
 export const componentsParametersReplayCodesCardsLoggedValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesCardsLogged"]> = ["unlogged", "all", "logged"];
 export const componentsParametersReplayCodesFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesFormat"]> = ["2p", "3p", "4p", "4p_ffa", "2v2"];
 export const componentsParametersReplayCodesTimeValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesTime"]> = ["all", "superblitz", "rest"];

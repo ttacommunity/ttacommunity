@@ -4,8 +4,10 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"time"
 	"unicode/utf8"
 
+	"ttacommunity/backend/internal/pulse"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -571,6 +573,83 @@ func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestOb
 		Body:    PulseSeasonList{Seasons: out, Players: &players},
 		Headers: GetPulseSeasons200ResponseHeaders{CacheControl: cacheCurrent},
 	}, nil
+}
+
+// GetPulsePlayerAchievements returns a player's earned Pulse awards and live milestones.
+func (s *server) GetPulsePlayerAchievements(ctx context.Context, req GetPulsePlayerAchievementsRequestObject) (GetPulsePlayerAchievementsResponseObject, error) {
+	list, err := s.ratings.PulsePlayerAchievements(ctx, req.Name, s.now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PulseAchievement, len(list))
+	for i, a := range list {
+		out[i] = toPulseAchievement(a)
+	}
+	return GetPulsePlayerAchievements200JSONResponse{
+		Body:    PulsePlayerAchievements{Player: req.Name, Achievements: out},
+		Headers: GetPulsePlayerAchievements200ResponseHeaders{CacheControl: cacheCurrent},
+	}, nil
+}
+
+// PostMyPulseAchievementsSeen records the current time as the player's last visit to their Pulse achievements.
+func (s *server) PostMyPulseAchievementsSeen(ctx context.Context, _ PostMyPulseAchievementsSeenRequestObject) (PostMyPulseAchievementsSeenResponseObject, error) {
+	l, err := accountFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.signIns.MarkPulseAchievementsSeen(ctx, l.ID, s.now().UTC().Truncate(time.Second)); err != nil {
+		return nil, err
+	}
+	return PostMyPulseAchievementsSeen204Response{}, nil
+}
+
+func toPulseAchievement(a pulse.Achievement) PulseAchievement {
+	out := PulseAchievement{
+		Code:     PulseAchievementCode(a.Code),
+		Category: PulseAchievementCategory(a.Category),
+		EarnedAt: a.EarnedAt,
+	}
+	if a.SeasonSlug != "" {
+		v := a.SeasonSlug
+		out.SeasonSlug = &v
+	}
+	if a.SeasonName != "" {
+		v := a.SeasonName
+		out.SeasonName = &v
+	}
+	if a.Mode != "" {
+		v := a.Mode
+		out.Mode = &v
+	}
+	if a.Rank > 0 {
+		v := a.Rank
+		out.Rank = &v
+	}
+	if a.Tier > 0 {
+		v := a.Tier
+		out.Tier = &v
+	}
+	if a.Value != 0 {
+		v := float32(a.Value)
+		out.Value = &v
+	}
+	if a.Threshold > 0 {
+		v := a.Threshold
+		out.Threshold = &v
+	}
+	if a.FieldSize > 0 {
+		v := a.FieldSize
+		out.FieldSize = &v
+	}
+	if a.Partner != "" {
+		v := a.Partner
+		out.Partner = &v
+	}
+	if a.TeamName != "" {
+		v := a.TeamName
+		out.TeamName = &v
+	}
+	return out
 }
 
 // GetPulseStats returns Pulse's figures, players per season and each recent slot's players.

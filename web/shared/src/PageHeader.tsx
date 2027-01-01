@@ -18,6 +18,10 @@ interface Props {
   tag?: ReactNode;
   /** Buttons at the top right to the same thing on another website, such as a tournament on CGE's; above the title on a phone. */
   outside?: readonly { href: string; label: string }[];
+  /** Secondary text shown directly beneath tag (e.g. a season's start/end dates). */
+  tagNote?: ReactNode;
+  /** Custom top-right content (replaces tag/tagNote when provided). */
+  aside?: ReactNode;
   /** The title's id, for a section labelled by it. */
   id?: string;
   /** Centred, the title in the heading face, as a player's pages are. */
@@ -26,7 +30,7 @@ interface Props {
 }
 
 /** PageHeader draws the title card; children follow the subtitle inside it. */
-export default function PageHeader({ title, icon, subtitle, back, above, media, emblem, tag, outside = [], id, centred = false, children }: Props) {
+export default function PageHeader({ title, icon, subtitle, back, above, media, emblem, tag, outside = [], tagNote, aside, id, centred = false, children }: Props) {
   const text = (
     <>
       {outside.length > 0 && (
@@ -38,7 +42,19 @@ export default function PageHeader({ title, icon, subtitle, back, above, media, 
           ))}
         </div>
       )}
-      {tag !== undefined && <div className="tag page-header-tag">{tag}</div>}
+      {aside !== undefined ? (
+        <div className="page-header-tag page-header-tag-wrap">{aside}</div>
+      ) : (
+        tag !== undefined &&
+        (tagNote === undefined ? (
+          <div className="tag page-header-tag">{tag}</div>
+        ) : (
+          <div className="page-header-tag page-header-tag-wrap">
+            <div className="tag">{tag}</div>
+            <div className="page-header-tag-note">{tagNote}</div>
+          </div>
+        ))
+      )}
       {back !== undefined && (
         <div className="header-back">
           <BackLink href={back.href}>{back.label}</BackLink>

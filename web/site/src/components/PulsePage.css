@@ -550,3 +550,17 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+.pulse-header-season-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 600px) {
+  .pulse-header-season-row {
+    justify-content: flex-start;
+  }
+}

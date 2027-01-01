@@ -1,5 +1,5 @@
 /** Client helpers and pure logic for the TTA Pulse half-hour matchmaking lobby. */
-import { tr } from '@ttac/shared/i18n';
+import { dateLocale, tr } from '@ttac/shared/i18n';
 import type { SortColumns } from '@ttac/shared/sort';
 import { parseSearch, suggest } from './leaderboard-view';
 import { clockOrUtc } from '@ttac/shared/time';
@@ -1484,4 +1484,100 @@ export function seasonSealNotice(season: SeasonSealFields): string | null {
     return tr('For this season, calibration seals 1 day before the end (everyone can still play).');
   }
   return tr('For this season, calibration seals {days} days before the end (everyone can still play).', { days: lead });
+}
+
+export type PulseSeasonStatus = 'ongoing' | 'finished' | 'upcoming';
+
+/** pulseSeasonStatus reports whether season is upcoming, ongoing or finished at nowMs. */
+export function pulseSeasonStatus(
+  season: Pick<PulseSeasonInfo, 'starts_at' | 'ends_at'>,
+  nowMs: number,
+): PulseSeasonStatus {
+  const start = Date.parse(season.starts_at);
+  const end = Date.parse(season.ends_at);
+  if (nowMs < start) return 'upcoming';
+  if (nowMs >= end) return 'finished';
+  return 'ongoing';
+}
+
+/** pulseSeasonOptionLabel formats a season option label with its live status. */
+export function pulseSeasonOptionLabel(
+  season: Pick<PulseSeasonInfo, 'name' | 'starts_at' | 'ends_at'>,
+  nowMs: number,
+): string {
+  const status = pulseSeasonStatus(season, nowMs);
+  if (status === 'upcoming') return tr('{name} (Upcoming)', { name: season.name });
+  if (status === 'finished') return tr('{name} (Finished)', { name: season.name });
+  return tr('{name} (Ongoing)', { name: season.name });
+}
+
+/** pulseSeasonStatusBadge returns the label and semantic status tone for a season status. */
+export function pulseSeasonStatusBadge(status: PulseSeasonStatus): { label: string; tone: 'good' | 'muted' | 'warn' } {
+  if (status === 'upcoming') return { label: tr('Upcoming'), tone: 'warn' };
+  if (status === 'finished') return { label: tr('Finished'), tone: 'muted' };
+  return { label: tr('Ongoing'), tone: 'good' };
+}
+
+export interface PulseSeasonWindow {
+  range: string;
+  deadline: string;
+  tooltip: string;
+}
+
+/** formatPulseSeasonWindow formats a season's start–end dates, deadline countdown and seal-date tooltip in zone. */
+export function formatPulseSeasonWindow(
+  season: Pick<PulseSeasonInfo, 'starts_at' | 'ends_at' | 'seal_lead_days'>,
+  nowMs: number,
+  zone: string,
+): PulseSeasonWindow {
+  const start = new Date(season.starts_at);
+  const end = new Date(season.ends_at);
+  const tz = zone || 'UTC';
+  const locale = dateLocale();
+  const shortFmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: tz });
+  const fullFmt = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: tz,
+  });
+  const range = `${shortFmt.format(start)} – ${shortFmt.format(end)}`;
+  const untilStart = start.getTime() - nowMs;
+  const remaining = end.getTime() - nowMs;
+  let deadline: string;
+  if (untilStart > 0) {
+    if (untilStart < 60 * 60 * 1000) {
+      const mins = Math.max(1, Math.ceil(untilStart / 60_000));
+      deadline = tr('Starts in {minutes}m', { minutes: mins });
+    } else if (untilStart < 48 * 60 * 60 * 1000) {
+      const hours = Math.ceil(untilStart / 3_600_000);
+      deadline = tr('Starts in {hours}h', { hours });
+    } else {
+      const days = Math.ceil(untilStart / 86_400_000);
+      deadline = tr('Starts in {days}d', { days });
+    }
+  } else if (remaining <= 0) {
+    deadline = tr('Season ended');
+  } else if (remaining < 60 * 60 * 1000) {
+    const mins = Math.max(1, Math.ceil(remaining / 60_000));
+    deadline = tr('Ends in {minutes}m', { minutes: mins });
+  } else if (remaining < 48 * 60 * 60 * 1000) {
+    const hours = Math.ceil(remaining / 3_600_000);
+    deadline = tr('Ends in {hours}h', { hours });
+  } else {
+    const days = Math.ceil(remaining / 86_400_000);
+    deadline = tr('{days}d left', { days });
+  }
+  const lead = effectiveSealLeadDays(season);
+  const parts = [
+    tr('Starts: {time} ({zone})', { time: fullFmt.format(start), zone: tz }),
+    tr('Ends: {time} ({zone})', { time: fullFmt.format(end), zone: tz }),
+  ];
+  if (lead !== null && lead > 0) {
+    const sealAt = new Date(end.getTime() - lead * 86_400_000);
+    parts.push(tr('Calibration seals: {time} ({zone})', { time: fullFmt.format(sealAt), zone: tz }));
+  }
+  return { range, deadline, tooltip: parts.join(' · ') };
 }

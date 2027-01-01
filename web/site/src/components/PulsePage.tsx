@@ -1,6 +1,7 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
+import { statusClass } from '@ttac/shared/status';
 import { viewerZone } from '@ttac/shared/time';
 import CheckOption from './CheckOption';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
@@ -8,16 +9,24 @@ import type { OutcomeKind } from '@ttac/shared/outcome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Note from '@ttac/shared/Note';
+import Tip from '@ttac/shared/Tip';
 import { sharedMe, signInHref, type Me } from '../lib/account';
 import {
   confirmPulseReady,
+  defaultPulseSeasonSlug,
   dismissLaunchFailureModal,
   dismissSitoutNotice,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
   fetchPulseMatches,
+  fetchPulseSeasons,
   fetchPulseState,
   formatCountdown,
+  formatPulseSeasonWindow,
+  pulseSeasonOptionLabel,
+  pulseSeasonStatus,
+  pulseSeasonStatusBadge,
+  type PulseSeasonInfo,
   isOneAccountRequiredError,
   leaveMyPulseQueue,
   matchesAreStale,
@@ -92,6 +101,9 @@ export default function PulsePage({ apiUrl }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [myPulse, setMyPulse] = useState<MyPulseResult | null>(null);
   const [recentMatches, setRecentMatches] = useState<PulseMatch[]>([]);
+  const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
+  const [seasonsLoaded, setSeasonsLoaded] = useState(false);
+  const [selectedSeasonSlug, setSelectedSeasonSlug] = useState('');
   const [knownPlayers, setKnownPlayers] = useState<SearchPlayer[]>([]);
   const mergeKnownPlayers = useCallback((incoming: readonly SearchPlayer[]) => {
     if (incoming.length === 0) return;
@@ -219,6 +231,19 @@ export default function PulsePage({ apiUrl }: Props) {
     sharedMe(apiUrl)
       .then(setMe)
       .catch(() => undefined);
+    let active = true;
+    fetchPulseSeasons(apiUrl)
+      .then((list) => {
+        if (!active) return;
+        setSeasons(list);
+        setSeasonsLoaded(true);
+      })
+      .catch(() => {
+        if (active) setSeasonsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [apiUrl]);
 
   useEffect(() => {
@@ -426,19 +451,66 @@ export default function PulsePage({ apiUrl }: Props) {
     void sendReadyCheckBrowserNotification(slotTime);
   }, [hasPotentialMatch, devicesWanted, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
 
+  const clockNow = nowMs + clockOffsetMs;
+  const activeSeasonSlug = state?.active && state.season ? state.season.slug : '';
+  const effectiveSeasonSlug = selectedSeasonSlug || activeSeasonSlug || defaultPulseSeasonSlug(seasons, clockNow);
+  const selectedSeason =
+    seasons.find((s) => s.slug === effectiveSeasonSlug) ??
+    (state?.season && state.season.slug === effectiveSeasonSlug ? state.season : null);
+  const selectedStatus = selectedSeason ? pulseSeasonStatus(selectedSeason, clockNow) : null;
+  const selectedBadge = selectedStatus ? pulseSeasonStatusBadge(selectedStatus) : null;
+  const viewingOngoing = Boolean(
+    state?.active && state.season && effectiveSeasonSlug === state.season.slug && selectedStatus === 'ongoing',
+  );
+  const activeMatchSeason = selectedSeason ?? state?.season ?? null;
+  const seasonWindow = selectedSeason ? formatPulseSeasonWindow(selectedSeason, clockNow, zone) : null;
+
   return (
     <>
       <PageHeader
         icon="⚡"
         title="TTA Pulse"
         subtitle={tr('Half-hour Superblitz matchmaking — pick your preferred modes, ready up, and launch straight into Through the Ages.')}
-        tag={state?.season ? state.season.name : undefined}
+        aside={
+          selectedSeason !== null ? (
+            <>
+              <div className="pulse-header-season-row">
+                {selectedBadge !== null && <span className={statusClass(selectedBadge.tone)}>{selectedBadge.label}</span>}
+                {seasons.length > 1 ? (
+                  <label className="pulse-season-pick">
+                    <span className="visually-hidden">{tr('Season')}</span>
+                    <select
+                      className="input-antique"
+                      value={effectiveSeasonSlug}
+                      onChange={(e) => setSelectedSeasonSlug(e.target.value)}
+                    >
+                      {seasons.map((s) => (
+                        <option key={s.slug} value={s.slug}>
+                          {pulseSeasonOptionLabel(s, clockNow)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <span className="tag">{selectedSeason.name}</span>
+                )}
+              </div>
+              {seasonWindow !== null && (
+                <div className="page-header-tag-note">
+                  <Tip note={seasonWindow.tooltip}>
+                    <span>{seasonWindow.range} · <strong>{seasonWindow.deadline}</strong></span>
+                  </Tip>
+                </div>
+              )}
+            </>
+          ) : undefined
+        }
       />
 
       <Panels>
         {load.kind !== 'ready' && <Waiting load={load} what="the TTA Pulse lobby" />}
 
-        {load.kind === 'ready' && state !== null && !state.active && (
+        {load.kind === 'ready' && state !== null && !state.active && selectedSeason === null && (
           <Panel id="pulse-offseason" title={tr('No active Pulse season')} size="reading">
             <Note title={tr('Off-season')}>
               {tr('TTA Pulse is currently between seasons. Check back when the next 3-month season opens.')}
@@ -446,7 +518,36 @@ export default function PulsePage({ apiUrl }: Props) {
           </Panel>
         )}
 
-        {load.kind === 'ready' && state !== null && state.active && state.slot !== undefined && state.season !== undefined && (
+        {load.kind === 'ready' && !viewingOngoing && selectedSeason !== null && (
+          <Panel
+            id="pulse-season-archive"
+            icon={selectedStatus === 'upcoming' ? '📅' : '🏁'}
+            title={
+              selectedStatus === 'upcoming'
+                ? tr('{name} has not started yet', { name: selectedSeason.name })
+                : tr('{name} has finished', { name: selectedSeason.name })
+            }
+            aside={
+              activeSeasonSlug !== '' ? (
+                <button
+                  type="button"
+                  className="btn-antique"
+                  onClick={() => setSelectedSeasonSlug(activeSeasonSlug)}
+                >
+                  {tr('Go to ongoing season')}
+                </button>
+              ) : undefined
+            }
+          >
+            <Note title={selectedStatus === 'upcoming' ? tr('Upcoming') : tr('Finished')}>
+              {selectedStatus === 'upcoming'
+                ? tr('Queueing is not open for this season yet. Check back when it starts.')
+                : tr('You are viewing standings and games from a completed season. Queueing is closed, and any games still in progress finish normally and count toward this season.')}
+            </Note>
+          </Panel>
+        )}
+
+        {load.kind === 'ready' && state !== null && viewingOngoing && state.slot !== undefined && state.season !== undefined && (
           <>
             <Panel
               id="pulse-next-slot"
@@ -574,18 +675,16 @@ export default function PulsePage({ apiUrl }: Props) {
                 </p>
               </section>
             </Panel>
-
-
-            {currentMatch !== null && mySeatIn(mine, currentMatch.match_id) !== null && (
-              <PulseCurrentMatchCard
-                apiUrl={apiUrl}
-                match={currentMatch}
-                mySeat={mySeatIn(mine, currentMatch.match_id) ?? 0}
-                seasonRulesLabel={seasonTerms(state.season)}
-              />
-            )}
-
           </>
+        )}
+
+        {load.kind === 'ready' && currentMatch !== null && mySeatIn(mine, currentMatch.match_id) !== null && activeMatchSeason !== null && (
+          <PulseCurrentMatchCard
+            apiUrl={apiUrl}
+            match={currentMatch}
+            mySeat={mySeatIn(mine, currentMatch.match_id) ?? 0}
+            seasonRulesLabel={seasonTerms(activeMatchSeason)}
+          />
         )}
 
         {askOneAccount !== null && (
@@ -640,20 +739,22 @@ export default function PulsePage({ apiUrl }: Props) {
 
         <PulseLeaderboardPanel
           apiUrl={apiUrl}
-          initialSeasonSlug={state?.season?.slug}
-          refreshKey={finishedCount}
+          seasonSlug={effectiveSeasonSlug}
+          seasons={seasons}
+          refreshKey={viewingOngoing ? finishedCount : 0}
           myPlayerName={me?.member ? me.member.player || me.member.name : null}
           onPlayersChange={mergeKnownPlayers}
         />
 
         <PulseMatchesPanel
           apiUrl={apiUrl}
-          seasonSlug={state?.season?.slug}
+          seasonSlug={effectiveSeasonSlug || undefined}
           mine={mine}
           myPlayerName={me?.member ? me.member.player || me.member.name : null}
-          sharedMatches={recentMatches}
+          sharedMatches={viewingOngoing ? recentMatches : undefined}
           players={knownPlayers}
-          waitForSeason={state === null && load.kind === 'loading'}
+          finished={selectedStatus === 'finished'}
+          waitForSeason={effectiveSeasonSlug === '' && (load.kind === 'loading' || !seasonsLoaded)}
         />
       </Panels>
     </>
