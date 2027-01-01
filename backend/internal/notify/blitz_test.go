@@ -50,6 +50,10 @@ func TestARoundPublishedIsTextOfItsTitleDeadlineAndPairings(t *testing.T) {
 			round(store.BlitzNews{Title: "Round 3", Games: [][2]players.Person{game(p[0], p[1])}, Byes: []players.Person{ann}}), []string{"100000000000000061"}},
 		{"a final with its third-place match, its players tagged", title + "**Pairings**\nBob vs Cid\nThird-place match: Ann\\_1 (<@100000000000000061>) vs Dee",
 			round(store.BlitzNews{Title: "Round 3", Games: [][2]players.Person{game(p[0], p[1])}, ThirdPlace: &[2]players.Person{ann, p[2]}}), []string{"100000000000000061"}},
+		{"a stepladder seed who chose, named untagged after the pairings", title + "**Pairings**\nAnn\\_1 (<@100000000000000061>) vs Bob\nBye: Cid\nAnn\\_1 chose Bob as their opponent",
+			round(store.BlitzNews{Title: "Round 3", Games: [][2]players.Person{game(ann, p[0])}, Byes: p[1:2], Choice: &store.BlitzChoiceNews{By: "Ann_1", Opponent: "Bob", Chose: true}}), []string{"100000000000000061"}},
+		{"a stepladder seed who did not choose", title + "**Pairings**\nBob vs Cid\nBob was paired with Cid by default, as they did not choose",
+			round(store.BlitzNews{Title: "Round 3", Games: [][2]players.Person{game(p[0], p[1])}, Choice: &store.BlitzChoiceNews{By: "Bob", Opponent: "Cid"}}), nil},
 		{"paired again", "**[US Open 2026 · Round 9 · Final, paired again](<" + edition + ">)**\n**Pairings**\nBob vs Cid",
 			round(store.BlitzNews{Title: "Round 9 · Final", Games: [][2]players.Person{game(p[0], p[1])}, Again: true}), nil},
 	}

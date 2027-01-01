@@ -429,8 +429,8 @@ func heading(title, link string) string {
 
 // roundText is a published round as text, with no card (Discord shows a card below the text): its title, which also
 // names it, as a bold link to the edition, then its deadline on each reader's clock once set, then its games, any
-// third-place match and its byes, a line each; for a reminder (blitz_reminder), the games still to play. It returns the title, the text and
-// whom it tags.
+// third-place match and its byes, a line each, then how a stepladder's choosing seed met their opponent, untagged;
+// for a reminder (blitz_reminder), the games still to play. It returns the title, the text and whom it tags.
 func roundText(n store.Notification) (title, text string, users []string) {
 	b := n.Blitz
 	title = n.Series + " " + n.Edition + " · " + b.Title
@@ -459,6 +459,14 @@ func roundText(n store.Notification) (title, text string, users []string) {
 	}
 	for _, p := range b.Byes {
 		lines = append(lines, "Bye: "+t.name(p, false))
+	}
+	if c := b.Choice; c != nil {
+		by, met := discordbot.EscapeMarkdown(c.By), discordbot.EscapeMarkdown(c.Opponent)
+		if c.Chose {
+			lines = append(lines, by+" chose "+met+" as their opponent")
+		} else {
+			lines = append(lines, by+" was paired with "+met+" by default, as they did not choose")
+		}
 	}
 	return title, strings.Join(lines, "\n"), t.users
 }

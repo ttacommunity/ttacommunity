@@ -114,12 +114,21 @@ type BlitzNews struct {
 	// ThirdPlace is the final round's third-place match, apart from its games; nil for none.
 	ThirdPlace *[2]blitz.Person
 	Byes       []blitz.Person
-	Deadline   *time.Time
-	Again      bool
-	Podium     []BlitzPlace
-	Format     BlitzFormat
-	Closes     *time.Time
-	Link       string
+	// Choice is, in a stepladder's round that a seed chose their opponent for, whom they met and how; nil for none.
+	Choice   *BlitzChoiceNews
+	Deadline *time.Time
+	Again    bool
+	Podium   []BlitzPlace
+	Format   BlitzFormat
+	Closes   *time.Time
+	Link     string
+}
+
+// BlitzChoiceNews is a stepladder seed's choice of opponent, by name: By met Opponent, whom they chose (Chose), or
+// met by default as they did not choose.
+type BlitzChoiceNews struct {
+	By, Opponent string
+	Chose        bool
 }
 
 // BlitzPlace is a place on a podium, 1 the top, and who shares it, each as Discord can name them.

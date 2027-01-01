@@ -93,7 +93,29 @@ func Round(ed store.BlitzEdition, number int) (store.BlitzNews, bool) {
 		}
 		news.Games = append(news.Games, [2]blitz.Person{who[m.A], who[*m.B]})
 	}
+	if before, ok := published(ed, number-1); ok && ed.Format.Stepladder {
+		news.Choice = choiceNews(choiceIn(before), r, who)
+	}
 	return news, true
+}
+
+// choiceNews is whom c's seed met in round r, the round after the choice: chosen on the site, or by an organiser's
+// swap of the draft for a choice given another way; else by default. Nil without a choice, or if they do not play r.
+func choiceNews(c *OpponentChoice, r store.BlitzRound, who map[int64]blitz.Person) *store.BlitzChoiceNews {
+	if c == nil {
+		return nil
+	}
+	for _, m := range r.Matches {
+		if m.B == nil || (m.A != c.By.ID && *m.B != c.By.ID) {
+			continue
+		}
+		met := m.A
+		if met == c.By.ID {
+			met = *m.B
+		}
+		return &store.BlitzChoiceNews{By: who[c.By.ID].Name, Opponent: who[met].Name, Chose: c.Chosen == met || met != c.Options[0].ID}
+	}
+	return nil
 }
 
 // Podium is a finished edition's top three, and false while it is not finished. With a knockout, it is finished
@@ -251,7 +273,16 @@ func Choice(ed store.BlitzEdition) *OpponentChoice {
 		return nil
 	}
 	r := ed.Rounds[len(ed.Rounds)-1]
-	if r.Kind != "knockout" || r.PublishedAt == nil || (ed.PairedRound != nil && *ed.PairedRound > r.Number) {
+	if r.PublishedAt == nil || (ed.PairedRound != nil && *ed.PairedRound > r.Number) {
+		return nil
+	}
+	return choiceIn(r)
+}
+
+// choiceIn is the opponent choice of stepladder round r: once it has both its winners, the higher of the two seeds
+// joining next chooses between them. Nil for a round with no choice, or before both winners are known.
+func choiceIn(r store.BlitzRound) *OpponentChoice {
+	if r.Kind != "knockout" {
 		return nil
 	}
 	winners, rested, ok := Stepladder(r)
