@@ -209,7 +209,7 @@ func (s *server) GetCatalogueStageGroups(ctx context.Context, req GetCatalogueSt
 	}, nil
 }
 
-// GetCatalogueSeasonTables returns a season's tables, of one stage where it has several.
+// GetCatalogueSeasonTables returns a season's groups, of one stage where it has several.
 func (s *server) GetCatalogueSeasonTables(ctx context.Context, req GetCatalogueSeasonTablesRequestObject) (GetCatalogueSeasonTablesResponseObject, error) {
 	switch {
 	case req.Run < 1:
@@ -228,7 +228,7 @@ func (s *server) GetCatalogueSeasonTables(ctx context.Context, req GetCatalogueS
 	if err != nil {
 		return nil, err
 	}
-	body := SeasonTables{RunId: req.Run, Slug: req.Tournament, Season: req.Params.Season, Stages: append([]string{}, got.Stages...), Stage: got.Stage, RankedBy: SeasonTablesRankedByPoints, Groups: make([]GroupTable, 0, len(got.Groups)), Teams: teamTables(got.Teams)}
+	body := SeasonTables{RunId: req.Run, Slug: req.Tournament, Season: req.Params.Season, Stages: append([]string{}, got.Stages...), Stage: got.Stage, RankedBy: SeasonTablesRankedByPoints, Groups: make([]GroupTable, 0, len(got.Groups)), Teams: teamTables(got.Teams), GameGroups: gameGroups(got.Games)}
 	if got.ByMatches {
 		body.RankedBy = SeasonTablesRankedByMatches
 	}
@@ -435,4 +435,31 @@ func optionalDate(t *time.Time) *openapi_types.Date {
 		return nil
 	}
 	return &openapi_types.Date{Time: *t}
+}
+
+// gameGroups returns groups without a table as the API gives them.
+func gameGroups(groups []store.GameGroup) []GameGroup {
+	got := make([]GameGroup, len(groups))
+	for i, g := range groups {
+		out := GameGroup{Name: g.Name, Status: GameGroupStatus(g.Status), Match: g.Match, Players: make([]GameGroupPlayer, len(g.Players)), Games: make([]GroupGame, len(g.Games))}
+		for j, p := range g.Players {
+			out.Players[j].Name = p.Name
+			if g.Match {
+				out.Players[j].Won = &g.Players[j].Won
+			}
+		}
+		for j, x := range g.Games {
+			game := GroupGame{Number: x.Number, State: GameState(x.State), Seats: make([]GroupSeat, len(x.Seats))}
+			for k, s := range x.Seats {
+				game.Seats[k] = GroupSeat{Name: s.Name, Place: s.Place, Score: s.Score}
+				if s.Outcome != "" {
+					outcome := GameOutcome(s.Outcome)
+					game.Seats[k].Outcome = &outcome
+				}
+			}
+			out.Games[j] = game
+		}
+		got[i] = out
+	}
+	return got
 }

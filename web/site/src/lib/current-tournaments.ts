@@ -6,6 +6,7 @@ import type { SortColumns } from '@ttac/shared/sort';
 import { CGE } from './achievements';
 import { seasonName } from './catalogue-view';
 import { stateLabel } from './progress';
+import { tablesHref } from './season-tables';
 
 /** FEATURE is the key admin shows or hides these pages by. */
 export const FEATURE = 'current-tournaments';
@@ -62,6 +63,13 @@ export function myPlaceText(t: CurrentTournament, mine: MyCurrentTournaments | n
   if (own.eliminated_in !== null) return tr('Eliminated in {stage}', { stage: own.eliminated_in });
   if (t.state === 'between_stages' && t.started_at !== null) return tr('You played');
   return own.waiting ? tr('You are waiting for a place') : tr('You joined');
+}
+
+/** myGroupHref links to the signed-in player's own group in the stage a tournament is at, or in the one they went out in; null when they have none yet, or we hold no season of it. */
+export function myGroupHref(t: CurrentTournament, mine: MyCurrentTournaments | null, player: string | null): string | null {
+  const own = mine?.tournaments.find((m) => m.cge_tournament === t.cge_tournament);
+  if (own === undefined || own.waiting || player === null || t.slug === null || t.season === null || t.started_at === null) return null;
+  return tablesHref(t.slug, { season: t.season.label, stage: own.eliminated_in ?? t.season.stage, player });
 }
 
 /** currentHref is the address of a tournament's page here, or of the list of them. */

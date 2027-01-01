@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { CurrentTournament } from '@ttac/shared/ratings';
-import { cgeTournamentParam, currentParts, myPlaceText, playersText, seasonText, statusText } from './current-tournaments';
+import type { CurrentTournament, MyCurrentTournaments } from '@ttac/shared/ratings';
+import { cgeTournamentParam, currentParts, myGroupHref, myPlaceText, playersText, seasonText, statusText } from './current-tournaments';
 
 const NOW = new Date('2031-03-31T12:00:00Z');
 
@@ -86,6 +86,27 @@ describe('myPlaceText', () => {
     { name: 'nobody signed in', t: cup('A', { cge_tournament: 1 }), who: null, want: null },
   ])('$name', ({ t, who, want }) => {
     expect(myPlaceText(t, who)).toBe(want);
+  });
+});
+
+describe('myGroupHref', () => {
+  const season = { label: '2031', season_name: 'Season', stage: 'Round 3', only: false, stages_are_seasons: false, chips: false };
+  const started = { slug: 'cup', season, started_at: '2031-03-01T00:00:00Z' };
+  const own = (o: Partial<MyCurrentTournaments['tournaments'][number]>) => ({ linked: true, tournaments: [{ cge_tournament: 1, waiting: false, eliminated_in: null, ...o }] });
+  it.each([
+    { name: 'the stage being played', t: started, who: own({}), want: '/tournaments/?t=cup&tables=2031&stage=Round+3&player=wren' },
+    { name: "a league's main stage", t: { ...started, season: { ...season, stage: '' } }, who: own({}), want: '/tournaments/?t=cup&tables=2031&stage=&player=wren' },
+    { name: 'the stage they went out in', t: started, who: own({ eliminated_in: 'Round 2' }), want: '/tournaments/?t=cup&tables=2031&stage=Round+2&player=wren' },
+    { name: 'none before the stage starts', t: { ...started, started_at: null }, who: own({}), want: null },
+    { name: 'none while waiting for a place', t: started, who: own({ waiting: true }), want: null },
+    { name: 'none for a tournament we do not hold', t: { ...started, slug: null }, who: own({}), want: null },
+    { name: 'none for a season we do not hold', t: { ...started, season: null }, who: own({}), want: null },
+    { name: 'none in a tournament they are not in', t: started, who: own({ cge_tournament: 2 }), want: null },
+  ])('is $name', ({ t, who, want }) => {
+    expect(myGroupHref(cup('A', t), who, 'wren')).toBe(want);
+  });
+  it('is none until their player is known', () => {
+    expect(myGroupHref(cup('A', started), own({}), null)).toBeNull();
   });
 });
 

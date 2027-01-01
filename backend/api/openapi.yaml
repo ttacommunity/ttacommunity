@@ -1182,9 +1182,12 @@ paths:
     get:
       operationId: getCatalogueSeasonTables
       tags: [tournaments]
-      summary: A season's tables, group by group
+      summary: A season's groups, with their tables or games
       description: |
-        The standings of a season's groups, each in place order, the podium's
+        The groups of a season, one stage at a time: the stage asked for, else
+        the last being played, else the last. A group without a table gives
+        its players and how each of its games ended (game_groups). The others
+        give their standings, each in place order, the podium's
         players first where it was decided. A league gives every group: the
         highest division first and tiebreaker groups last, a running group's
         players who have not finished a game included, without a place. A
@@ -1197,7 +1200,7 @@ paths:
         A season played by named teams gives its teams' tables instead: a
         league's all together, the highest division first, else a stage's.
         A player whose CGE account is deleted or banned is named "Deleted
-        player". A season or stage without tables, and a hidden tournament,
+        player". A season or stage without players, and a hidden tournament,
         are not found. Cached for five minutes.
       parameters:
         - $ref: "#/components/parameters/RunId"
@@ -1217,13 +1220,13 @@ paths:
         - name: stage
           in: query
           required: false
-          description: The label of the stage to give, one of the season's stages; left out for its last
+          description: The label of the stage to give, one of the season's stages; left out for the one being played, else its last
           schema:
             type: string
             maxLength: 64
       responses:
         "200":
-          description: The season's tables
+          description: The season's groups
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
@@ -16719,7 +16722,7 @@ components:
             $ref: "#/components/schemas/StageGroup"
     SeasonTables:
       type: object
-      required: [run_id, slug, season, stages, stage, ranked_by, places, groups, teams]
+      required: [run_id, slug, season, stages, stage, ranked_by, places, groups, teams, game_groups]
       properties:
         run_id:
           type: integer
@@ -16729,7 +16732,7 @@ components:
         season:
           type: string
         stages:
-          description: The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league
+          description: The labels of the stages with players, in the order played, a pool's two parts before it and "" last; empty for a league played in one stage
           type: array
           items:
             type: string
@@ -16753,6 +16756,82 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TeamTable"
+        game_groups:
+          description: The stage's groups without a table, in the same order; empty for a whole season
+          type: array
+          items:
+            $ref: "#/components/schemas/GameGroup"
+    GameGroup:
+      description: A group that no points add up in, by its games
+      type: object
+      required: [name, status, match, players, games]
+      properties:
+        name:
+          description: "\"\" for a group without a name"
+          type: string
+        status:
+          description: Waiting before its first game starts, and finished when all are over
+          type: string
+          enum: [waiting, running, finished]
+          x-enum-varnames: [GameGroupWaiting, GameGroupRunning, GameGroupFinished]
+        match:
+          description: Whether it is a match of several games between the same players, which the games won decide
+          type: boolean
+        players:
+          description: In name order; in a match, most games won first
+          type: array
+          items:
+            $ref: "#/components/schemas/GameGroupPlayer"
+        games:
+          description: In order, those going and prepared included until the group is finished
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupGame"
+    GameGroupPlayer:
+      type: object
+      required: [name, won]
+      properties:
+        name:
+          type: string
+        won:
+          description: The games of a match they won, a level one counting for nobody; null outside a match
+          type: integer
+          nullable: true
+    GroupGame:
+      type: object
+      required: [number, state, seats]
+      properties:
+        number:
+          description: Its number in the group, null for none
+          type: integer
+          nullable: true
+        state:
+          $ref: "#/components/schemas/GameState"
+        seats:
+          description: In place order, or by name before it is played; in a match, in the order of the group's players
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupSeat"
+    GroupSeat:
+      type: object
+      required: [name, place, score, outcome]
+      properties:
+        name:
+          type: string
+        place:
+          description: Null before the game is played
+          type: integer
+          nullable: true
+        score:
+          description: Culture; null before the game is played, and for a player who did not finish it
+          type: number
+          format: double
+          nullable: true
+        outcome:
+          description: Null before the game is played, and where CGE's seats are not known
+          allOf:
+            - $ref: "#/components/schemas/GameOutcome"
+          nullable: true
     TeamTable:
       description: The teams of a group, or of the groups they are spread over, in place order
       type: object

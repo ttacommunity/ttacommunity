@@ -795,8 +795,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A season's tables, group by group
-         * @description The standings of a season's groups, each in place order, the podium's
+         * A season's groups, with their tables or games
+         * @description The groups of a season, one stage at a time: the stage asked for, else
+         *     the last being played, else the last. A group without a table gives
+         *     its players and how each of its games ended (game_groups). The others
+         *     give their standings, each in place order, the podium's
          *     players first where it was decided. A league gives every group: the
          *     highest division first and tiebreaker groups last, a running group's
          *     players who have not finished a game included, without a place. A
@@ -809,7 +812,7 @@ export interface paths {
          *     A season played by named teams gives its teams' tables instead: a
          *     league's all together, the highest division first, else a stage's.
          *     A player whose CGE account is deleted or banned is named "Deleted
-         *     player". A season or stage without tables, and a hidden tournament,
+         *     player". A season or stage without players, and a hidden tournament,
          *     are not found. Cached for five minutes.
          */
         get: operations["getCatalogueSeasonTables"];
@@ -10092,7 +10095,7 @@ export interface components {
             run_id: number;
             slug: string;
             season: string;
-            /** @description The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league */
+            /** @description The labels of the stages with players, in the order played, a pool's two parts before it and "" last; empty for a league played in one stage */
             stages: string[];
             /** @description The label of the stage these are of; "" for a league or a whole season */
             stage: string;
@@ -10106,6 +10109,48 @@ export interface components {
             groups: components["schemas"]["GroupTable"][];
             /** @description The team tables of a season played by named teams, which has no groups here; empty for any other */
             teams: components["schemas"]["TeamTable"][];
+            /** @description The stage's groups without a table, in the same order; empty for a whole season */
+            game_groups: components["schemas"]["GameGroup"][];
+        };
+        /** @description A group that no points add up in, by its games */
+        GameGroup: {
+            /** @description "" for a group without a name */
+            name: string;
+            /**
+             * @description Waiting before its first game starts, and finished when all are over
+             * @enum {string}
+             */
+            status: "waiting" | "running" | "finished";
+            /** @description Whether it is a match of several games between the same players, which the games won decide */
+            match: boolean;
+            /** @description In name order; in a match, most games won first */
+            players: components["schemas"]["GameGroupPlayer"][];
+            /** @description In order, those going and prepared included until the group is finished */
+            games: components["schemas"]["GroupGame"][];
+        };
+        GameGroupPlayer: {
+            name: string;
+            /** @description The games of a match they won, a level one counting for nobody; null outside a match */
+            won: number | null;
+        };
+        GroupGame: {
+            /** @description Its number in the group, null for none */
+            number: number | null;
+            state: components["schemas"]["GameState"];
+            /** @description In place order, or by name before it is played; in a match, in the order of the group's players */
+            seats: components["schemas"]["GroupSeat"][];
+        };
+        GroupSeat: {
+            name: string;
+            /** @description Null before the game is played */
+            place: number | null;
+            /**
+             * Format: double
+             * @description Culture; null before the game is played, and for a player who did not finish it
+             */
+            score: number | null;
+            /** @description Null before the game is played, and where CGE's seats are not known */
+            outcome: components["schemas"]["GameOutcome"] | null;
         };
         /** @description The teams of a group, or of the groups they are spread over, in place order */
         TeamTable: {
@@ -13861,7 +13906,7 @@ export interface operations {
         parameters: {
             query: {
                 season: string;
-                /** @description The label of the stage to give, one of the season's stages; left out for its last */
+                /** @description The label of the stage to give, one of the season's stages; left out for the one being played, else its last */
                 stage?: string;
             };
             header?: never;
@@ -13874,7 +13919,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The season's tables */
+            /** @description The season's groups */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControl"];
@@ -21870,6 +21915,7 @@ export const playerResultKindValues: ReadonlyArray<FlattenedDeepRequired<compone
 export const playerResultMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["medal"]> = ["gold", "silver", "bronze"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
 export const seasonTablesRanked_byValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeasonTables"]["ranked_by"]> = ["points", "matches"];
+export const gameGroupStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameGroup"]["status"]> = ["waiting", "running", "finished"];
 export const teamRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TeamRow"]["medal"]> = ["gold", "silver", "bronze"];
 export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["medal"]> = ["gold", "silver", "bronze"];
 export const tableRowStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["standing"]> = ["through", "contending", "out", "final", "rounds"];

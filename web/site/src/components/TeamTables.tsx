@@ -45,7 +45,7 @@ export default function TeamTables({ tables, stageWord, onStage, asked }: Props)
       <ViewBar actions={<PlayerSearch players={teamPlayers(tables.teams).map((name) => ({ name }))} value={search} onChange={setSearch} />}>
         {tables.stages.length > 1 && <SeasonPick id="tables-stage" seasons={tables.stages.map((label) => ({ label }))} value={tables.stage} word={stageWord} inBar onChange={onStage} />}
       </ViewBar>
-      {found.length === 0 && <Message>{tr('{player} is not in these tables.', { player: search.trim() })}</Message>}
+      {found.length === 0 && <Message>{tr('{player} is not in these groups.', { player: search.trim() })}</Message>}
       {teamDivisions(found).map(({ division, tables: of }) =>
         division === '' ? (
           <Tables key={tables.stage} tables={of} title={title} search={search} />
