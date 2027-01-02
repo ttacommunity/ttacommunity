@@ -732,9 +732,12 @@ TTA community server and email via `mail-relay`.
 
 - **Admin is behind Cloudflare Access**, signed in with Discord through
   our own OIDC Worker; the api verifies the Access JWT on every admin
-  request, and an admin's role (admin, organiser) is decided there: by
-  the role the person holds in the community's Discord server, asked of
-  Discord and kept for a minute. An installation without a Discord
+  request, and a person's level (owner, admin, organiser, tester; a
+  tester never enters admin) is decided there: by the role the person
+  holds in the community's Discord server, asked of Discord and kept for
+  a minute. The api copies those levels into its `admins` table every
+  minute, so the public site follows them too, and keeps the last copy
+  while Discord does not answer. An installation without a Discord
   server set up uses admin's own list instead. The
   public site and API need no sign-in
 - **Player sign-in proves a Discord, Microsoft or Google identity, or an

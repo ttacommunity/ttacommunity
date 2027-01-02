@@ -1,6 +1,7 @@
 /** A tournament's or group's page: the groups it is in; a group's settings and members (and a circuit's card and stories), or a tournament's settings, format and regulations, and seasons; and, for an admin, removing it while empty. */
 import { useEffect, useState } from 'react';
 import { isCircuit } from '@ttac/shared/circuits';
+import { atLeast } from '@ttac/shared/roles';
 import type { Load } from '@ttac/shared/load';
 import { firstError, type AdminMe, type AdminTournament, type AdminTournamentRow, loadOf } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
@@ -79,16 +80,14 @@ export default function TournamentSettings() {
           ) : (
             <>
               <SettingsCard t={t.data} rulesets={rulesets.kind === 'ready' ? rulesets.data : []} onChange={(next) => setT({ kind: 'ready', data: next })} />
-              {me.kind === 'ready' && me.data.role === 'admin' && (
-                <LeagueRulesCard t={t.data} onChange={(next) => setT({ kind: 'ready', data: next })} />
-              )}
+              <LeagueRulesCard t={t.data} onChange={(next) => setT({ kind: 'ready', data: next })} />
               <CardSettings t={t.data} onReload={load} />
               <RegulationsCard t={t.data} onReload={load} />
               <StoriesSettings t={t.data} onReload={load} />
               <SeasonsCard t={t.data} rulesets={rulesets.kind === 'ready' ? rulesets.data : []} all={all} onReload={load} />
             </>
           )}
-          {me.kind === 'ready' && me.data.role === 'admin' && removable(t.data, all) && (
+          {me.kind === 'ready' && atLeast(me.data.role, 'admin') && removable(t.data, all) && (
             <RemoveTournamentCard slug={t.data.slug} name={t.data.name} group={t.data.is_group} />
           )}
         </>

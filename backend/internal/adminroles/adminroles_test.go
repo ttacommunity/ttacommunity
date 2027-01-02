@@ -15,8 +15,10 @@ const server = "400000000000000001"
 
 var config = adminroles.Config{
 	Server:    server,
+	Owner:     []string{"600000000000000004"},
 	Admin:     []string{"600000000000000001", "600000000000000003"},
 	Organiser: []string{"600000000000000002"},
+	Tester:    []string{"600000000000000005"},
 }
 
 // fakeServer is a Discord server: its members, the calls made to it, and an error to give instead.
@@ -55,6 +57,9 @@ func TestOfGivesTheRoleTheServersRolesMake(t *testing.T) {
 		member("100000000000000003", "Cy", "600000000000000002", "600000000000000003"),
 		member("100000000000000004", "Di", "600000000000000009"),
 		member("100000000000000005", "Ed"),
+		member("100000000000000006", "Flo", "600000000000000001", "600000000000000004"),
+		member("100000000000000007", "Gus", "600000000000000005"),
+		member("100000000000000008", "Hal", "600000000000000005", "600000000000000002"),
 	}}
 	roles := adminroles.New(discord, config, time.Now)
 	tests := []struct {
@@ -65,7 +70,10 @@ func TestOfGivesTheRoleTheServersRolesMake(t *testing.T) {
 		{name: "an admin role among others", user: "100000000000000001", want: adminroles.Person{DiscordID: "100000000000000001", Name: "Ada", Role: "admin"}, wantIn: true},
 		{name: "the organiser role", user: "100000000000000002", want: adminroles.Person{DiscordID: "100000000000000002", Name: "Bo", Role: "organiser"}, wantIn: true},
 		{name: "both: admin wins", user: "100000000000000003", want: adminroles.Person{DiscordID: "100000000000000003", Name: "Cy", Role: "admin"}, wantIn: true},
-		{name: "a role that is neither", user: "100000000000000004", want: adminroles.Person{DiscordID: "100000000000000004", Name: "Di"}, wantIn: true},
+		{name: "the owner role and an admin role: owner wins", user: "100000000000000006", want: adminroles.Person{DiscordID: "100000000000000006", Name: "Flo", Role: "owner"}, wantIn: true},
+		{name: "the tester role", user: "100000000000000007", want: adminroles.Person{DiscordID: "100000000000000007", Name: "Gus", Role: "tester"}, wantIn: true},
+		{name: "tester and organiser: organiser wins", user: "100000000000000008", want: adminroles.Person{DiscordID: "100000000000000008", Name: "Hal", Role: "organiser"}, wantIn: true},
+		{name: "a role that is none of them", user: "100000000000000004", want: adminroles.Person{DiscordID: "100000000000000004", Name: "Di"}, wantIn: true},
 		{name: "a member with no roles", user: "100000000000000005", want: adminroles.Person{DiscordID: "100000000000000005", Name: "Ed"}, wantIn: true},
 		{name: "someone outside the server", user: "100000000000000009", wantIn: false},
 	}
@@ -137,11 +145,13 @@ func TestEveryoneListsThePeopleARoleLetsInByName(t *testing.T) {
 		member("100000000000000003", "Other Role", "600000000000000009"),
 		{ID: "100000000000000005", Name: "A Bot", Roles: []string{"600000000000000001"}, Bot: true},
 		member("100000000000000006", "bo", "600000000000000002", "600000000000000001"),
+		member("100000000000000007", "Cy", "600000000000000005"),
 	}}
 	roles := adminroles.New(discord, config, func() time.Time { return now })
 	want := []adminroles.Person{
 		{DiscordID: "100000000000000001", Name: "Ada", Role: "admin"},
 		{DiscordID: "100000000000000006", Name: "bo", Role: "admin"},
+		{DiscordID: "100000000000000007", Name: "Cy", Role: "tester"},
 		{DiscordID: "100000000000000004", Name: "zed", Role: "organiser"},
 	}
 	got, err := roles.Everyone(context.Background())
@@ -151,7 +161,7 @@ func TestEveryoneListsThePeopleARoleLetsInByName(t *testing.T) {
 
 	discord.members = discord.members[1:2]
 	now = now.Add(59 * time.Second)
-	if got, err := roles.Everyone(context.Background()); err != nil || len(got) != 3 || len(discord.calls) != 1 {
+	if got, err := roles.Everyone(context.Background()); err != nil || len(got) != 4 || len(discord.calls) != 1 {
 		t.Errorf("59 s on: %d people, %v after %d calls; want the kept list and no new call", len(got), err, len(discord.calls))
 	}
 	now = now.Add(2 * time.Second)

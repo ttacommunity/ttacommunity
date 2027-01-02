@@ -1,6 +1,7 @@
 /** Modal sheet for viewing and logging shared leaders and wonders per seat on a played game. */
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import Sheet from '@ttac/shared/Sheet';
+import { atLeast } from '@ttac/shared/roles';
 import {
   gameCards,
   parseGameCards,
@@ -45,7 +46,7 @@ export default function GameCardsSheet({ apiUrl, fetchFn, gameId, opener, onClos
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const isAdmin = me?.admin_role === 'admin';
+  const isAdmin = atLeast(me?.admin_role, 'admin');
   const canLog = game !== null && logsCardsIn(me, game.seats.map((seat) => seat.player));
 
   useEffect(() => {

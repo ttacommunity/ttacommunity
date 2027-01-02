@@ -1,4 +1,5 @@
-// Package adminroles decides who is an admin or an organiser from the roles they hold in one Discord server.
+// Package adminroles decides each person's level (owner, admin, organiser, tester) from the roles they hold in one
+// Discord server.
 package adminroles
 
 import (
@@ -21,14 +22,14 @@ type Server interface {
 	Members(ctx context.Context, guild string) ([]notify.GuildMember, error)
 }
 
-// Config is the server whose roles count, and the role ids that make an admin or an organiser.
+// Config is the server whose roles count, and the role ids that make each level.
 type Config struct {
-	Server           string
-	Admin, Organiser []string
+	Server                          string
+	Owner, Admin, Organiser, Tester []string
 }
 
-// Person is someone in the server: their Discord id, the name they go by there, and the role their server
-// roles make them, "admin", "organiser" or "" for neither.
+// Person is someone in the server: their Discord id, the name they go by there, and the level their server
+// roles make them, "owner", "admin", "organiser", "tester" or "" for none.
 type Person struct {
 	DiscordID, Name, Role string
 }
@@ -85,7 +86,7 @@ func (r *Roles) Of(ctx context.Context, discordID string) (Person, bool, error) 
 	return a.person, a.inServer, nil
 }
 
-// Everyone returns the people the server's roles make an admin or an organiser, by name, bots left out. When
+// Everyone returns the people the server's roles give a level, by name, bots left out. When
 // Discord cannot say it returns an error, never an old list.
 func (r *Roles) Everyone(ctx context.Context) ([]Person, error) {
 	now := r.now()
@@ -114,17 +115,21 @@ func (r *Roles) Everyone(ctx context.Context) ([]Person, error) {
 	return slices.Clone(people), nil
 }
 
-// person returns m with the role their server roles make them: admin before organiser, "" for neither.
+// person returns m with the highest level their server roles give them, "" for none.
 func (r *Roles) person(m notify.GuildMember) Person {
 	has := func(wanted []string) bool {
 		return slices.ContainsFunc(m.Roles, func(id string) bool { return slices.Contains(wanted, id) })
 	}
 	p := Person{DiscordID: m.ID, Name: m.Name}
 	switch {
+	case has(r.cfg.Owner):
+		p.Role = "owner"
 	case has(r.cfg.Admin):
 		p.Role = "admin"
 	case has(r.cfg.Organiser):
 		p.Role = "organiser"
+	case has(r.cfg.Tester):
+		p.Role = "tester"
 	}
 	return p
 }

@@ -1041,18 +1041,24 @@ Admin is the `ttac-admin` site and the API's `/v1/admin/` routes:
   vars in `web/admin/wrangler.jsonc`: production uses `api.ttacommunity.org`,
   the `dev` preview (`previews.vars`) `api-dev.ttacommunity.org`
 - **The API verifies the token again** (signature, issuer, the admin app's
-  audience, expiry, a Discord id), then decides the person's role, `admin`
-  or `organiser`. With `DISCORD_ROLES_TOKEN`, `DISCORD_ROLES_SERVER`,
-  `DISCORD_ADMIN_ROLES` and `DISCORD_ORGANISER_ROLES` set, a role in that
-  Discord server is what makes someone an admin or an organiser, asked of
-  Discord and kept for a minute: give or remove the role in Discord and
-  admin follows within the minute. Admin's own list is then not used:
-  someone outside the server, or in it without one of the roles, is
-  refused, and while Discord does not answer so is everyone. The Admins tab
-  lists the people the roles let in, and changes nothing. A person let in
-  is recorded in `admins` (`source` `role`) so the audit log can name them;
-  that row lets nobody in. Without those settings, as on a local stack,
-  admin's list (the Admins tab, `load add-admin`) is who gets in. A change
+  audience, expiry, a Discord id), then decides the person's level:
+  `owner`, `admin`, `organiser` or `tester`, each able to do all that the
+  levels below it can. Owners, admins and organisers are let in; a tester
+  never is. With `DISCORD_ROLES_TOKEN`, `DISCORD_ROLES_SERVER` and
+  `DISCORD_OWNER_ROLES`, `DISCORD_ADMIN_ROLES`, `DISCORD_ORGANISER_ROLES`
+  or `DISCORD_TESTER_ROLES` set, a role in that Discord server is what
+  gives someone their level, asked of Discord and kept for a minute: give
+  or remove the role in Discord and admin follows within the minute.
+  Admin's own list is then not used: someone outside the server, or in it
+  without one of the roles, is refused, and while Discord does not answer
+  so is everyone. The Admins tab lists the people the roles give a level,
+  and changes nothing. Every minute the api also makes the `admins` table
+  hold exactly those people (`source` `role`), listed rows included, so
+  the site (hidden features, logging any game's cards) follows the roles
+  too; while Discord does not answer, the table keeps its last answer and
+  the api logs an error. Turning those settings off later leaves no one
+  listed: add an admin with `load add-admin`. Without them, as on a local
+  stack, admin's list (the Admins tab, `load add-admin`) is who gets in. A change
   must come from `ADMIN_ORIGIN`, and
   every change is written to `admin_audit` in the change's own
   transaction: a change whose audit row fails is not made

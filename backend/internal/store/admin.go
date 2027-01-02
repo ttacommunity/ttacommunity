@@ -7,17 +7,30 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// The roles a person can hold in admin.
+// The levels a person can hold, highest first: each can do all that the levels below it can. A tester never
+// enters admin.
 const (
+	RoleOwner     = "owner"
 	RoleAdmin     = "admin"
 	RoleOrganiser = "organiser"
+	RoleTester    = "tester"
 )
+
+// levels are the levels, lowest first.
+var levels = []string{RoleTester, RoleOrganiser, RoleAdmin, RoleOwner}
+
+// AtLeast reports whether role is level or above it. No role, or one that is not a level, is below them all.
+func AtLeast(role, level string) bool {
+	held, wanted := slices.Index(levels, role), slices.Index(levels, level)
+	return held >= 0 && wanted >= 0 && held >= wanted
+}
 
 // ErrNotAdmin means the Discord id is in no admin role.
 var ErrNotAdmin = errors.New("not an admin or organiser")
@@ -92,6 +105,37 @@ func (a *AdminStore) ForgetRole(ctx context.Context, discordID string) error {
 	return nil
 }
 
+// FollowRoles makes the admins table hold exactly people, the levels a Discord server's roles give: each is
+// recorded by role, over a listed row of theirs, and every other row goes, listed ones too, so the site and the
+// database's own checks follow Discord. It is one transaction, skipped while another api makes it.
+func (a *AdminStore) FollowRoles(ctx context.Context, people []Admin) error {
+	ids, names, roles := make([]string, len(people)), make([]string, len(people)), make([]string, len(people))
+	for i, p := range people {
+		ids[i], names[i], roles[i] = p.DiscordID, p.Name, p.Role
+	}
+	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		var mine bool
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtext('admins_roles'))").Scan(&mine); err != nil || !mine {
+			if err != nil {
+				return fmt.Errorf("following the Discord roles: %w", err)
+			}
+			return nil
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM admins WHERE discord_id <> ALL($1)", ids); err != nil {
+			return fmt.Errorf("following the Discord roles: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO admins (discord_id, name, role, source)
+			SELECT id, name, role, 'role' FROM unnest($1::text[], $2::text[], $3::text[]) AS p(id, name, role)
+			ON CONFLICT (discord_id) DO UPDATE SET name = excluded.name, role = excluded.role, source = 'role'
+			WHERE (admins.name, admins.role, admins.source) IS DISTINCT FROM (excluded.name, excluded.role, excluded.source)`,
+			ids, names, roles); err != nil {
+			return fmt.Errorf("following the Discord roles: %w", err)
+		}
+		return nil
+	})
+}
+
 // Audit records that discordID did action to target, with detail as JSON.
 func (a *AdminStore) Audit(ctx context.Context, discordID, action, target string, detail any) error {
 	b, err := json.Marshal(detail)
@@ -160,7 +204,7 @@ var ErrLastAdmin = errors.New("admin must keep at least one admin")
 // ErrLastAdmin if it would take the list from at least one admin to none.
 func (a *AdminStore) keepingAnAdmin(ctx context.Context, change func(pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "SELECT discord_id FROM admins WHERE role = 'admin' AND source = 'list' FOR UPDATE")
+		rows, err := tx.Query(ctx, "SELECT discord_id FROM admins WHERE role IN ('owner', 'admin') AND source = 'list' FOR UPDATE")
 		if err != nil {
 			return fmt.Errorf("holding the admins: %w", err)
 		}
@@ -172,7 +216,7 @@ func (a *AdminStore) keepingAnAdmin(ctx context.Context, change func(pgx.Tx) err
 			return err
 		}
 		var left int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM admins WHERE role = 'admin' AND source = 'list'").Scan(&left); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM admins WHERE role IN ('owner', 'admin') AND source = 'list'").Scan(&left); err != nil {
 			return fmt.Errorf("counting admins: %w", err)
 		}
 		return lastAdminRefusal(len(held), left)

@@ -1,4 +1,4 @@
-/** The admin list, for admins: who is in admin and their role, with adding, changing and removing. */
+/** The admin list, for admins: everyone with a level (testers too, who never enter admin), with adding, changing and removing. */
 import { isDiscordId } from '../lib/admin-edits';
 import { Fragment, useEffect, useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
@@ -11,8 +11,10 @@ import AdminTable from './AdminTable';
 
 type Role = AdminPerson['role'];
 const ROLES: { value: Role; label: string }[] = [
+  { value: 'owner', label: 'Owner' },
   { value: 'admin', label: 'Admin' },
   { value: 'organiser', label: 'Organiser' },
+  { value: 'tester', label: 'Tester' },
 ];
 
 /**

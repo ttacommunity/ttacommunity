@@ -122,10 +122,10 @@ func allowSession(w http.ResponseWriter, r *http.Request, signIns SignIns) {
 	}
 }
 
-// inAdmin reports whether the request's session is an admin's or an organiser's.
+// inAdmin reports whether the request's session is an organiser's or above.
 func inAdmin(r *http.Request, signIns SignIns, now time.Time, log *slog.Logger) bool {
 	if a, ok := r.Context().Value(accountKey{}).(store.Account); ok {
-		return a.AdminRole != ""
+		return store.AtLeast(a.AdminRole, store.RoleOrganiser)
 	}
 	c, err := r.Cookie(sessionCookie)
 	if signIns == nil || err != nil || c.Value == "" {
@@ -135,7 +135,7 @@ func inAdmin(r *http.Request, signIns SignIns, now time.Time, log *slog.Logger) 
 	if err != nil && !errors.Is(err, store.ErrNoSession) {
 		log.Error("reading a session failed", "request_id", requestID(r.Context()), "err", err)
 	}
-	return err == nil && a.AdminRole != ""
+	return err == nil && store.AtLeast(a.AdminRole, store.RoleOrganiser)
 }
 
 // cacheWriter changes the answer's Cache-Control as it is sent, by control.

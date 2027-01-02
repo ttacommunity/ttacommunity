@@ -18,6 +18,7 @@
     "./ratings": "./src/ratings.ts",
     "./blitz": "./src/blitz.ts",
     "./providers": "./src/providers.ts",
+    "./roles": "./src/roles.ts",
     "./circuits": "./src/circuits.ts",
     "./game-form": "./src/game-form.ts",
     "./styles/*": "./styles/*",

@@ -363,13 +363,18 @@ type ServerRoles interface {
 // errRoleUnknown means Discord could not say what role a person holds.
 var errRoleUnknown = errors.New("the person's Discord role could not be read")
 
-// signedIn returns the admin or organiser a verified person is: where a Discord server's roles let people in,
-// what their role there makes them, under the name they go by there, and otherwise who admin's list says. It
-// returns store.ErrNotAdmin for neither, and errRoleUnknown when Discord cannot say: the list is no way round.
+// signedIn returns the owner, admin or organiser a verified person is: where a Discord server's roles decide,
+// what their roles there make them, under the name they go by there, and otherwise who admin's list says. It
+// returns store.ErrNotAdmin for a tester or no level, and errRoleUnknown when Discord cannot say: the list is
+// no way round. A level from Discord is recorded, a tester's too, and no level forgets the person.
 func signedIn(ctx context.Context, admins Admins, id access.Identity, log *slog.Logger) (store.Admin, error) {
 	roles := admins.ServerRoles()
 	if roles == nil {
-		return admins.Admin(ctx, id.DiscordID)
+		a, err := admins.Admin(ctx, id.DiscordID)
+		if err == nil && !store.AtLeast(a.Role, store.RoleOrganiser) {
+			return store.Admin{}, store.ErrNotAdmin
+		}
+		return a, err
 	}
 	p, inServer, err := roles.Of(ctx, id.DiscordID)
 	if err != nil {
@@ -386,7 +391,13 @@ func signedIn(ctx context.Context, admins Admins, id access.Identity, log *slog.
 	if a.Name == "" {
 		a.Name = "Discord " + id.DiscordID
 	}
-	return a, admins.SeenByRole(ctx, a)
+	if err := admins.SeenByRole(ctx, a); err != nil {
+		return store.Admin{}, err
+	}
+	if !store.AtLeast(a.Role, store.RoleOrganiser) {
+		return store.Admin{}, store.ErrNotAdmin
+	}
+	return a, nil
 }
 
 type adminKey struct{}
@@ -470,7 +481,7 @@ func adminOnly(ctx context.Context) (store.Admin, bool, error) {
 	if !ok {
 		return store.Admin{}, false, errors.New("admin route reached without the gate")
 	}
-	return a, a.Role == store.RoleAdmin, nil
+	return a, store.AtLeast(a.Role, store.RoleAdmin), nil
 }
 
 func (s *server) GetAdminAdmins(ctx context.Context, _ GetAdminAdminsRequestObject) (GetAdminAdminsResponseObject, error) {
@@ -521,7 +532,7 @@ func (s *server) PutAdminAdmin(ctx context.Context, req PutAdminAdminRequestObje
 	}
 	b := req.Body
 	if b == nil || b.Name == "" || len(b.Name) > 64 || !b.Role.Valid() {
-		return PutAdminAdmin400JSONResponse{BadRequestJSONResponse{Body: Error{Error: "a name and a role (admin or organiser)"}, Headers: BadRequestResponseHeaders{CacheControl: cacheNone}}}, nil
+		return PutAdminAdmin400JSONResponse{BadRequestJSONResponse{Body: Error{Error: "a name and a level (owner, admin, organiser or tester)"}, Headers: BadRequestResponseHeaders{CacheControl: cacheNone}}}, nil
 	}
 	err = s.admins.Change(ctx, func(tx Admins) error {
 		if err := tx.SetAdmin(ctx, store.Admin{DiscordID: req.DiscordId, Name: b.Name, Role: string(b.Role)}); err != nil {

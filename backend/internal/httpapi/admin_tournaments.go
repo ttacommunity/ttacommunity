@@ -124,13 +124,8 @@ func tournamentSettings(b *TournamentSettings) (store.TournamentSettings, bool) 
 	}
 	asked := b.Visible != nil || b.Rated != nil || b.SuperblitzRated != nil || b.Community != nil || b.Blitz != nil || b.Bracket != nil || b.PointsTables != nil || b.CardShown != nil || b.HallPanel != nil || b.RatedPlayerCounts != nil || b.Kind != nil ||
 		b.RulesetId != nil || b.TopDivisions != nil || settings.Points != nil || b.SeasonName != nil || b.StageName != nil ||
-		b.Parent != nil || b.Description != nil || b.Name != nil || leagueRules(b)
+		b.Parent != nil || b.Description != nil || b.Name != nil || b.Divisions != nil || b.SuperGm != nil || b.RecordMinGames != nil
 	return settings, asked
-}
-
-// leagueRules reports whether a patch changes a league's rules, which only admins may.
-func leagueRules(b *TournamentSettings) bool {
-	return b.Divisions != nil || b.SuperGm != nil || b.RecordMinGames != nil
 }
 
 func (s *server) PatchAdminTournament(ctx context.Context, req PatchAdminTournamentRequestObject) (PatchAdminTournamentResponseObject, error) {
@@ -141,9 +136,6 @@ func (s *server) PatchAdminTournament(ctx context.Context, req PatchAdminTournam
 	b := req.Body
 	if b == nil {
 		return PatchAdminTournament400JSONResponse{badRequest400("nothing to change")}, nil
-	}
-	if leagueRules(b) && a.Role != store.RoleAdmin {
-		return PatchAdminTournament403JSONResponse{forbidden("only admins change a league's divisions, Super GM and season record games")}, nil
 	}
 	settings, anySetting := tournamentSettings(b)
 	if !anySetting && b.Card == nil && b.Regulations == nil && b.Stories == nil && b.Members == nil {

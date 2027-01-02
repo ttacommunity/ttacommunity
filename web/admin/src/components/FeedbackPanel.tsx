@@ -1,5 +1,6 @@
 /** Admin's Feedback tab: what players sent from the site's Help & feedback, open first, each read in a sheet and marked backlogged, actioned or denied with a note the player sees; an admin may delete one. */
 import { useDialog } from '@ttac/shared/Dialog';
+import { atLeast } from '@ttac/shared/roles';
 import Segmented from '@ttac/shared/Segmented';
 import Sheet from '@ttac/shared/Sheet';
 import { statusClass } from '@ttac/shared/status';
@@ -78,7 +79,7 @@ export default function FeedbackPanel({ role }: { role: AdminMe['role'] }) {
           onClose={() => setReading(null)}
           actions={
             <>
-              {role === 'admin' && (
+              {atLeast(role, 'admin') && (
                 <button type="button" className="btn-antique btn-danger" disabled={busy} onClick={(e) => void remove(reading.item, e.currentTarget)}>
                   Delete
                 </button>

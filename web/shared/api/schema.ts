@@ -2053,7 +2053,7 @@ export interface paths {
          * The signed-in player
          * @description Fetched with credentials from the site, whose origin alone may read
          *     it. Where they signed in and their names there, the member they are
-         *     linked to, and whether they are an admin or organiser. Never cached.
+         *     linked to, and their level (owner, admin, organiser or tester), if any. Never cached.
          */
         get: operations["getMe"];
         put?: never;
@@ -3290,10 +3290,9 @@ export interface paths {
         head?: never;
         /**
          * Change a tournament's settings, card, regulations, stories, description, group, or a group's members
-         * @description Only the settings given change. Admins and organisers may change them,
-         *     apart from a league's rules (divisions, super_gm, record_min_games),
-         *     which only admins may; each change is audited. The Origin must be the
-         *     admin site. Rating takes effect on the next engine run.
+         * @description Only the settings given change. Owners, admins and organisers may change
+         *     them; each change is audited. The Origin must be the admin site. Rating
+         *     takes effect on the next engine run.
          */
         patch: operations["patchAdminTournament"];
         trace?: never;
@@ -3307,7 +3306,7 @@ export interface paths {
         };
         /**
          * Everyone in admin, with their role (admins only)
-         * @description Where Discord roles let people in (`roles_from_discord` of `/v1/admin/me`), the people a role in the Discord server makes an admin or an organiser, read from Discord and kept for a minute; elsewhere, admin's own list.
+         * @description Where Discord roles decide (`roles_from_discord` of `/v1/admin/me`), the people a role in the Discord server gives a level, testers included, read from Discord and kept for a minute; elsewhere, admin's own list.
          */
         get: operations["getAdminAdmins"];
         put?: never;
@@ -8862,10 +8861,12 @@ export interface components {
         /** @enum {string} */
         TitleCode: "WC" | "SGM" | "WCS" | "WCB" | "GM" | "M" | "P" | "G" | "S" | "B" | "W";
         /**
-         * @description What a person may do in admin
+         * @description A person's level, highest first; each may do all that those below it may. An owner or admin
+         *     may do everything in admin, an organiser runs tournaments, and a tester sees features shown to
+         *     testers on the site but never enters admin
          * @enum {string}
          */
-        Role: "admin" | "organiser";
+        Role: "owner" | "admin" | "organiser" | "tester";
         /**
          * @description Whether a blitz entrant is in the rounds still to come
          * @enum {string}
@@ -10754,7 +10755,7 @@ export interface components {
             language: components["schemas"]["Language"] | null;
             member: components["schemas"]["MyMember"] | null;
             admin_role: components["schemas"]["Role"] | null;
-            /** @description The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else */
+            /** @description The key of each feature shown to admins and organisers alone, for an organiser or above; empty for anyone else */
             features: string[];
         };
         Features: {
@@ -17217,7 +17218,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The admins and organisers, by name */
+            /** @description The people with a level, by name */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControl"];
@@ -21897,7 +21898,7 @@ export const modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schem
 export const formatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Format"]> = [0, 2, 3, 4];
 export const deltaWindowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DeltaWindow"]> = ["last_update", "month", "quarter", "year"];
 export const titleCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TitleCode"]> = ["WC", "SGM", "WCS", "WCB", "GM", "M", "P", "G", "S", "B", "W"];
-export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["admin", "organiser"];
+export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "admin", "organiser", "tester"];
 export const entrantStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EntrantStatus"]> = ["active", "dropped"];
 export const roundKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RoundKind"]> = ["swiss", "knockout"];
 export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RanksFixedBy"]> = ["rating", "lot"];

@@ -1,4 +1,4 @@
-/** A league's rules, which admins alone change: its divisions' title tiers, Super GM, and season record games. */
+/** A league's rules, which admins and organisers change: its divisions' title tiers, Super GM, and season record games. */
 import { useState } from 'react';
 import * as req from '../lib/admin-requests';
 import type { AdminTournament, TournamentSettings } from '../lib/admin-api';
@@ -21,7 +21,7 @@ export default function LeagueRulesCard({ t, onChange }: { t: AdminTournament; o
   };
   return (
     <AdminCard id="league-rules-heading" title="League rules">
-      <p className="muted">Titles and season records use them from the next engine run. Only admins change them.</p>
+      <p className="muted">Titles and season records use them from the next engine run.</p>
       <div className="settings-list">
         <div className="setting">
           <label htmlFor="league-tiers">

@@ -10,17 +10,8 @@ import (
 	"ttacommunity/backend/internal/store"
 )
 
-const onlyAdminsCommunity = "only admins manage community editions"
-
 // GetAdminCommunityEditions returns all editions (visible or not) for admin management.
 func (s *server) GetAdminCommunityEditions(ctx context.Context, _ GetAdminCommunityEditionsRequestObject) (GetAdminCommunityEditionsResponseObject, error) {
-	_, ok, err := adminOnly(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return GetAdminCommunityEditions403JSONResponse{forbidden(onlyAdminsCommunity)}, nil
-	}
 	list, err := s.admins.AdminCommunityEditions(ctx)
 	if err != nil {
 		return nil, err
@@ -34,12 +25,9 @@ func (s *server) GetAdminCommunityEditions(ctx context.Context, _ GetAdminCommun
 
 // PostAdminCommunityEdition creates a new community edition.
 func (s *server) PostAdminCommunityEdition(ctx context.Context, req PostAdminCommunityEditionRequestObject) (PostAdminCommunityEditionResponseObject, error) {
-	me, ok, err := adminOnly(ctx)
-	if err != nil {
-		return nil, err
-	}
+	me, ok := adminFrom(ctx)
 	if !ok {
-		return PostAdminCommunityEdition403JSONResponse{forbidden(onlyAdminsCommunity)}, nil
+		return nil, errors.New("admin route reached without the gate")
 	}
 	if req.Body == nil {
 		return PostAdminCommunityEdition400JSONResponse{badRequest400("edition data is required")}, nil
@@ -67,7 +55,7 @@ func (s *server) PostAdminCommunityEdition(ctx context.Context, req PostAdminCom
 		Visible:        b.Visible,
 		SortOrder:      b.SortOrder,
 	}
-	err = s.admins.Change(ctx, func(tx Admins) error {
+	err := s.admins.Change(ctx, func(tx Admins) error {
 		if err := tx.CreateCommunityEdition(ctx, ed); err != nil {
 			return err
 		}
@@ -81,12 +69,9 @@ func (s *server) PostAdminCommunityEdition(ctx context.Context, req PostAdminCom
 
 // PatchAdminCommunityEdition updates an existing edition's attributes.
 func (s *server) PatchAdminCommunityEdition(ctx context.Context, req PatchAdminCommunityEditionRequestObject) (PatchAdminCommunityEditionResponseObject, error) {
-	me, ok, err := adminOnly(ctx)
-	if err != nil {
-		return nil, err
-	}
+	me, ok := adminFrom(ctx)
 	if !ok {
-		return PatchAdminCommunityEdition403JSONResponse{forbidden(onlyAdminsCommunity)}, nil
+		return nil, errors.New("admin route reached without the gate")
 	}
 	slug := strings.TrimSpace(req.Edition)
 	if slug == "" {
@@ -108,7 +93,7 @@ func (s *server) PatchAdminCommunityEdition(ctx context.Context, req PatchAdminC
 		Visible:        b.Visible,
 		SortOrder:      b.SortOrder,
 	}
-	err = s.admins.Change(ctx, func(tx Admins) error {
+	err := s.admins.Change(ctx, func(tx Admins) error {
 		if err := tx.SetCommunityEdition(ctx, slug, chg); err != nil {
 			return err
 		}

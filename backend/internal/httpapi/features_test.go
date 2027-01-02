@@ -53,7 +53,7 @@ func featureDo(t *testing.T, ratings *fakeRatings, signIns SignIns, path string,
 }
 
 func TestAFeaturesRouteAnswersOnlyThoseItIsShownTo(t *testing.T) {
-	const visitor, player, organiser, admin = "a visitor", "a player", "an organiser", "an admin"
+	const visitor, player, tester, organiser, admin, owner = "a visitor", "a player", "a tester", "an organiser", "an admin", "an owner"
 	for _, tt := range []struct {
 		name     string
 		settings map[string]store.FeatureSetting
@@ -62,17 +62,17 @@ func TestAFeaturesRouteAnswersOnlyThoseItIsShownTo(t *testing.T) {
 	}{
 		{"never set", nil, nil, nil},
 		{"off", map[string]store.FeatureSetting{"board": set(features.Off), "atlas": set(features.Off)}, nil, nil},
-		{"admins only", map[string]store.FeatureSetting{"board": set(features.Admins), "atlas": set(features.Admins)}, nil, []string{organiser, admin}},
-		{"on", map[string]store.FeatureSetting{"board": set(features.On), "atlas": set(features.On)}, nil, []string{visitor, player, organiser, admin}},
+		{"admins only", map[string]store.FeatureSetting{"board": set(features.Admins), "atlas": set(features.Admins)}, nil, []string{organiser, admin, owner}},
+		{"on", map[string]store.FeatureSetting{"board": set(features.On), "atlas": set(features.On)}, nil, []string{visitor, player, tester, organiser, admin, owner}},
 		{"a setting this version does not know", map[string]store.FeatureSetting{"board": set("beta"), "atlas": set("beta")}, nil, nil},
 		{"settings that cannot be read", nil, errors.New("no answer"), nil},
 	} {
-		for _, who := range []string{visitor, player, organiser, admin} {
+		for _, who := range []string{visitor, player, tester, organiser, admin, owner} {
 			t.Run(tt.name+" to "+who, func(t *testing.T) {
 				f := newFakeSignIns()
 				var cookies []*http.Cookie
 				if who != visitor {
-					role := map[string]string{organiser: store.RoleOrganiser, admin: store.RoleAdmin}[who]
+					role := map[string]string{tester: store.RoleTester, organiser: store.RoleOrganiser, admin: store.RoleAdmin, owner: store.RoleOwner}[who]
 					cookies = append(cookies, sessionFor(f, "token", store.Account{ID: 7, AdminRole: role}))
 				}
 				want := http.StatusNotFound
@@ -133,12 +133,14 @@ func TestTheSiteIsToldOfTheFeaturesItMayShow(t *testing.T) {
 	f := newFakeSignIns()
 	player := sessionFor(f, "player", store.Account{ID: 7})
 	organiser := sessionFor(f, "organiser", store.Account{ID: 8, AdminRole: store.RoleOrganiser})
+	tester := sessionFor(f, "tester", store.Account{ID: 9, AdminRole: store.RoleTester})
 	for _, tt := range []struct {
 		name, path, want string
 		cookies          []*http.Cookie
 	}{
 		{"everyone, of the open ones", "/v1/features", `["board"]`, nil},
 		{"a player, of none for admins", "/v1/me", `[]`, []*http.Cookie{player}},
+		{"a tester, of none for admins", "/v1/me", `[]`, []*http.Cookie{tester}},
 		{"an organiser, of those for admins", "/v1/me", `["atlas"]`, []*http.Cookie{organiser}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

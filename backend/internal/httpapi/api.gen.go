@@ -2437,6 +2437,8 @@ func (e RatingDeltaPreference) Valid() bool {
 const (
 	RoleAdmin     Role = "admin"
 	RoleOrganiser Role = "organiser"
+	RoleOwner     Role = "owner"
+	RoleTester    Role = "tester"
 )
 
 // Valid indicates whether the value is a known member of the Role enum.
@@ -2445,6 +2447,10 @@ func (e Role) Valid() bool {
 	case RoleAdmin:
 		return true
 	case RoleOrganiser:
+		return true
+	case RoleOwner:
+		return true
+	case RoleTester:
 		return true
 	default:
 		return false
@@ -4474,7 +4480,9 @@ type AdminInboxItemKind string
 type AdminMe struct {
 	Name string `json:"name"`
 
-	// Role What a person may do in admin
+	// Role A person's level, highest first; each may do all that those below it may. An owner or admin
+	// may do everything in admin, an organiser runs tournaments, and a tester sees features shown to
+	// testers on the site but never enters admin
 	Role Role `json:"role"`
 
 	// RolesFromDiscord Whether a role in the community's Discord server is what makes someone an admin or an organiser here. Admin's own list is then not used, and cannot be changed
@@ -4697,7 +4705,9 @@ type AdminPerson struct {
 	DiscordId string `json:"discord_id"`
 	Name      string `json:"name"`
 
-	// Role What a person may do in admin
+	// Role A person's level, highest first; each may do all that those below it may. An owner or admin
+	// may do everything in admin, an organiser runs tournaments, and a tester sees features shown to
+	// testers on the site but never enters admin
 	Role Role `json:"role"`
 }
 
@@ -4839,7 +4849,9 @@ type AdminReplayCodesResponse struct {
 type AdminRole struct {
 	Name string `json:"name"`
 
-	// Role What a person may do in admin
+	// Role A person's level, highest first; each may do all that those below it may. An owner or admin
+	// may do everything in admin, an organiser runs tournaments, and a tester sees features shown to
+	// testers on the site but never enters admin
 	Role Role `json:"role"`
 }
 
@@ -7990,7 +8002,7 @@ type Me struct {
 	// DisplayName Empty when they have none
 	DisplayName string `json:"display_name"`
 
-	// Features The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else
+	// Features The key of each feature shown to admins and organisers alone, for an organiser or above; empty for anyone else
 	Features []string `json:"features"`
 
 	// Language The language they chose for the site and for what we send them; null until they choose
@@ -10337,7 +10349,9 @@ type Rival struct {
 	Wins    int     `json:"wins"`
 }
 
-// Role What a person may do in admin
+// Role A person's level, highest first; each may do all that those below it may. An owner or admin
+// may do everything in admin, an organiser runs tournaments, and a tester sees features shown to
+// testers on the site but never enters admin
 type Role string
 
 // RoundKind A Swiss round, or a knockout round
