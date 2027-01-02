@@ -5,8 +5,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -125,7 +123,7 @@ func sendBlitzTimeNotices(ctx context.Context, admins *store.AdminStore, mail fu
 	}
 	for _, n := range notices {
 		key := fmt.Sprintf("blitz-time %d %d %s", n.MatchID, n.MemberID, now.Format(time.RFC3339Nano))
-		sendBlitzNotice(ctx, admins, mail, dm, push, blitzTimeTexts(n, site, api), n.Email, n.DiscordUserID, n.PushTargets, "blitz-time", key, log)
+		sendBlitzNotice(ctx, admins, mail, dm, push, blitzTimeTexts(n, site, api), n.Email, n.DiscordUserID, n.PushTargets, blitzTimeTag(n), key, log)
 	}
 	choices, err := admins.ClaimBlitzChoiceNotices(ctx, now)
 	if err != nil {
@@ -134,13 +132,13 @@ func sendBlitzTimeNotices(ctx context.Context, admins *store.AdminStore, mail fu
 	}
 	for _, n := range choices {
 		key := fmt.Sprintf("blitz-choice %d %s", n.MatchID, now.Format(time.RFC3339Nano))
-		sendBlitzNotice(ctx, admins, mail, dm, push, blitzChoiceTexts(n, site, api), n.Email, n.DiscordUserID, n.PushTargets, "blitz-choice", key, log)
+		sendBlitzNotice(ctx, admins, mail, dm, push, blitzChoiceTexts(n, site, api), n.Email, n.DiscordUserID, n.PushTargets, blitzChoiceTag(n), key, log)
 	}
 }
 
 // sendBlitzNotice sends t by mail to email, by dm to discord and by push to targets (each skipped when nil or
 // empty), the email once for key and the push notices under tag. A failed send is logged and not tried again.
-func sendBlitzNotice(ctx context.Context, admins *store.AdminStore, mail func(context.Context, resend.Message) error, dm pulseDMBot, push *webpush.Sender, t blitzNoticeText, email, discord string, targets []store.PulsePushTarget, tag, key string, log *slog.Logger) {
+func sendBlitzNotice(ctx context.Context, admins *store.AdminStore, mail func(context.Context, resend.Message) error, dm pulseDMBot, push *webpush.Sender, t blitzNoticeText, email, discord string, targets []store.PushDevice, tag, key string, log *slog.Logger) {
 	if mail != nil && email != "" {
 		t.mail.IdempotencyKey = fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 		if err := mail(ctx, t.mail); err != nil {
@@ -155,13 +153,23 @@ func sendBlitzNotice(ctx context.Context, admins *store.AdminStore, mail func(co
 	if push == nil || len(targets) == 0 {
 		return
 	}
-	payload, _ := json.Marshal(map[string]any{"title": t.title, "body": t.body, "tag": tag, "url": t.path})
-	for _, tgt := range targets {
-		err := push.Send(ctx, webpush.Subscription{Endpoint: tgt.Endpoint, P256DH: tgt.P256DH, Auth: tgt.Auth}, payload, 3600)
-		if errors.Is(err, webpush.ErrGone) {
-			_ = admins.DeletePulsePushEndpoint(ctx, tgt.Endpoint)
-		} else if err != nil {
-			log.Warn("blitz notice webpush failed", "tag", tag, "err", err)
-		}
+	notice := pushNotice{Title: t.title, Body: t.body, Tag: tag, URL: t.path}
+	if r := sendPush(ctx, push, admins.DeletePulsePushEndpoint, targets, notice, 3600); r.Failed > 0 {
+		log.Warn("blitz notice webpush failed", "tag", tag, "failed", r.Failed, "err", r.Err)
 	}
+}
+
+// blitzTimeTag names a time notice by its match, the time, and whether it was proposed or agreed, so an acceptance
+// alerts after its proposal where a browser ignores renotify (Safari).
+func blitzTimeTag(n store.BlitzTimeNotice) string {
+	how := "proposed"
+	if n.Agreed {
+		how = "agreed"
+	}
+	return fmt.Sprintf("blitz-time-%d-%d-%s", n.MatchID, n.StartsAt.Unix(), how)
+}
+
+// blitzChoiceTag names a stepladder choice notice by its match.
+func blitzChoiceTag(n store.BlitzChoiceNotice) string {
+	return fmt.Sprintf("blitz-choice-%d", n.MatchID)
 }

@@ -84,3 +84,28 @@ func TestAnAcceptanceInFrench(t *testing.T) {
 		}
 	}
 }
+
+func TestEachBlitzNoticeIsNamedForWhatItTells(t *testing.T) {
+	proposed := aProposal()
+	accepted := aProposal()
+	accepted.Agreed = true
+	later := aProposal()
+	later.StartsAt = later.StartsAt.Add(time.Hour)
+	tests := []struct {
+		name string
+		a, b string
+		same bool
+	}{
+		{"a proposal, told again", blitzTimeTag(proposed), blitzTimeTag(aProposal()), true},
+		{"a time proposed, then accepted", blitzTimeTag(proposed), blitzTimeTag(accepted), false},
+		{"another time proposed", blitzTimeTag(proposed), blitzTimeTag(later), false},
+		{"another match's choice", blitzChoiceTag(store.BlitzChoiceNotice{MatchID: 7}), blitzChoiceTag(store.BlitzChoiceNotice{MatchID: 8}), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if (tt.a == tt.b) != tt.same {
+				t.Errorf("tags %q and %q: same = %v, want %v", tt.a, tt.b, tt.a == tt.b, tt.same)
+			}
+		})
+	}
+}
