@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sortRows } from '@ttac/shared/sort';
-import { BLANK, orderings, stageOf, stagesTakingPlayers, groupsAsked, groupsBlocker, groupsOf, groupText, playerNotes, playerTags, SEED_COLUMNS, seedingBody, timeoutsNote, timeoutText, toCheck, type SeededPlayer, type Timeouts } from './seeding';
+import { BLANK, orderings, stageOf, stagesTakingPlayers, timeoutTournaments, groupsAsked, groupsBlocker, groupsOf, groupText, playerNotes, playerTags, SEED_COLUMNS, seedingBody, timeoutsNote, timeoutText, toCheck, type SeededPlayer, type Timeouts } from './seeding';
 
 const player = (name: string, over: Partial<SeededPlayer> = {}): SeededPlayer => ({ name, given: name, known: true, rank: 1, group: null, timed_out: 0, games: 0, tournament_timed_out: 0, tournament_games: 0, timeouts: [], ...over });
 const timeouts = (over: Partial<Timeouts> = {}): Timeouts => ({ tournament: 'Winter Cup', season: '2026', games: 1, last: false, ...over });
@@ -142,4 +142,15 @@ it('puts each player in their group with their seed', () => {
     [{ seed: 2, name: 'P2' }, { seed: 3, name: 'P3' }],
   ]);
   expect(groups.map(groupText)).toEqual(['P1, P4', 'P2, P3']);
+});
+
+describe('timeoutTournaments', () => {
+  const row = (slug: string, visible: boolean, is_group: boolean) => ({ slug, name: slug, visible, is_group });
+  it.each([
+    { name: 'a tournament the site shows', rows: [row('shown', true, false)], want: ['shown'] },
+    { name: 'not one the site hides', rows: [row('hidden', false, false)], want: [] },
+    { name: 'not a group', rows: [row('group', true, true)], want: [] },
+  ])('offers $name', ({ rows, want }) => {
+    expect(timeoutTournaments(rows).map((t) => t.slug)).toEqual(want);
+  });
 });
