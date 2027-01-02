@@ -1,7 +1,8 @@
-/** A player's own blitz match: reading it, what its box says game by game and about best of 3 and a stepladder's opponent choice, its row in the pairings, and the requests that answer them. */
+/** A player's own blitz match: reading it, what its box says game by game, about best of 3, its agreed time and a stepladder's opponent choice, its row in the pairings, and the requests that answer them. */
 import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { bestOfScore, resultSummary, seededName, type BlitzPlayedGame, type BlitzResult } from '@ttac/shared/blitz';
+import { clockIn, formatInstant, formatTime } from '@ttac/shared/time';
 import { AccountApiError, change, failureMessage, type Done } from './account';
 import type { YourRow } from './blitz';
 
@@ -10,6 +11,7 @@ export type MyBlitz = components['schemas']['MyBlitz'];
 export type MyBlitzGame = components['schemas']['MyBlitzGame'];
 export type OpponentChoice = components['schemas']['BlitzOpponentChoice'];
 export type BestOfAction = components['schemas']['BlitzBestOfAction'];
+export type TimeAction = components['schemas']['BlitzTimeAction'];
 
 function url(base: string, path: string): string {
   return base.replace(/\/+$/, '') + path;
@@ -17,6 +19,12 @@ function url(base: string, path: string): string {
 
 function matchPath(slug: string, edition: string, id: number, end: string): string {
   return `/v1/me/blitz/${encodeURIComponent(slug)}/${encodeURIComponent(edition)}/matches/${id}/${end}`;
+}
+
+/** markBlitzSeen records that the signed-in player saw their blitz game, so their menu stops counting what they were told before; false when the api refused. */
+export async function markBlitzSeen(base: string, fetchFn: typeof fetch = fetch): Promise<boolean> {
+  const res = await fetchFn(`${base}/v1/me/blitz/seen`, { method: 'POST', credentials: 'include' });
+  return res.ok;
 }
 
 /** fetchMyBlitz returns the signed-in player's match in the edition's latest round (null for none); null when nobody is signed in. */
@@ -44,6 +52,34 @@ export function choiceText(c: OpponentChoice): string {
   if (chosen !== undefined) return tr('You chose {player}. You can change it until the organisers pair the next round.', { player: name(chosen) });
   const fallback = c.options[0];
   return tr('You join the next round, and as the higher seed you choose your opponent. If you do not choose before the organisers pair it, you meet {player}, the lowest seed left.', { player: fallback === undefined ? '' : name(fallback) });
+}
+
+/** answerTime proposes a time (a UTC instant) for the player's match with a message, or accepts the opponent's proposal of that time. */
+export function answerTime(base: string, slug: string, edition: string, id: number, answer: TimeAction, startsAt: string, message: string, fetchFn: typeof fetch = fetch): Promise<Done> {
+  const body = answer === 'propose' ? { answer, starts_at: startsAt, message } : { answer, starts_at: startsAt };
+  return change(fetchFn, base, 'POST', matchPath(slug, edition, id, 'time'), body);
+}
+
+/** whenText writes an instant on the player's clocks, labelled, and on the opponent's too when the browser reads their zone and its clocks differ. */
+function whenText(instant: string, zones: { mine: string; theirs: string }, opponent: string): string {
+  const mine = formatInstant(instant, zones.mine);
+  const theirs = clockIn(zones.theirs, instant);
+  const same = clockIn(zones.mine, instant);
+  if (theirs === null || (same !== null && same.day === theirs.day && same.clock === theirs.clock)) return mine;
+  return tr('{mine}, {theirs} for {opponent}', { mine, theirs: formatTime(instant, zones.theirs), opponent });
+}
+
+/** timeStatus says where the time of the player's match stands at now (ms): nothing proposed, a proposal waiting (theirs or the opponent's), one passed, or agreed; each time on the player's clocks (zones.mine) and the opponent's (zones.theirs). '' for a bye. */
+export function timeStatus(m: MyBlitzMatch, zones: { mine: string; theirs: string }, now: number): string {
+  if (m.b === null) return '';
+  const { theirs } = sides(m);
+  const t = m.time;
+  if (t === null) return m.time_actions.length === 0 ? '' : tr('No time agreed yet. Propose one to {opponent}.', { opponent: theirs });
+  const when = whenText(t.starts_at, zones, theirs);
+  if (t.agreed) return tr('Agreed: {when}. Either of you can propose another time.', { when });
+  if (t.proposed_by === m.me) return tr('You proposed {when}. {opponent} can accept it or propose another.', { when, opponent: theirs });
+  if (Date.parse(t.starts_at) <= now) return tr('{opponent} proposed {when}, which has passed: propose another.', { opponent: theirs, when });
+  return tr('{opponent} proposes {when}.', { opponent: theirs, when });
 }
 
 /** sides names the player and their opponent. */

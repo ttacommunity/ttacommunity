@@ -3,18 +3,19 @@ import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { formatInstant } from '@ttac/shared/time';
 import { counted } from '@ttac/shared/numbers';
-import { AccountApiError, change, failureMessage, type Done } from './account';
+import { AccountApiError, answered, change, failureMessage, type Done } from './account';
 
 export type SignUps = components['schemas']['SignUps'];
 export type MySignUp = components['schemas']['MySignUp'];
 
-/** SignUpBox is what the box shows: nothing, a wait while it asks, a sign-in note, a note to connect CGE first, the way to sign up (linked, or with a TTA username) or to join the waiting list, or where the player's sign-up stands. */
+/** SignUpBox is what the box shows: nothing, a wait while it asks, a sign-in note, a note to connect CGE first, the way to sign up (linked, or with a TTA username), to confirm a place taken on CGE, or to join the waiting list, or where the player's sign-up stands. */
 export type SignUpBox =
   | { kind: 'hidden' }
   | { kind: 'checking' }
   | { kind: 'sign-in' }
   | { kind: 'connect-cge' }
   | { kind: 'enter' }
+  | { kind: 'confirm' }
   | { kind: 'join-list' }
   | { kind: 'give-name' }
   | { kind: 'entered'; canWithdraw: boolean }
@@ -31,6 +32,7 @@ export function signUpBox(s: SignUps, paired: boolean, mine: MySignUp | null | u
   if (mine.status === 'entered') return { kind: 'entered', canWithdraw: !paired };
   if (!mine.cge) return { kind: 'connect-cge' };
   if (!mine.linked) return { kind: 'give-name' };
+  if (s.cge) return { kind: 'confirm' };
   return s.state === 'waiting' ? { kind: 'join-list' } : { kind: 'enter' };
 }
 
@@ -44,11 +46,11 @@ export function countLine(entered: number, s: SignUps): string {
   return waiting === 0 ? `${players}.` : tr('{players}, and {waiting} waiting for their account to be linked.', { players, waiting });
 }
 
-/** closesLine says when sign-ups stop taking entries, at the player limit or the closing time in the viewer's zone, named; once they are full, that sign-ups join the waiting list. Null once they are closed. */
+/** closesLine says when sign-ups stop taking entries, at the player limit (none from CGE, whose places decide) or the closing time in the viewer's zone, named; once they are full, that sign-ups join the waiting list. Null once they are closed. */
 export function closesLine(s: SignUps, zone: string): string | null {
   if (s.state === 'waiting') return tr('Sign-ups are full: players who sign up now join the waiting list, and take a place in turn when one comes free.');
   if (s.state === 'closed') return null;
-  if (s.limit !== null) {
+  if (s.limit !== null && !s.cge) {
     const limit = counted(s.limit, 'player');
     return s.closes_at === null
       ? tr('Sign-ups close at {limit}, or when round 1 is paired. After that, players join the waiting list.', { limit })
@@ -72,6 +74,25 @@ export async function fetchMySignUp(base: string, slug: string, season: string, 
 /** signUp signs the player up: a linked one with no name (null), an unlinked one under their TTA username. */
 export function signUp(base: string, slug: string, season: string, name: string | null, fetchFn: typeof fetch = fetch): Promise<Done> {
   return change(fetchFn, base, 'PUT', path(slug, season), name === null ? {} : { tta_name: name.trim() });
+}
+
+/** CGE_ANSWERS say why confirming a place gave none, by what CGE has of the player. */
+const CGE_ANSWERS: Record<NonNullable<MySignUp['cge_answer']>, () => string> = {
+  requested: () => tr('The organisers have not accepted you in this tournament on CGE yet. Confirm your place again once they have.'),
+  invited: () => tr('CGE has invited you to this tournament: accept the invitation in the TTA app, then confirm your place again.'),
+  none: () => tr('CGE does not have you in this tournament: join it in the TTA app first, then confirm your place.'),
+  unread: () => tr('We have not read this tournament from CGE yet. Try again in a little while.'),
+};
+
+/** Confirmed is how confirming a place went: entered, or on the waiting list; or refused, with why. */
+export type Confirmed = { ok: true; waiting: boolean } | { ok: false; message: string };
+
+/** confirmPlace confirms the place the player took on CGE, done once they are entered or on the waiting list; otherwise refused, saying what CGE has of them. */
+export async function confirmPlace(base: string, slug: string, season: string, fetchFn: typeof fetch = fetch): Promise<Confirmed> {
+  const got = await answered<MySignUp>(fetchFn, base, 'PUT', path(slug, season), {});
+  if (!got.ok) return got;
+  const why = got.answer?.cge_answer;
+  return why === undefined ? { ok: true, waiting: got.answer?.status === 'waiting' } : { ok: false, message: CGE_ANSWERS[why]() };
 }
 
 /** withdraw takes the player out, off the waiting list, or their sign-up waiting for a link. */

@@ -1,0 +1,10 @@
+---
+/** The page a blitz email's unsubscribe link opens; the token stays in the fragment, which no server sees. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import UnsubscribePage from '../../../components/UnsubscribePage';
+import '../../../components/HallOfFame.css';
+---
+<SiteLayout title="Stop blitz emails | Through the Ages community" description="Stop the emails about your blitz games.">
+  <UnsubscribePage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

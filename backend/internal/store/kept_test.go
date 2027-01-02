@@ -28,9 +28,14 @@ var keptColumns = map[string]string{
 	"accounts.news_seen_at":               "omitted: when the player last opened the news page",
 	"accounts.banner_dismissed":           "omitted: the news banner the player last closed",
 	"accounts.pulse_achievements_seen_at": "omitted: when the player last checked their Pulse achievements",
+	"accounts.blitz_seen_at":              "omitted: when the player last saw their blitz game",
 	"accounts.rating_decimals":            "shown: leaderboard rating decimals chosen by the player",
 	"accounts.rating_delta":               "shown: leaderboard rating delta window chosen by the player",
 	"accounts.language":                   "shown: the language the player chose for the site and what we send them",
+	"accounts.blitz_email":                "shown: whether their blitz games are told by email",
+	"accounts.blitz_discord":              "shown: whether their blitz games are told by a Discord message",
+	"accounts.blitz_push":                 "shown: whether their blitz games are told on their devices",
+	"accounts.unsubscribe_token":          "omitted: the secret an email's unsubscribe link carries, which only turns blitz emails off",
 	"news_dismissals.account_id":          "omitted: the account that dismissed the item, theirs",
 	"news_dismissals.news_id":             "omitted: the item dismissed, news for everyone",
 	"logins.login_id":                     "omitted: our own number for the way in",
@@ -94,6 +99,7 @@ var keptColumns = map[string]string{
 	"notification_outbox.youtube_stream_id":    "omitted: the public YouTube stream it tells a Discord channel of",
 	"notification_outbox.published_run_id":     "omitted: the published run whose news it tells",
 	"notification_outbox.round_id":             "omitted: the published blitz round whose games it tells",
+	"notification_outbox.member_id":            "omitted: the player whose withdrawal it tells organisers of, deleted once posted",
 	"notification_outbox.round_pairs":          "omitted: that round's games, by entrant, to post each once",
 	"notification_outbox.edition_id":           "omitted: the blitz edition whose podium or open sign-ups it tells",
 	"notification_outbox.endpoint_id":          "omitted: the one admin endpoint a blitz reminder is for",
@@ -272,7 +278,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 
 		k := keptBy(t, p, b.n("discord"))
 		linked := signInAt
-		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true, RatingDelta: "none"}, k.Account); diff != "" {
+		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true, RatingDelta: "none", Blitz: BlitzNotifications{Push: true}}, k.Account); diff != "" {
 			t.Errorf("account (-want +got):\n%s", diff)
 		}
 		wantLogins := []KeptLogin{
@@ -319,7 +325,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 			t.Fatalf("SetOwnDetails: %v", err)
 		}
 		k := keptBy(t, p, b.n("discord"))
-		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true, RatingDelta: "none"}, k.Account); diff != "" {
+		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true, RatingDelta: "none", Blitz: BlitzNotifications{Push: true}}, k.Account); diff != "" {
 			t.Errorf("account (-want +got):\n%s", diff)
 		}
 		if k.Member != nil {

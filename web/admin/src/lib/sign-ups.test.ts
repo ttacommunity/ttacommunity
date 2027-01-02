@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { canAccept, limitOf, openBlocker, pendingNote, signUpsSummary, waitingNote, type PendingSignUp, type SignUps, type WaitingPlayer } from './sign-ups';
+import { canAccept, limitOf, openBlocker, pendingNote, signUpsSummary, unconfirmedStatus, unconfirmedSummary, waitingNote, type PendingSignUp, type SignUps, type WaitingPlayer } from './sign-ups';
 
 const ZONE = 'Australia/Sydney';
-const state = (extra: Partial<SignUps> = {}): SignUps => ({ open: false, closes_at: null, limit: null, state: 'closed', taking: false, waiting: 0, waiting_list: 0, ...extra });
+const state = (extra: Partial<SignUps> = {}): SignUps => ({ open: false, closes_at: null, limit: null, state: 'closed', taking: false, waiting: 0, waiting_list: 0, cge: false, ...extra });
 
 describe('signUpsSummary', () => {
   it.each([
@@ -19,6 +19,9 @@ describe('signUpsSummary', () => {
     ['full', state({ open: true, state: 'waiting', limit: 32 }),
       "Full at 32 players: players who sign up join the waiting list, until three days before round 1's deadline (until round 2 is paired when round 1 has none)."],
     ['past the swap cutoff', state({ open: true, limit: 32 }), "Open, but taking no one: three days before round 1's deadline has passed, or round 2 is paired."],
+    ['open, from CGE, its limit not used', state({ open: true, state: 'entering', taking: true, limit: 32, cge: true }),
+      "Open: players who joined the CGE tournament confirm their place on the site until round 1 is paired. CGE decides who has a place: joined enters them, waiting puts them on the waiting list."],
+    ['closed, from CGE', state({ cge: true, limit: 32 }), 'Closed.'],
   ])('%s', (_name, s, want) => {
     expect(signUpsSummary(s, ZONE)).toBe(want);
   });
@@ -30,6 +33,29 @@ describe('limitOf', () => {
     ['a number', ' 32 ', 32],
   ])('%s', (_name, text, want) => {
     expect(limitOf(text)).toBe(want);
+  });
+});
+
+describe('unconfirmedSummary', () => {
+  const players = (signIn: number, not: number) => [
+    ...Array.from({ length: signIn }, (_, i) => ({ login: `in${i}`, signs_in: true })),
+    ...Array.from({ length: not }, (_, i) => ({ login: `out${i}`, signs_in: false })),
+  ];
+  it.each([
+    ['some signing in here', players(3, 253), '256 players joined on CGE without confirming their place here: none is paired until they do. 3 sign in here with that CGE account.'],
+    ['one signing in here', players(1, 11), '12 players joined on CGE without confirming their place here: none is paired until they do. 1 signs in here with that CGE account.'],
+    ['one, not signing in', players(0, 1), '1 player joined on CGE without confirming their place here: none is paired until they do. None signs in here with that CGE account.'],
+  ])('%s', (_name, list, want) => {
+    expect(unconfirmedSummary(list)).toBe(want);
+  });
+});
+
+describe('unconfirmedStatus', () => {
+  it.each([
+    ['signing in here with that CGE account', true, { label: 'Signed in', tone: 'gold' }],
+    ['not signing in here', false, { label: 'Not signed in', tone: 'muted' }],
+  ])('%s', (_name, signsIn, want) => {
+    expect(unconfirmedStatus({ login: 'Ivy', signs_in: signsIn })).toEqual(want);
   });
 });
 

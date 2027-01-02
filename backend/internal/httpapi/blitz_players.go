@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
+	"unicode/utf8"
 
 	"ttacommunity/backend/internal/blitz"
 	"ttacommunity/backend/internal/store"
@@ -48,7 +50,8 @@ func myBlitzMatch(ed store.BlitzEdition, member int64) *MyBlitzMatch {
 			continue
 		}
 		out := &MyBlitzMatch{Id: m.ID, Round: r.Number, A: names[m.A], Me: MatchSide(me), Result: blitzResult(m), Ruled: m.Ruling != "",
-			BestOf: m.BestOf, BestOfOffered: r.BestOf == 3, BestOfActions: []BlitzBestOfAction{}, Games: make([]MyBlitzGame, len(m.Games))}
+			BestOf: m.BestOf, BestOfOffered: r.BestOf == 3, BestOfActions: []BlitzBestOfAction{}, TimeActions: []BlitzTimeAction{},
+			Games: make([]MyBlitzGame, len(m.Games))}
 		if m.B != nil {
 			out.B = new(names[*m.B])
 		}
@@ -100,8 +103,34 @@ func (s *server) GetMyBlitzMatch(ctx context.Context, req GetMyBlitzMatchRequest
 			return nil, err
 		}
 		body.Match.Cge = myBlitzCGE(g, string(body.Match.Me))
+		hash, _ := ctx.Value(sessionKey{}).([]byte)
+		t, err := s.signIns.BlitzMatchTime(ctx, hash, body.Match.Id, s.now())
+		if err != nil {
+			return nil, err
+		}
+		withMatchTime(body.Match, ed, t, s.now())
 	}
 	return GetMyBlitzMatch200JSONResponse{Body: body, Headers: GetMyBlitzMatch200ResponseHeaders{CacheControl: cacheNone}}, nil
+}
+
+// withMatchTime sets on m, the player's match in ed, its latest proposed time t (nil for none) and what they may do
+// about it at now.
+func withMatchTime(m *MyBlitzMatch, ed store.BlitzEdition, t *store.BlitzMatchTime, now time.Time) {
+	state := blitz.TimeMatch{Me: string(m.Me), Decided: m.Result != nil, Bye: m.B == nil,
+		Closed: ed.PairedRound != nil && *ed.PairedRound > m.Round}
+	if t != nil {
+		side := ""
+		for _, x := range ed.Rounds[len(ed.Rounds)-1].Matches {
+			if x.ID == m.Id {
+				side = sideOf(x, &t.ProposedBy)
+			}
+		}
+		state.ProposedBy, state.StartsAt, state.Agreed = side, t.StartsAt, t.AgreedAt != nil
+		m.Time = &MyBlitzMatchTime{ProposedBy: MatchSide(side), StartsAt: t.StartsAt, Message: t.Message, Agreed: t.AgreedAt != nil}
+	}
+	for _, a := range blitz.TimeActions(state, now) {
+		m.TimeActions = append(m.TimeActions, BlitzTimeAction(a))
+	}
 }
 
 // blitzRefusal is the status and message for a player's refused answer to best of 3, ready or choice of opponent; 0 for an error that
@@ -119,11 +148,13 @@ func blitzRefusal(err error) (int, string) {
 		return http.StatusNotFound, "no such blitz edition"
 	case errors.Is(err, store.ErrNoBlitzMatch):
 		return http.StatusNotFound, "no such match"
-	case errors.Is(err, store.ErrBadBlitzBestOf), errors.Is(err, store.ErrBadBlitzChoice):
+	case errors.Is(err, store.ErrBadBlitzBestOf), errors.Is(err, store.ErrBadBlitzChoice), errors.Is(err, store.ErrBadBlitzTime),
+		errors.Is(err, store.ErrBlitzTimePast):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, store.ErrBlitzRoundClosed), errors.Is(err, store.ErrBlitzGameNotNeeded),
 		errors.Is(err, store.ErrBlitzBestOfNotOffered), errors.Is(err, store.ErrBlitzBestOfClosed),
-		errors.Is(err, store.ErrBlitzGameStarted), errors.Is(err, store.ErrBlitzChoiceEarly):
+		errors.Is(err, store.ErrBlitzGameStarted), errors.Is(err, store.ErrBlitzChoiceEarly),
+		errors.Is(err, store.ErrBlitzTimeDecided), errors.Is(err, store.ErrBlitzTimeChanged):
 		return http.StatusConflict, err.Error()
 	}
 	return 0, ""
@@ -155,5 +186,37 @@ func (s *server) PostMyBlitzBestOf(ctx context.Context, req PostMyBlitzBestOfReq
 		return PostMyBlitzBestOf404JSONResponse{notFound404(msg)}, nil
 	default:
 		return PostMyBlitzBestOf409JSONResponse{conflict409(msg)}, nil
+	}
+}
+
+func (s *server) PostMyBlitzTime(ctx context.Context, req PostMyBlitzTimeRequestObject) (PostMyBlitzTimeResponseObject, error) {
+	if req.Body == nil || !req.Body.Answer.Valid() || req.Body.StartsAt.IsZero() {
+		return PostMyBlitzTime400JSONResponse{badRequest400("the answer: propose or accept, with starts_at")}, nil
+	}
+	message := ""
+	if req.Body.Message != nil {
+		message = *req.Body.Message
+	}
+	if !utf8.ValidString(message) || utf8.RuneCountInString(message) > store.MaxBlitzTimeMessage {
+		return PostMyBlitzTime400JSONResponse{badRequest400(store.ErrBadBlitzTime.Error())}, nil
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.SetBlitzMatchTime(ctx, hash, req.Tournament, req.Edition, req.Match, string(req.Body.Answer), req.Body.StartsAt.UTC(), message, s.now())
+	switch code, msg := blitzRefusal(err); code {
+	case 0:
+		if err != nil {
+			return nil, err
+		}
+		return PostMyBlitzTime204Response{}, nil
+	case http.StatusBadRequest:
+		return PostMyBlitzTime400JSONResponse{badRequest400(msg)}, nil
+	case http.StatusUnauthorized:
+		return PostMyBlitzTime401JSONResponse{signedOut401(msg)}, nil
+	case http.StatusForbidden:
+		return PostMyBlitzTime403JSONResponse{NotYourMatchJSONResponse{Error: msg}}, nil
+	case http.StatusNotFound:
+		return PostMyBlitzTime404JSONResponse{notFound404(msg)}, nil
+	default:
+		return PostMyBlitzTime409JSONResponse{conflict409(msg)}, nil
 	}
 }

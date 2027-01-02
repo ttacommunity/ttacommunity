@@ -8,7 +8,7 @@ import { loadOf, type AdminTournamentRow } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
 import { saveFile } from '../lib/save-file';
 import { tournamentParam, type SignUps } from '../lib/cge-sign-ups';
-import { BLANK, DEALS, MAX_PLAYERS, orderings, seedingBody, sizeText, stageOf, stagesTakingPlayers, type Seeding, type SeedingForm, type SignUpStage } from '../lib/seeding';
+import { BLANK, DEALS, MAX_PLAYERS, orderings, seedingBody, sizeText, stageOf, stagesTakingPlayers, timeoutTournaments, type Seeding, type SeedingForm, type SignUpStage } from '../lib/seeding';
 import AdminCard from './AdminCard';
 import { LoadNotice } from './Notice';
 import SaveBar from './SaveBar';
@@ -160,13 +160,11 @@ function TimeoutsPick({ tournament, onChange }: { tournament: string; onChange: 
         <select className="input-antique" value={tournament} onChange={(e) => onChange(e.target.value)}>
           <option value="">No tournament</option>
           {tournaments.kind === 'ready' &&
-            tournaments.data
-              .filter((t) => !t.is_group)
-              .map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.name}
-                </option>
-              ))}
+            timeoutTournaments(tournaments.data).map((t) => (
+              <option key={t.slug} value={t.slug}>
+                {t.name}
+              </option>
+            ))}
         </select>
       </label>
       {tournaments.kind === 'error' && <LoadNotice message={tournaments.message} />}

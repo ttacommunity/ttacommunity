@@ -32,6 +32,7 @@ import (
 	"ttacommunity/backend/internal/discordcommands"
 	"ttacommunity/backend/internal/enginejob"
 	"ttacommunity/backend/internal/httpapi"
+	"ttacommunity/backend/internal/messages"
 	"ttacommunity/backend/internal/metrics"
 	"ttacommunity/backend/internal/movies"
 	"ttacommunity/backend/internal/notify"
@@ -148,6 +149,7 @@ func main() {
 	go runPulseLoop(ctx, admins.AdminStore, pulseGames, pulseDM, pushSender, signIns.SiteOrigin(), log)
 	go runNewsPushLoop(ctx, admins.AdminStore, pushSender, log)
 	go runBlitzGames(ctx, admins.AdminStore, pulseGames, pulseDM, pushSender, signIns.SiteOrigin(), log)
+	go runBlitzTimeNotices(ctx, admins.AdminStore, signIns.email.send, pulseDM, pushSender, signIns.SiteOrigin(), os.Getenv("API_ORIGIN"), log)
 	if os.Getenv("EMAIL_DEV_MAIL") != "" {
 		log.Warn("email sign-in prints its links for local development (EMAIL_DEV_MAIL)")
 	}
@@ -231,7 +233,18 @@ func main() {
 	serveMetrics(ctx, os.Getenv("METRICS_ADDR"), reg, log)
 	go httpapi.FinishDeletes(ctx, admins, log)
 	parser := cardvision.New(cardsGemini(os.Getenv))
-	if err := httpapi.Serve(ctx, ln, httpapi.NewMux(ratings, admins, signIns, discord, hub, twitchHub, visits, images, log, reg, time.Now, httpapi.WithCardParser(parser)), log); err != nil {
+	opts := []httpapi.Option{httpapi.WithCardParser(parser)}
+	stages, err := openBlitzStages(os.Getenv, admins.AdminStore)
+	if err != nil {
+		log.Error("confirming blitz places", "err", err)
+		os.Exit(1)
+	}
+	if stages != nil {
+		opts = append(opts, httpapi.WithCGEStages(stages))
+	} else {
+		log.Info("confirming a blitz place goes by the daily read of CGE: CGE_CLIENT_ID and CGE_CLIENT_SECRET are not set")
+	}
+	if err := httpapi.Serve(ctx, ln, httpapi.NewMux(ratings, admins, signIns, discord, hub, twitchHub, visits, images, log, reg, time.Now, opts...), log); err != nil {
 		log.Error("api stopped", "err", err)
 		os.Exit(1)
 	}
@@ -614,9 +627,9 @@ func (d signInDeps) VerifyTurnstile(ctx context.Context, token string) error {
 	return d.email.verify.Verify(ctx, token, "email-signin")
 }
 
-// SendSignInLink emails link to address.
-func (d signInDeps) SendSignInLink(ctx context.Context, address, link string) error {
-	return d.email.send(ctx, signInMail(address, link, d.email.support))
+// SendSignInLink emails link to address, in lang.
+func (d signInDeps) SendSignInLink(ctx context.Context, address, link string, lang messages.Lang) error {
+	return d.email.send(ctx, signInMail(address, link, d.email.support, lang))
 }
 
 // SiteOrigin is the site's origin: the only one players' requests may come from, and where sign-in returns.

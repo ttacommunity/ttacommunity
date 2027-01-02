@@ -135,7 +135,7 @@
   margin-bottom: 1rem;
 }
 
-/* The Notifications tab's groups: this device, News, and TTA Pulse and blitz. */
+/* The Notifications tab's groups: this device, News, TTA Pulse and blitz. */
 .account-notice-group + .account-notice-group {
   margin-top: 2rem;
 }

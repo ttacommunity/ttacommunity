@@ -2,7 +2,7 @@
 import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { pointsText, matchTitle, resultTag, roundTitle, seededName, turnMark, type BlitzFormat, type PairingMethod, type PairingMethods, methodText, orderLabel, ranksFixedBy, roundLine, type PairingOrder } from '@ttac/shared/blitz';
-import { formatInstant } from '@ttac/shared/time';
+import { formatInstant, formatTime } from '@ttac/shared/time';
 import { outcomeNote } from './catalogue-view';
 import { pageOf, type GameRow, type GameSeat, type GamesColumn } from './games-table';
 import { sortRows, type Sort, type SortColumns } from '@ttac/shared/sort';
@@ -89,6 +89,11 @@ function playedTag(m: BlitzMatch, g: BlitzGame['game'] | null): string {
   return tag === '' && g !== null ? tr('Finished') : tag;
 }
 
+/** agreedTag tags a match to be played with the time its players agreed, on zone's clocks. */
+function agreedTag(at: string, zone: string): string {
+  return tr('To be played: {time}', { time: formatTime(at, zone) });
+}
+
 /** liveTag tags a match's game on CGE: starting, or in progress with its Age once CGE says. */
 function liveTag(live: NonNullable<BlitzMatch['live']>): string {
   if (live.state === 'starting') return tr('Starting');
@@ -103,7 +108,7 @@ export function blitzGames(rounds: readonly BlitzRound[], format: BlitzFormat, f
     .flatMap((r) => r.matches.flatMap((m, i) => gamesOf(m).map((g) => ({ r, m, i, g }))))
     .filter(({ m, g }) => (filter.player === '' || m.a === filter.player || m.b === filter.player) && (!filter.coded || coded(g)));
   const rows = sortRows(kept, BLITZ_GAME_COLUMNS, sort).map(({ r, m, i, g }) => {
-    const row = blitzRow(r.number, i + 1, m, g, format, day);
+    const row = blitzRow(r.number, i + 1, m, g, format, day, zone);
     return you !== null && r.number === you.round && m.a === you.sideA ? { ...row, you: you.label } : row;
   });
   return { ...pageOf(rows, filter.page), games: kept.filter(({ m }) => m.b !== null).length, coded: kept.filter(({ g }) => coded(g)).length };
@@ -143,8 +148,8 @@ function bestOfTag(m: BlitzMatch, game: BlitzGame): string {
   return tr('Best of 3: {player} wins {score}', { player: winner, score });
 }
 
-/** blitzRow is match number n of a round, or one of its games, as a games-table row: the match named by its round and place in the bracket, the game by its number in the match; rated players linked with their ratings, seeds in the knockout, and each player's turn in a played game. */
-function blitzRow(round: number, n: number, m: BlitzMatch, game: BlitzGame | null, format: BlitzFormat, day: Intl.DateTimeFormat): GameRow {
+/** blitzRow is match number n of a round, or one of its games, as a games-table row: the match named by its round and place in the bracket, the game by its number in the match, a match to be played with its agreed time on zone's clocks; rated players linked with their ratings, seeds in the knockout, and each player's turn in a played game. */
+function blitzRow(round: number, n: number, m: BlitzMatch, game: BlitzGame | null, format: BlitzFormat, day: Intl.DateTimeFormat, zone: string): GameRow {
   const g = game?.game ?? null;
   const bestOf = m.best_of === 3 && game !== null;
   const live = game === null && m.live !== null ? m.live : null;
@@ -162,7 +167,7 @@ function blitzRow(round: number, n: number, m: BlitzMatch, game: BlitzGame | nul
     date: g === null ? '' : day.format(new Date(g.finished_at)),
     context: matchTitle(round, format, m),
     where: tr('Game {number}', { number: game?.number ?? live?.number ?? 1 }),
-    tag: live !== null ? liveTag(live) : bestOf ? bestOfTag(m, game) : playedTag(m, g),
+    tag: live !== null ? liveTag(live) : bestOf ? bestOfTag(m, game) : game === null && m.result === null && m.agreed_time !== null ? agreedTag(m.agreed_time, zone) : playedTag(m, g),
     unplayed: m.b === null || (m.result !== null && g === null),
     seats,
     code: live !== null || g === null || g.share_code === '' ? null : g.share_code,

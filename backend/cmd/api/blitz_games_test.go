@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"ttacommunity/backend/internal/store"
@@ -26,6 +27,23 @@ func TestABlitzGamesStartingAlertNamesTheGameAndLinksItsEdition(t *testing.T) {
 				t.Errorf("blitzStarting = %q, %q, %q\nwant %q, %q, %q", dm, body, path, tt.dm, tt.body, tt.pagePath)
 			}
 		})
+	}
+}
+
+func TestABlitzAlertIsInThePlayersLanguage(t *testing.T) {
+	al := store.BlitzAlert{Slug: "us_open", Name: "US Open", Edition: "2026", Round: 3, Game: 2, Opponent: "Bob_*1*", Minutes: 5, Language: "fr"}
+	dm, body, path := blitzOpponentReady(al, "https://site.example.test")
+	starting, _, _ := blitzStarting(al, "https://site.example.test")
+	for _, tc := range []struct{ what, text, want string }{
+		{"the ready message", dm, `Bob\_\*1\* est prêt pour votre partie de blitz : US Open 2026, ronde 3, partie 2.`},
+		{"its link, to the French page", dm, "https://site.example.test/fr/blitz/?t=us_open&e=2026"},
+		{"the ready notice", body, "Bob_*1* est prêt : US Open 2026, ronde 3, partie 2. Dites que vous êtes prêt dans les 5 minutes"},
+		{"the notice's page", path, "/fr/blitz/?t=us_open&e=2026"},
+		{"the starting message", starting, "Votre partie de blitz commence : US Open 2026, ronde 3, partie 2."},
+	} {
+		if !strings.Contains(tc.text, tc.want) {
+			t.Errorf("%s = %q, want it to hold %q", tc.what, tc.text, tc.want)
+		}
 	}
 }
 

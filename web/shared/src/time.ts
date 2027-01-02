@@ -86,3 +86,26 @@ export function todayIn(zone: string, now: Date, browser = viewerZone()): string
   const at = now.toISOString();
   return (clockIn(zone, at) ?? clockOrUtc(browser, at)).day;
 }
+
+/** localInput writes an instant on zone's clocks as a datetime-local input holds it (YYYY-MM-DDTHH:MM), on UTC's for a zone the browser cannot read. */
+export function localInput(instant: string, zone: string): string {
+  const { day, clock } = clockOrUtc(zone, instant);
+  return `${day}T${clock}`;
+}
+
+const LOCAL_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+/** instantAt reads a datetime-local value (YYYY-MM-DDTHH:MM) on zone's clocks, on UTC's for a zone the browser cannot read, as a UTC ISO instant. Throws RangeError for a value that is not one. */
+export function instantAt(local: string, zone: string): string {
+  const m = LOCAL_INPUT.exec(local);
+  if (m === null) throw new RangeError(`not a local time: ${local}`);
+  const wanted = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  const onClocks = (at: number) => {
+    const { day, clock } = clockOrUtc(zone, new Date(at).toISOString());
+    return Date.parse(`${day}T${clock}:00Z`);
+  };
+  // Two steps find the offset on the day itself, across a change of the clocks.
+  let at = wanted - (onClocks(wanted) - wanted);
+  at = wanted - (onClocks(at) - at);
+  return new Date(at).toISOString();
+}

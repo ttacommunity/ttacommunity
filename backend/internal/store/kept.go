@@ -57,6 +57,7 @@ type KeptAccount struct {
 	RatingDecimals int
 	RatingDelta    string
 	Language       string
+	Blitz          BlitzNotifications
 }
 
 // KeptLogin is a way in: its provider, its id for the player there (an email login's is the address), its names,
@@ -102,11 +103,12 @@ func (s *PlayerStore) KeptData(ctx context.Context, tokenHash []byte, now time.T
 		var country, zone, linkedHow *string
 		err := tx.QueryRow(ctx, `
 			SELECT a.account_id, a.created_at, a.country_code, a.zone, a.linked_how, a.linked_at, a.auto_link,
-				a.rating_decimals, a.rating_delta, coalesce(a.language, '')
+				a.rating_decimals, a.rating_delta, coalesce(a.language, ''), a.blitz_email, a.blitz_discord, a.blitz_push
 			FROM player_sessions s JOIN logins l USING (login_id) JOIN accounts a USING (account_id)
 			WHERE s.token_hash = $1 AND s.expires_at > $2`, tokenHash, now).
 			Scan(&account, &k.Account.CreatedAt, &country, &zone, &linkedHow, &k.Account.LinkedAt, &k.Account.AutoLink,
-				&k.Account.RatingDecimals, &k.Account.RatingDelta, &k.Account.Language)
+				&k.Account.RatingDecimals, &k.Account.RatingDelta, &k.Account.Language,
+				&k.Account.Blitz.Email, &k.Account.Blitz.Discord, &k.Account.Blitz.Push)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoSession
 		}

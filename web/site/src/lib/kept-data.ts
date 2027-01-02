@@ -119,6 +119,9 @@ function accountFacts(a: MyData['account'], when: (instant: string) => string, c
     fact('rating_decimals', tr('Rating decimals'), a.rating_decimals === 1 ? tr('1 decimal') : tr('Whole numbers')),
     fact('rating_delta', tr('Rating deltas'), a.rating_delta === 'none' ? tr('Off') : a.rating_delta),
     fact('language', tr('Language'), a.language === null ? tr('Not chosen') : (LANGUAGES.find((l) => l.code === a.language)?.name ?? a.language)),
+    fact('blitz_email', tr('Blitz games by email'), a.blitz_email ? tr('On') : tr('Off')),
+    fact('blitz_discord', tr('Blitz games as a Discord message'), a.blitz_discord ? tr('On') : tr('Off')),
+    fact('blitz_push', tr('Blitz games to my devices'), a.blitz_push ? tr('On') : tr('Off')),
   ];
   // Once linked, the country and zone given before moved to the player record.
   if (a.linked_how === null || a.country !== null) facts.push(fact('country', tr('Country you gave'), a.country === null ? tr('None given') : countryName(a.country)));

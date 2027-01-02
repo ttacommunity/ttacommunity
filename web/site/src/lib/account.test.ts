@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   meToOffer,
+  menuWaiting,
   accountHref,
   accountTab,
   signInReturn,
@@ -108,6 +109,21 @@ describe('showsAdminLink', () => {
     ['an organiser', { ...base, admin_role: 'organiser' as const }, true],
   ])('%s', (_name, me, want) => {
     expect(showsAdminLink(me)).toBe(want);
+  });
+});
+
+describe('menuWaiting', () => {
+  const blitz = (count: number) => ({ count, tournament: 'cup', edition: '2027' });
+  it.each([
+    ['nothing waits: no list', { ...base, member: ann }, []],
+    ['a blitz notice not seen: it, leading to the game', { ...base, member: ann, unseen_blitz: blitz(1) }, [['New in your blitz game', '/blitz/?t=cup&e=2027#your-game', 1]]],
+    ['blitz notices all seen: nothing', { ...base, member: ann, unseen_blitz: blitz(0) }, []],
+    ['Pulse achievements and blitz notices: both, Pulse first', { ...base, member: ann, unseen_pulse_achievements: 2, unseen_blitz: blitz(3) }, [['New Pulse achievements', '/ratings/player/?name=Ann&ranking=pulse#pulse-achievements', 2], ['New in your blitz game', '/blitz/?t=cup&e=2027#your-game', 3]]],
+    ['Pulse achievements of a member who has not played: not listed', { ...base, member: { ...ann, player: '' }, unseen_pulse_achievements: 2 }, []],
+  ])('%s', (_name, me, want) => {
+    const got = menuWaiting(me);
+    expect(got?.entries.map((e) => [e.label, e.href, e.count]) ?? []).toEqual(want);
+    expect(got?.total ?? 0).toBe(want.reduce((n, [, , c]) => n + (c as number), 0));
   });
 });
 
@@ -398,7 +414,7 @@ describe('the changes a player makes', () => {
     ['saving display preferences', (f: typeof fetch) => saveDisplayPreferences('https://api.example', { rating_decimals: 1, rating_delta: 'month' }, f), 'PATCH', '/v1/me/preferences', { rating_decimals: 1, rating_delta: 'month' }],
     ['signing out', (f: typeof fetch) => signOut('https://api.example', f), 'POST', '/v1/auth/sign-out', undefined],
     ['deleting their account', (f: typeof fetch) => deleteAccount('https://api.example', f), 'DELETE', '/v1/me', undefined],
-    ['adding an email', (f: typeof fetch) => addEmail('https://api.example', ' Player@example.test ', f), 'POST', '/v1/me/logins/email', { email: 'Player@example.test' }],
+    ['adding an email', (f: typeof fetch) => addEmail('https://api.example', ' Player@example.test ', 'zh-Hans', f), 'POST', '/v1/me/logins/email', { email: 'Player@example.test', language: 'zh-Hans' }],
     ['removing a way in', (f: typeof fetch) => removeWayIn('https://api.example', 'discord', f), 'DELETE', '/v1/me/logins/discord', undefined],
   ])('%s sends credentials and JSON', async (_name, call, method, path, body) => {
     const { calls, fetchFn } = recorded(204, null);

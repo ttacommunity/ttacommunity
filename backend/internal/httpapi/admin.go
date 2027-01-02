@@ -278,6 +278,7 @@ type BlitzAdmin interface {
 	AcceptSignUp(ctx context.Context, slug, edition string, id int64, now time.Time) error
 	RemoveSignUp(ctx context.Context, slug, edition string, id int64) error
 	WaitingList(ctx context.Context, slug, edition string) ([]store.WaitingPlayer, error)
+	UnconfirmedOnCGE(ctx context.Context, slug, edition string) ([]store.UnconfirmedPlayer, error)
 	RemoveFromWaitingList(ctx context.Context, slug, edition string, member int64) error
 	SwapInWaiting(ctx context.Context, slug, edition string, out, member int64, now time.Time) error
 	// SkipBlitzRound has an entrant sit out the next Swiss round and returns its number; UnskipBlitzRound undoes a
@@ -314,6 +315,10 @@ type BlitzAdmin interface {
 	SetBlitzPoints(ctx context.Context, slug, edition string, points blitz.Scoring) error
 	// SetBlitzThreadText replaces what the edition's thread messages say; ResetBlitzThreadText puts back the default.
 	SetBlitzThreadText(ctx context.Context, slug, edition string, t store.BlitzThreadText) error
+	// BlitzCGEChoices returns the CGE tournament the edition takes its players from (nil for none) and the ones it can
+	// take; LinkBlitzCGE links it to one of them, or to none.
+	BlitzCGEChoices(ctx context.Context, slug, edition string) (*int, []store.CGEChoice, error)
+	LinkBlitzCGE(ctx context.Context, slug, edition string, cge *int) error
 	ResetBlitzThreadText(ctx context.Context, slug, edition string) error
 	// SetBlitzPairing sets how the edition's Swiss rounds are paired.
 	SetBlitzPairing(ctx context.Context, slug, edition string, p store.BlitzPairing) error

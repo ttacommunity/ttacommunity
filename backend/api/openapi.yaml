@@ -3201,6 +3201,107 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotFromSite"
+  /v1/me/blitz/notifications:
+    get:
+      operationId: getMyBlitzNotifications
+      tags: [players]
+      summary: How you hear of your blitz games
+      description: |
+        Your switches for your blitz games: an email to your email sign-in
+        (on until you turn it off), a Discord message from our bot, and your
+        devices. They cover an opponent ready, a game starting, your
+        opponent's proposal or acceptance of a time, and your turn to choose
+        an opponent.
+      responses:
+        "200":
+          description: Your switches
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlitzNotifications"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+    patch:
+      operationId: patchMyBlitzNotifications
+      tags: [players]
+      summary: Change how you hear of your blitz games
+      description: |
+        A switch left out stays as it is; at least one is required. The Origin
+        must be the site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzNotificationsChange"
+      responses:
+        "200":
+          description: Saved, as they now are
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlitzNotifications"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotFromSite"
+  /v1/auth/email/unsubscribe:
+    post:
+      operationId: unsubscribeBlitzEmails
+      tags: [players]
+      summary: Stop blitz emails from an email's link
+      description: |
+        Posted by the site's /account/unsubscribe/ page with the token a blitz
+        email's link carries, when the player asks: a mail scanner opening the
+        link changes nothing. It turns off that account's blitz emails alone;
+        no sign-in is needed. The Origin must be the site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnsubscribeToken"
+      responses:
+        "204":
+          description: The account's blitz emails are off
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/NotFromSite"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/auth/unsubscribe/{token}:
+    post:
+      operationId: unsubscribeBlitzEmailsInOneClick
+      tags: [players]
+      summary: Stop blitz emails from a mail app's unsubscribe button
+      description: |
+        The address in a blitz email's List-Unsubscribe header, which a mail
+        app posts to when the player presses its unsubscribe button (RFC 8058,
+        with the body `List-Unsubscribe=One-Click`, which is not read). It
+        turns off the token's account's blitz emails alone. The token is the
+        only credential, so no Origin or sign-in is asked for.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: The account's unsubscribe token, from the email
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: The account's blitz emails are off
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/logins/email:
     post:
       operationId: postMyEmailLogin
@@ -3388,6 +3489,19 @@ paths:
       tags: [players]
       summary: Mark TTA Pulse achievements as seen for the signed-in player
       description: Records the current time as the signed-in player's last visit to their Pulse achievements. The Origin must be the site.
+      responses:
+        "204":
+          description: Marked seen
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/me/blitz/seen:
+    post:
+      operationId: postMyBlitzSeen
+      tags: [players]
+      summary: Mark the signed-in player's blitz notices as seen
+      description: Records the current time as when the signed-in player last saw their blitz game, so their menu no longer counts what they were told before it. The Origin must be the site.
       responses:
         "204":
           description: Marked seen
@@ -4436,6 +4550,14 @@ paths:
         username, and their sign-up waits for the account to be linked.
         Signing up again is the same. A banned member is 403, a tournament
         the site does not show 404, one whose sign-ups are closed 409.
+
+        An edition linked to a CGE tournament (sign-ups' cge) takes its
+        players from that tournament's first stage, and this confirms the
+        player's place: the stage's players are read from CGE first (at
+        most every 30 seconds an edition; 503 when CGE does not answer).
+        Joined there enters the player, whatever the edition's own limit;
+        waiting puts them on the waiting list in CGE's order; otherwise
+        nothing changes and cge_answer says why.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/AdminSeasonLabel"
@@ -4465,6 +4587,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteMySignUp
       tags: [players]
@@ -4669,6 +4793,43 @@ paths:
       responses:
         "204":
           description: Chosen
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotYourMatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/me/blitz/{tournament}/{edition}/matches/{match}/time:
+    post:
+      operationId: postMyBlitzTime
+      tags: [players]
+      summary: Propose a time for your match, or accept your opponent's
+      description: |
+        Audited. The Origin must be the site. For a player of a match in the
+        edition's latest round, until the match has its result: propose a
+        time after now, with an optional message of at most 280 characters,
+        or accept the time the opponent proposed, naming it, so a proposal
+        changed meanwhile is refused. Only the latest proposal is kept, and
+        proposing again reopens an agreed time. The agreed time shows on the
+        edition's page; the message only to the two players and the
+        organisers. Not binding.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+        - $ref: "#/components/parameters/BlitzMatchId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzTimeAnswer"
+      responses:
+        "204":
+          description: Proposed or agreed
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -9210,6 +9371,79 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/admin/blitz/{tournament}/{edition}/cge:
+    get:
+      operationId: getAdminBlitzCge
+      tags: [admin]
+      summary: The CGE tournament a blitz edition takes its players from, and the ones it can take
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+      responses:
+        "200":
+          description: The edition's CGE tournament and its choices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminBlitzCge"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putAdminBlitzCge
+      tags: [admin]
+      summary: Link a blitz edition to one of CGE's tournaments
+      description: |
+        Audited. The Origin must be the admin site. Its players then confirm
+        their place on the site and CGE decides who is in. The CGE tournament
+        is one of the edition's choices, and leaves any other edition; a
+        tournament another of ours has, one CGE finished, or one whose
+        sign-ups were never read is refused. Refused once the edition has a
+        round.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzCgeSet"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: deleteAdminBlitzCge
+      tags: [admin]
+      summary: Unlink a blitz edition from CGE
+      description: Audited. The Origin must be the admin site. Its players then sign up on the site. Refused once the edition has a round.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+      responses:
+        "204":
+          description: Unlinked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/admin/blitz/{tournament}/{edition}/points:
     put:
       operationId: putAdminBlitzPoints
@@ -11035,7 +11269,7 @@ components:
     NotificationEvent:
       description: What a notification tells of, which an endpoint chooses among
       type: string
-      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads, feedback, pulse_pact_report, blitz_game_failed]
+      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads, feedback, pulse_pact_report, blitz_game_failed, blitz_withdrawal]
     NotificationEndpointKind:
       description: A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
       type: string
@@ -13152,8 +13386,13 @@ components:
     BlitzPublicMatch:
       description: Who plays whom and how it ended; b is null for the bye
       type: object
-      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games, live]
+      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games, live, agreed_time]
       properties:
+        agreed_time:
+          description: The time its players agreed to play it, in UTC; null for none. Not binding
+          type: string
+          format: date-time
+          nullable: true
         live:
           description: The match's game on CGE while it starts or is played; null otherwise
           allOf:
@@ -13459,8 +13698,13 @@ components:
     AdminBlitzMatch:
       description: A match by entrant ids; b is null for the bye. The gaps are as the entrants are now
       type: object
-      required: [id, a, b, slot, a_seed, b_seed, third_place, zone_gap_minutes, rating_gap, repeat, result, ruling, decided_at, best_of, proposed_by, games]
+      required: [id, a, b, slot, a_seed, b_seed, third_place, zone_gap_minutes, rating_gap, repeat, result, ruling, decided_at, best_of, proposed_by, games, time]
       properties:
+        time:
+          description: The latest time proposed for the match, with its message; null for none
+          allOf:
+            - $ref: "#/components/schemas/AdminBlitzMatchTime"
+          nullable: true
         third_place:
           description: Whether it is the final round's match between the semi-finals' losers
           type: boolean
@@ -13930,6 +14174,44 @@ components:
         edited:
           description: True when the edition has its own text, false for the default
           type: boolean
+    AdminBlitzCge:
+      description: The CGE tournament a blitz edition takes its players from, and the ones it can take
+      type: object
+      required: [cge_tournament, choices, running]
+      properties:
+        running:
+          description: Whether a read from CGE is going, which may add choices
+          type: boolean
+        cge_tournament:
+          description: CGE's id for the tournament linked; null for none
+          type: integer
+          nullable: true
+        choices:
+          description: |
+            The CGE tournaments it can take, by name: those whose sign-ups
+            were read, that CGE has not finished, and that no other
+            tournament of ours has; and the one linked
+          type: array
+          items:
+            $ref: "#/components/schemas/BlitzCgeChoice"
+    BlitzCgeChoice:
+      type: object
+      required: [cge_tournament, name]
+      properties:
+        cge_tournament:
+          type: integer
+        name:
+          description: CGE's name for it when its sign-ups were read
+          type: string
+    BlitzCgeSet:
+      type: object
+      additionalProperties: false
+      required: [cge_tournament]
+      properties:
+        cge_tournament:
+          description: CGE's id for the tournament to link
+          type: integer
+          minimum: 1
     BlitzThreadTextSet:
       description: |
         An edition's own thread text, written as typed, surrounding spaces
@@ -14106,8 +14388,18 @@ components:
     MyBlitzMatch:
       description: A signed-in player's match, sides as the match names them, and what they may do with it now
       type: object
-      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge]
+      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge, time, time_actions]
       properties:
+        time:
+          description: The latest time proposed for the match, with its message; null for none
+          allOf:
+            - $ref: "#/components/schemas/MyBlitzMatchTime"
+          nullable: true
+        time_actions:
+          description: What the player may do about the match's time now; empty once the match has its result, and for a bye
+          type: array
+          items:
+            $ref: "#/components/schemas/BlitzTimeAction"
         cge:
           description: Where the match's games on CGE stand; null for a bye
           allOf:
@@ -14162,6 +14454,82 @@ components:
         ruled:
           description: Whether the result is the organisers' ruling
           type: boolean
+    MyBlitzMatchTime:
+      description: A match's latest proposed time, as one of its players sees it
+      type: object
+      required: [proposed_by, starts_at, message, agreed]
+      properties:
+        proposed_by:
+          description: Which side proposed it
+          allOf:
+            - $ref: "#/components/schemas/MatchSide"
+        starts_at:
+          type: string
+          format: date-time
+        message:
+          description: The proposer's message, as they typed it; plain text, never HTML
+          type: string
+        agreed:
+          description: Whether the opponent accepted it
+          type: boolean
+    AdminBlitzMatchTime:
+      description: A match's latest proposed time, for its organisers
+      type: object
+      required: [proposed_by, starts_at, message, proposed_at, agreed_at]
+      properties:
+        proposed_by:
+          description: The entrant proposing it
+          type: integer
+          format: int64
+        starts_at:
+          type: string
+          format: date-time
+        message:
+          description: The proposer's message, as they typed it; plain text, never HTML
+          type: string
+        proposed_at:
+          type: string
+          format: date-time
+        agreed_at:
+          description: When the opponent accepted it; null while it waits
+          type: string
+          format: date-time
+          nullable: true
+    BlitzTimeAction:
+      description: propose a time (again, which reopens an agreed one); accept the opponent's proposal
+      type: string
+      enum: [propose, accept]
+    BlitzTimeAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, starts_at]
+      properties:
+        answer:
+          $ref: "#/components/schemas/BlitzTimeAction"
+        starts_at:
+          description: The time proposed, or the time of the proposal accepted, in UTC
+          type: string
+          format: date-time
+        message:
+          description: A proposal's message to the opponent, plain text; none with accept
+          type: string
+          maxLength: 280
+    UnseenBlitz:
+      description: What the player was told of their open blitz games since they last saw one - an opponent's proposed time, their own time accepted, their turn to choose an opponent - and the edition of the newest
+      type: object
+      additionalProperties: false
+      required: [count, tournament, edition]
+      properties:
+        count:
+          type: integer
+        tournament:
+          description: The newest's series slug, null when there is none
+          type: string
+          nullable: true
+        edition:
+          description: The newest's edition label, null when there is none
+          type: string
+          nullable: true
     MyBlitzCGE:
       description: Where a signed-in player's match stands with its games on CGE
       type: object
@@ -17878,6 +18246,8 @@ components:
         unseen_pulse_achievements:
           description: Number of earned TTA Pulse achievements newer than the player's last visit to their Pulse achievements
           type: integer
+        unseen_blitz:
+          $ref: "#/components/schemas/UnseenBlitz"
         pulse_achievements_seen_at:
           description: When the player last visited their Pulse achievements, or null if never
           type: string
@@ -17999,6 +18369,10 @@ components:
           description: The site path, with any query, to come back to; anything else comes back to /account/
           type: string
           maxLength: 300
+        language:
+          description: The page's language, which the email is in when the address's account has not chosen one
+          allOf:
+            - $ref: "#/components/schemas/Language"
     EmailLoginAsk:
       type: object
       additionalProperties: false
@@ -18008,6 +18382,10 @@ components:
           type: string
           minLength: 1
           maxLength: 254
+        language:
+          description: The page's language, which the email is in when the account has not chosen one
+          allOf:
+            - $ref: "#/components/schemas/Language"
     EmailSignInToken:
       type: object
       additionalProperties: false
@@ -18351,7 +18729,7 @@ components:
     MyDataAccount:
       description: The account itself
       type: object
-      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta, language]
+      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta, language, blitz_email, blitz_discord, blitz_push]
       properties:
         created_at:
           type: string
@@ -18387,6 +18765,15 @@ components:
           allOf:
             - $ref: "#/components/schemas/Language"
           nullable: true
+        blitz_email:
+          type: boolean
+          description: Whether their blitz games are told to their email sign-in
+        blitz_discord:
+          type: boolean
+          description: Whether their blitz games are told by a Discord message
+        blitz_push:
+          type: boolean
+          description: Whether their blitz games are told on their devices
     MyDataLogin:
       description: A way into the account, with everything kept about it
       type: object
@@ -18460,9 +18847,15 @@ components:
         A tournament's sign-ups: admin's switch, the closing time, the player
         limit, and where they stand now
       type: object
-      required: [open, closes_at, limit, state, taking, waiting, waiting_list]
+      required: [open, closes_at, limit, state, taking, waiting, waiting_list, cge]
       properties:
         open:
+          type: boolean
+        cge:
+          description: |
+            Whether the edition is linked to a CGE tournament, whose first
+            stage's players are its players: a player joins on CGE, then
+            confirms their place here, and CGE's places decide, not limit
           type: boolean
         closes_at:
           description: When they stop taking entries; null for no closing time
@@ -18536,6 +18929,16 @@ components:
           description: The TTA username a pending sign-up gave; null otherwise
           type: string
           nullable: true
+        cge_answer:
+          description: |
+            Why confirming a place in an edition linked to a CGE tournament
+            gave none: requested (the organisers have not accepted them on
+            CGE yet), invited (they have not accepted CGE's invitation),
+            none (CGE does not have them in the tournament), or unread (we
+            have not read the tournament's players from CGE yet). Set only
+            in that answer
+          type: string
+          enum: [requested, invited, none, unread]
     SeedingOrder:
       description: |
         What orders the seeds: the official ratings, players with none after
@@ -18655,10 +19058,15 @@ components:
           type: boolean
     AdminSignUps:
       type: object
-      required: [sign_ups, pending, waiting_list]
+      required: [sign_ups, pending, waiting_list, unconfirmed]
       properties:
         sign_ups:
           $ref: "#/components/schemas/SignUps"
+        unconfirmed:
+          description: For an edition linked to a CGE tournament, the players CGE has as joined in its first stage who have not confirmed their place here, in CGE's order; empty otherwise. They are not paired until they confirm
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUnconfirmedPlayer"
         waiting_list:
           description: The waiting list, in the order they joined it
           type: array
@@ -18669,6 +19077,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminPendingSignUp"
+    AdminUnconfirmedPlayer:
+      type: object
+      required: [login, signs_in]
+      properties:
+        login:
+          description: Their TTA username on CGE
+          type: string
+        signs_in:
+          description: Whether they sign in on the site with that CGE account
+          type: boolean
     AdminWaitingPlayer:
       type: object
       required: [member, name, joined_at, cge]
@@ -18833,6 +19251,39 @@ components:
       description: Leaderboard rating delta window saved on an account
       type: string
       enum: [none, last_update, month, quarter, year]
+    BlitzNotifications:
+      description: How a player hears of their blitz games
+      type: object
+      additionalProperties: false
+      required: [email, discord, push]
+      properties:
+        email:
+          type: boolean
+          description: By email, to their email sign-in
+        discord:
+          type: boolean
+          description: By a Discord message from our bot
+        push:
+          type: boolean
+          description: On their devices
+    BlitzNotificationsChange:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: boolean
+        discord:
+          type: boolean
+        push:
+          type: boolean
+    UnsubscribeToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 64
     MyPreferencesChange:
       type: object
       additionalProperties: false

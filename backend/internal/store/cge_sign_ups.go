@@ -45,7 +45,8 @@ type CGESignUpStageHeld struct {
 }
 
 // WriteCGESignUps records each tournament of read as read at now, with its stages' states and dates, and replaces
-// the players held of each stage whose players were read. A stage listed without its players keeps those held.
+// the players held of each stage whose players were read. A stage listed without its players keeps those held. A
+// first stage read moves the confirmed players of the blitz editions linked to it as CGE has them.
 // CGE was asked of each of them at now, and of the tournaments unchanged, which it listed as not changed.
 func WriteCGESignUps(ctx context.Context, pool *pgxpool.Pool, read []CGESignUps, unchanged []int, now time.Time) error {
 	tx, err := pool.Begin(ctx)
@@ -63,6 +64,11 @@ func WriteCGESignUps(ctx context.Context, pool *pgxpool.Pool, read []CGESignUps,
 		for _, st := range t.Stages {
 			if err := writeSignUpStage(ctx, tx, t.Tournament, st, now); err != nil {
 				return fmt.Errorf("writing CGE tournament %d's stage %d: %w", t.Tournament, st.Number, err)
+			}
+			if st.Number == 1 && st.Read {
+				if _, err := tx.Exec(ctx, "SELECT blitz_follow_cge($1, $2)", t.Tournament, now); err != nil {
+					return fmt.Errorf("moving the blitz players of CGE tournament %d as CGE has them: %w", t.Tournament, err)
+				}
 			}
 		}
 	}

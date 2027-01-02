@@ -31,6 +31,8 @@ func (c Config) String() string {
 type Message struct {
 	To, Subject, Text, HTML string
 	IdempotencyKey          string
+	// Headers are added to the email, such as List-Unsubscribe.
+	Headers map[string]string
 }
 
 // Client sends messages.
@@ -59,6 +61,9 @@ func (c *Client) Send(ctx context.Context, m Message) error {
 	msg := map[string]any{"from": c.cfg.From, "to": []string{m.To}, "subject": m.Subject, "text": m.Text}
 	if m.HTML != "" {
 		msg["html"] = m.HTML
+	}
+	if len(m.Headers) > 0 {
+		msg["headers"] = m.Headers
 	}
 	body, err := json.Marshal(msg)
 	if err != nil {

@@ -1,4 +1,8 @@
 /* Service worker: shows the site's push notifications and opens what a clicked one is about. */
+// It caches nothing, so a new version takes over at once, open tabs included, rather than waiting for every tab to close.
+self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
 self.addEventListener('push', (event) => {
   const data = { title: 'Through the Ages Community', body: '', tag: 'ttac', url: '/', urgent: false };
   if (event.data) {
@@ -44,11 +48,20 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        if ('focus' in client && new URL(client.url).pathname === target.pathname) {
-          return client.focus();
+        const at = new URL(client.url);
+        if ('focus' in client && at.pathname === target.pathname && at.search === target.search) {
+          // The same page for another part of it, such as a player's game: focused, then moved there.
+          if (at.hash === target.hash || !('navigate' in client)) return client.focus();
+          return client.focus().then(() => client.navigate(target.href));
         }
       }
-      return self.clients.openWindow ? self.clients.openWindow(target.href) : undefined;
+      // A browser that cannot open a tab (Firefox for Android answers null) moves a tab of the site there instead.
+      const moveOne = () => {
+        const tab = clients.find((c) => 'focus' in c && 'navigate' in c);
+        return tab ? tab.focus().then(() => tab.navigate(target.href)) : undefined;
+      };
+      if (!self.clients.openWindow) return moveOne();
+      return self.clients.openWindow(target.href).then((opened) => opened || moveOne(), moveOne);
     }),
   );
 });

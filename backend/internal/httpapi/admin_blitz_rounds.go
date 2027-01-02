@@ -56,6 +56,9 @@ func (s *server) adminBlitzRound(r store.BlitzRound, ed store.BlitzEdition, rate
 	for i, m := range r.Matches {
 		am := AdminBlitzMatch{Id: m.ID, A: m.A, B: m.B, Slot: m.Slot, ASeed: m.SeedA, BSeed: m.SeedB, ThirdPlace: m.ThirdPlace, Result: blitzResult(m),
 			Ruling: m.Ruling, DecidedAt: m.DecidedAt, BestOf: m.BestOf, ProposedBy: m.ProposedBy, Games: make([]AdminBlitzMatchGame, len(m.Games))}
+		if t := m.Time; t != nil {
+			am.Time = &AdminBlitzMatchTime{ProposedBy: t.ProposedBy, StartsAt: t.StartsAt, Message: t.Message, ProposedAt: t.ProposedAt, AgreedAt: t.AgreedAt}
+		}
 		for j, g := range m.Games {
 			am.Games[j] = AdminBlitzMatchGame{Number: g.Number, Result: BlitzGameResult(g.Result), Game: apiGame(g.Game)}
 		}

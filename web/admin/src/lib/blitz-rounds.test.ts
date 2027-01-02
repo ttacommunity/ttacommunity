@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSwapOpponents, choiceNote, gameFormOf, gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, gameChoices, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
+import { canSwapOpponents, choiceNote, gameFormOf, gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, gameChoices, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, timeNote, type AdminBlitzRound } from './blitz-rounds';
 import { sortRows } from '@ttac/shared/sort';
 
 const round = (id: number, number: number, published: boolean, matches: AdminBlitzRound['matches']): AdminBlitzRound => ({
@@ -32,6 +32,7 @@ const match = (id: number, a: number, b: number | null, result: 'a' | 'b' | 'dra
   best_of: 1,
   proposed_by: null,
   games: [],
+  time: null,
 });
 const entrant = (id: number, status: 'active' | 'dropped' = 'active', skips: number[] = []) => ({
   id,
@@ -64,7 +65,7 @@ describe('canPair', () => {
 
 describe('unsavedMatch and samePairs', () => {
   it('makes a match with no id, no gaps and no result', () => {
-    expect(unsavedMatch(1, 2)).toEqual({ id: 0, a: 1, b: 2, slot: null, a_seed: null, b_seed: null, third_place: false, zone_gap_minutes: 0, rating_gap: null, repeat: false, result: null, ruling: '', decided_at: null, best_of: 1, proposed_by: null, games: [] });
+    expect(unsavedMatch(1, 2)).toEqual({ id: 0, a: 1, b: 2, slot: null, a_seed: null, b_seed: null, third_place: false, zone_gap_minutes: 0, rating_gap: null, repeat: false, result: null, ruling: '', decided_at: null, best_of: 1, proposed_by: null, games: [], time: null });
     expect(unsavedMatch(3, null).b).toBe(null);
   });
   it.each([
@@ -509,5 +510,18 @@ describe('gameFormOf', () => {
     ['the empty form for a match with no game', match(1, 1, 2), 1, 'UTC', { ...empty, finished_on: '2026-11-01', zone: 'UTC' }],
   ])('gives %s', (_name, m, number, zone, want) => {
     expect(gameFormOf(m, number, zone, [], '2026-11-01T20:00:00Z')).toEqual(want);
+  });
+});
+
+describe('timeNote', () => {
+  const nameOf = (id: number) => (id === 7 ? 'Ann' : 'Bob');
+  const time = { proposed_by: 7, starts_at: '2027-01-02T17:00:00Z', message: 'after work?', proposed_at: '2027-01-01T10:00:00Z', agreed_at: null };
+  it.each([
+    ['nothing for no proposal', null, ''],
+    ['a proposal waiting, with its message', time, 'Ann proposes 2 Jan 2027, 18:00 (Europe/Berlin): “after work?”'],
+    ['a proposal without a message', { ...time, message: '' }, 'Ann proposes 2 Jan 2027, 18:00 (Europe/Berlin)'],
+    ['an agreed time', { ...time, agreed_at: '2027-01-01T11:00:00Z' }, 'Agreed for 2 Jan 2027, 18:00 (Europe/Berlin), proposed by Ann: “after work?”'],
+  ])('says %s', (_name, t, want) => {
+    expect(timeNote(t, nameOf, 'Europe/Berlin')).toBe(want);
   });
 });

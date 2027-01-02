@@ -1,6 +1,6 @@
 /** Admin's news form: an item as fields to fill (times on the admin's own clocks), what it sends, whether it changed, and each audience's name. */
 import type { components } from '@ttac/shared/api';
-import { clockOrUtc } from '@ttac/shared/time';
+import { localInput } from '@ttac/shared/time';
 
 export type AdminNewsItem = components['schemas']['AdminNewsItem'];
 export type NewsSetting = components['schemas']['NewsSetting'];
@@ -19,12 +19,6 @@ export const AUDIENCES: { value: NewsAudience; label: string; detail: string }[]
 /** audienceLabel names an audience as the form does. */
 export function audienceLabel(a: NewsAudience): string {
   return AUDIENCES.find((x) => x.value === a)?.label ?? a;
-}
-
-/** localInput writes an instant on zone's clocks as a datetime-local input holds it. */
-export function localInput(instant: string, zone: string): string {
-  const { day, clock } = clockOrUtc(zone, instant);
-  return `${day}T${clock}`;
 }
 
 /** emptyDraft is a new item's form, for the news page only, published at the time given. */

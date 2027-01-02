@@ -8,7 +8,8 @@ import { errorFields } from '@ttac/shared/ratings';
 import { englishPath } from './languages';
 import { playerHref } from './player-view';
 import { ZONE_COUNTRIES } from './zone-countries';
-import type { MenuItem } from '@ttac/shared/AccountMenu';
+import type { MenuItem, Waiting, WaitingEntry } from '@ttac/shared/AccountMenu';
+import { editionHref } from '@ttac/shared/blitz';
 
 export type Me = components['schemas']['Me'];
 export type MyMember = components['schemas']['MyMember'];
@@ -66,6 +67,18 @@ export function navLabel(me: Me | null): string {
 /** showsAdminLink says whether the nav offers the way to admin: to admins and organisers, a convenience only, as admin itself is behind Access. */
 export function showsAdminLink(me: Me | null): boolean {
   return me !== null && me.admin_role !== null;
+}
+
+/** menuWaiting is what waits for a signed-in player in their menu: new Pulse achievements on their player page, and blitz notices not seen, leading to the newest's game; undefined when nothing does. */
+export function menuWaiting(me: Me | null): Waiting | undefined {
+  const entries: WaitingEntry[] = [];
+  const pulse = me?.unseen_pulse_achievements ?? 0;
+  if (pulse > 0 && me?.member?.player) entries.push({ label: tr('New Pulse achievements'), href: `${playerHref(me.member.player, 'pulse')}#pulse-achievements`, count: pulse });
+  const blitz = me?.unseen_blitz;
+  if (blitz !== undefined && blitz.count > 0 && blitz.tournament !== null && blitz.edition !== null) {
+    entries.push({ label: tr('New in your blitz game'), href: `${editionHref(blitz.tournament, blitz.edition)}#your-game`, count: blitz.count });
+  }
+  return entries.length === 0 ? undefined : { entries, total: entries.reduce((n, e) => n + e.count, 0), none: '' };
 }
 
 /** accountMenu is what the nav's menu under a signed-in player's name offers, each with its icon: their player page once linked to one, each tab of the account page at account (the account page's address with the way back), and admin for admins and organisers; null when nobody is signed in, for the Sign in link. */
@@ -353,8 +366,17 @@ export async function fetchCountries(base: string, fetchFn: typeof fetch = fetch
 /** Done is how a change went: done, or refused with the api's message. */
 export type Done = { ok: true } | { ok: false; message: string };
 
+/** Answered is how a change went, with the api's answer when done (null for none). */
+export type Answered<T> = { ok: true; answer: T | null } | { ok: false; message: string };
+
 /** change sends a change to the api with the session cookie, answering how it went rather than throwing. */
 export async function change(fetchFn: typeof fetch, base: string, method: string, path: string, body?: unknown): Promise<Done> {
+  const got = await answered<unknown>(fetchFn, base, method, path, body);
+  return got.ok ? { ok: true } : got;
+}
+
+/** answered is change, keeping the api's answer. */
+export async function answered<T>(fetchFn: typeof fetch, base: string, method: string, path: string, body?: unknown): Promise<Answered<T>> {
   let res: Response;
   try {
     res = await fetchFn(url(base, path), {
@@ -365,7 +387,8 @@ export async function change(fetchFn: typeof fetch, base: string, method: string
   } catch {
     return { ok: false, message: tr('The site could not reach its server. Check your connection and try again.') };
   }
-  return res.ok ? { ok: true } : { ok: false, message: await failureMessage(res) };
+  if (!res.ok) return { ok: false, message: await failureMessage(res) };
+  return { ok: true, answer: res.status === 204 ? null : ((await res.json().catch(() => null)) as T | null) };
 }
 
 /** changeMyDetails changes the player's own country ('' for none) and zone: their member's once linked, kept with the sign-in until then. */
@@ -400,9 +423,9 @@ export function saveOutcome(details: Done | null): SaveOutcome {
   return details.ok ? { kind: 'done', text: tr('Saved your country and time zone.') } : { kind: 'refused', text: details.message };
 }
 
-/** addEmail emails a link that adds the address to the signed-in player's account, in place of any it has. */
-export function addEmail(base: string, email: string, fetchFn: typeof fetch = fetch): Promise<Done> {
-  return change(fetchFn, base, 'POST', '/v1/me/logins/email', { email: email.trim() });
+/** addEmail emails a link that adds the address to the signed-in player's account, in place of any it has, in the account's language or else language, the page's. */
+export function addEmail(base: string, email: string, language: string, fetchFn: typeof fetch = fetch): Promise<Done> {
+  return change(fetchFn, base, 'POST', '/v1/me/logins/email', { email: email.trim(), language });
 }
 
 /** removeWayIn removes one of the signed-in player's ways in. */
