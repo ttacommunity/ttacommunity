@@ -13,6 +13,7 @@ import { loadFailure, shownAt, type Outcome } from '../lib/outcome';
 import AdminPage from './AdminPage';
 import Notice from './Notice';
 import PageHeader from '@ttac/shared/PageHeader';
+import CgeLinkCard from './CgeLinkCard';
 import SignUpsPanel from './SignUpsPanel';
 import { type Edition, type Props } from './BlitzEditionProps';
 import { RoundsPanel } from './BlitzRoundsPanel';
@@ -72,6 +73,7 @@ export default function BlitzEditionPage() {
               }
             />
             <Notice outcome={shownAt(outcome, 'page')} />
+            <CgeLinkCard slug={at.slug} edition={at.edition} rounds={ed.data.rounds.length} onChanged={load} />
             <SignUpsPanel slug={at.slug} season={at.edition} shown={ed.data.shown} rounds={ed.data.rounds.length}
               entrants={ed.data.entrants.filter((e) => e.status === 'active').map((e) => ({ id: e.id, name: e.name }))} regions={regions} onEntered={load} />
             <EditionTabs at={at} ed={ed.data} regions={regions} countries={countries} onReload={load} outcome={outcome} say={setOutcome} />

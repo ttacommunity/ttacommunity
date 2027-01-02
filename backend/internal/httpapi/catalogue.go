@@ -9,11 +9,9 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"ttacommunity/backend/internal/cge"
 	"ttacommunity/backend/internal/store"
 )
-
-// cgeSite is where CGE's tournament pages are.
-const cgeSite = "https://account.czechgames.com"
 
 // tournamentSlug is the spec's pattern for a tournament in a path.
 var tournamentSlug = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
@@ -54,7 +52,7 @@ func (s *server) GetCatalogue(ctx context.Context, req GetCatalogueRequestObject
 		body.CgeTournaments = append(body.CgeTournaments, CGETournament{
 			CgeTournament: c.ID, Name: c.Name, Status: c.Status, Organiser: c.Organiser,
 			Started: optionalDate(c.Started), Finished: optionalDate(c.Finished),
-			Url: fmt.Sprintf("%s/tournaments/detail/%d", cgeSite, c.ID), Tournament: c.Tournament, Rated: c.Rated,
+			Url: cge.TournamentURL(c.ID), Tournament: c.Tournament, Rated: c.Rated,
 			State: c.State, CurrentStage: c.CurrentStage, StagesTotal: c.StagesTotal,
 		})
 	}
@@ -116,7 +114,7 @@ func (s *server) GetCatalogueTournament(ctx context.Context, req GetCatalogueTou
 	for _, e := range t.Rules {
 		body.Rules = append(body.Rules, EditionRules{
 			CgeTournament: e.CGETournament, Name: e.Name, Description: e.Description,
-			Url: fmt.Sprintf("%s/tournaments/detail/%d", cgeSite, e.CGETournament),
+			Url: cge.TournamentURL(e.CGETournament),
 		})
 	}
 	for _, w := range t.TopTierWins {
@@ -140,7 +138,7 @@ func (s *server) GetCatalogueTournament(ctx context.Context, req GetCatalogueTou
 			out.Organiser = &season.Organiser
 		}
 		for _, l := range season.CGE {
-			page := fmt.Sprintf("%s/tournaments/detail/%d", cgeSite, l.Tournament)
+			page := cge.TournamentURL(l.Tournament)
 			if l.Season > 0 {
 				page += fmt.Sprintf("/%d", l.Season)
 			}

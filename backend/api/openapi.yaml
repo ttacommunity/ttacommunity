@@ -9371,6 +9371,79 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/admin/blitz/{tournament}/{edition}/cge:
+    get:
+      operationId: getAdminBlitzCge
+      tags: [admin]
+      summary: The CGE tournament a blitz edition takes its players from, and the ones it can take
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+      responses:
+        "200":
+          description: The edition's CGE tournament and its choices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminBlitzCge"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putAdminBlitzCge
+      tags: [admin]
+      summary: Link a blitz edition to one of CGE's tournaments
+      description: |
+        Audited. The Origin must be the admin site. Its players then confirm
+        their place on the site and CGE decides who is in. The CGE tournament
+        is one of the edition's choices, and leaves any other edition; a
+        tournament another of ours has, one CGE finished, or one whose
+        sign-ups were never read is refused. Refused once the edition has a
+        round.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzCgeSet"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: deleteAdminBlitzCge
+      tags: [admin]
+      summary: Unlink a blitz edition from CGE
+      description: Audited. The Origin must be the admin site. Its players then sign up on the site. Refused once the edition has a round.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+      responses:
+        "204":
+          description: Unlinked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/admin/blitz/{tournament}/{edition}/points:
     put:
       operationId: putAdminBlitzPoints
@@ -14101,6 +14174,44 @@ components:
         edited:
           description: True when the edition has its own text, false for the default
           type: boolean
+    AdminBlitzCge:
+      description: The CGE tournament a blitz edition takes its players from, and the ones it can take
+      type: object
+      required: [cge_tournament, choices, running]
+      properties:
+        running:
+          description: Whether a read from CGE is going, which may add choices
+          type: boolean
+        cge_tournament:
+          description: CGE's id for the tournament linked; null for none
+          type: integer
+          nullable: true
+        choices:
+          description: |
+            The CGE tournaments it can take, by name: those whose sign-ups
+            were read, that CGE has not finished, and that no other
+            tournament of ours has; and the one linked
+          type: array
+          items:
+            $ref: "#/components/schemas/BlitzCgeChoice"
+    BlitzCgeChoice:
+      type: object
+      required: [cge_tournament, name]
+      properties:
+        cge_tournament:
+          type: integer
+        name:
+          description: CGE's name for it when its sign-ups were read
+          type: string
+    BlitzCgeSet:
+      type: object
+      additionalProperties: false
+      required: [cge_tournament]
+      properties:
+        cge_tournament:
+          description: CGE's id for the tournament to link
+          type: integer
+          minimum: 1
     BlitzThreadTextSet:
       description: |
         An edition's own thread text, written as typed, surrounding spaces

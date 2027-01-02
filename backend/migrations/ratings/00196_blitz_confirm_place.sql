@@ -1,7 +1,8 @@
 -- Confirm place: a blitz edition linked to a CGE tournament takes its players from that tournament's first stage on
 -- CGE. A player confirms their place on the site, and CGE decides who is in: joined there enters them here, waiting
 -- puts them on the waiting list in CGE's order, and the edition's own limit and filling from the waiting list are off.
--- Also what a player's menu counts of their blitz notices not yet seen.
+-- Admin links an edition to one of the CGE tournaments it can take. Also what a player's menu counts of their blitz
+-- notices not yet seen.
 -- +goose Up
 
 -- blitz_cge_tournament is CGE's id for the tournament linked to edition t, the latest when several are; null for none.
@@ -281,6 +282,54 @@ REVOKE ALL ON FUNCTION blitz_cge_tournament(bigint), blitz_cge_status(bigint, bi
 GRANT EXECUTE ON FUNCTION blitz_cge_tournament(bigint) TO ratings_read, ratings_admin, ratings_player;
 GRANT EXECUTE ON FUNCTION save_cge_stage_players(integer, integer, timestamptz, text[], text[], text[], timestamptz[]) TO ratings_admin;
 
+-- blitz_cge_choices are the CGE tournaments edition t may be linked to, by name: those whose sign-ups were read and
+-- that CGE has not finished, neither linked to another tournament of ours nor filed under another series (as a
+-- tournament of several seasons is), and the one it is linked to.
+-- +goose StatementBegin
+CREATE FUNCTION blitz_cge_choices(t bigint) RETURNS TABLE (cge_tournament integer, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+    SELECT s.cge_tournament, s.name FROM cge_sign_up_tournaments s LEFT JOIN cge_tournaments c USING (cge_tournament)
+    WHERE (s.cge_state <> 'finished' AND c.tournament_id IS NULL
+           AND (c.series_id IS NULL OR c.series_id = (SELECT tt.series_id FROM tournaments tt WHERE tt.tournament_id = t)))
+       OR c.tournament_id = t
+    ORDER BY s.name, s.cge_tournament
+$$;
+-- +goose StatementEnd
+
+-- link_blitz_cge links blitz edition t to CGE tournament cge, one of its choices, and no other; null unlinks it. It is
+-- refused once the edition has a round. A tournament the catalogue lacks yet is added to it, as the sync would.
+-- +goose StatementBegin
+CREATE FUNCTION link_blitz_cge(t bigint, cge integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+DECLARE
+    series bigint;
+BEGIN
+    SELECT tt.series_id INTO series FROM blitz_editions e JOIN tournaments tt USING (tournament_id) WHERE e.tournament_id = t FOR UPDATE OF e;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'no such blitz edition' USING ERRCODE = 'no_data_found';
+    END IF;
+    IF EXISTS (SELECT FROM blitz_rounds r WHERE r.tournament_id = t) THEN
+        RAISE EXCEPTION 'the edition has a round' USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    IF cge IS NOT NULL AND NOT EXISTS (SELECT FROM blitz_cge_choices(t) c WHERE c.cge_tournament = cge) THEN
+        RAISE EXCEPTION 'not a CGE tournament the edition can take' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    UPDATE cge_tournaments c SET tournament_id = NULL WHERE c.tournament_id = t AND c.cge_tournament IS DISTINCT FROM cge;
+    IF cge IS NOT NULL THEN
+        INSERT INTO cge_tournaments (cge_tournament, name, status, series_id, tournament_id)
+        SELECT s.cge_tournament, s.name, 'running', series, t FROM cge_sign_up_tournaments s WHERE s.cge_tournament = cge
+        ON CONFLICT (cge_tournament) DO UPDATE SET series_id = excluded.series_id, tournament_id = excluded.tournament_id;
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION blitz_cge_choices(bigint), link_blitz_cge(bigint, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION blitz_cge_choices(bigint), link_blitz_cge(bigint, integer) TO ratings_admin;
+
 -- What a player's menu shows them of their blitz games: when they last saw their game, and what they were told since.
 ALTER TABLE accounts ADD COLUMN blitz_seen_at timestamptz;
 
@@ -321,6 +370,8 @@ GRANT EXECUTE ON FUNCTION my_blitz_unseen(bytea, timestamptz) TO ratings_player;
 
 -- +goose Down
 DROP FUNCTION my_blitz_unseen(bytea, timestamptz);
+DROP FUNCTION link_blitz_cge(bigint, integer);
+DROP FUNCTION blitz_cge_choices(bigint);
 ALTER TABLE accounts DROP COLUMN blitz_seen_at;
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION withdraw_sign_up(session bytea, at timestamptz, slug text, edition text) RETURNS text

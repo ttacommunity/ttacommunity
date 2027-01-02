@@ -67,7 +67,7 @@ func notificationLine(n Notification) string {
 	case "blitz_game_failed":
 		return fmt.Sprintf("%s %s/%s %q round=%d %s v %s game=%d failure=%s", n.Kind, n.Slug, n.Edition, n.Series, n.Round, n.A, n.B, n.Game, n.Failure)
 	case "blitz_withdrawal":
-		return fmt.Sprintf("%s %s/%s %q name=%s", n.Kind, n.Slug, n.Edition, n.Series, n.Name)
+		return fmt.Sprintf("%s %s/%s %q name=%s cge=%d", n.Kind, n.Slug, n.Edition, n.Series, n.Name, n.CGETournament)
 	case "pulse_pact_report":
 		return fmt.Sprintf("%s %s reported %q in %s %q (%s): %q", n.Kind, n.Pact.Reporter, n.Pact.Accused, n.Pact.Mode, n.Pact.Game, n.Pact.Code, n.Pact.Note)
 	}

@@ -6061,6 +6061,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/blitz/{tournament}/{edition}/cge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The CGE tournament a blitz edition takes its players from, and the ones it can take */
+        get: operations["getAdminBlitzCge"];
+        /**
+         * Link a blitz edition to one of CGE's tournaments
+         * @description Audited. The Origin must be the admin site. Its players then confirm
+         *     their place on the site and CGE decides who is in. The CGE tournament
+         *     is one of the edition's choices, and leaves any other edition; a
+         *     tournament another of ours has, one CGE finished, or one whose
+         *     sign-ups were never read is refused. Refused once the edition has a
+         *     round.
+         */
+        put: operations["putAdminBlitzCge"];
+        post?: never;
+        /**
+         * Unlink a blitz edition from CGE
+         * @description Audited. The Origin must be the admin site. Its players then sign up on the site. Refused once the edition has a round.
+         */
+        delete: operations["deleteAdminBlitzCge"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/blitz/{tournament}/{edition}/points": {
         parameters: {
             query?: never;
@@ -8579,6 +8609,28 @@ export interface components {
             no_discord: string;
             /** @description True when the edition has its own text, false for the default */
             edited: boolean;
+        };
+        /** @description The CGE tournament a blitz edition takes its players from, and the ones it can take */
+        AdminBlitzCge: {
+            /** @description Whether a read from CGE is going, which may add choices */
+            running: boolean;
+            /** @description CGE's id for the tournament linked; null for none */
+            cge_tournament: number | null;
+            /**
+             * @description The CGE tournaments it can take, by name: those whose sign-ups
+             *     were read, that CGE has not finished, and that no other
+             *     tournament of ours has; and the one linked
+             */
+            choices: components["schemas"]["BlitzCgeChoice"][];
+        };
+        BlitzCgeChoice: {
+            cge_tournament: number;
+            /** @description CGE's name for it when its sign-ups were read */
+            name: string;
+        };
+        BlitzCgeSet: {
+            /** @description CGE's id for the tournament to link */
+            cge_tournament: number;
         };
         /**
          * @description An edition's own thread text, written as typed, surrounding spaces
@@ -21932,6 +21984,93 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminBlitzCge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The edition's CGE tournament and its choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlitzCge"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminBlitzCge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzCgeSet"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteAdminBlitzCge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     putAdminBlitzPoints: {

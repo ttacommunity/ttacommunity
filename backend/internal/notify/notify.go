@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"ttacommunity/backend/internal/blitz"
+	"ttacommunity/backend/internal/cge"
 	"ttacommunity/backend/internal/discordbot"
 	"ttacommunity/backend/internal/store"
 )
@@ -103,8 +104,8 @@ func parts(n store.Notification, admin string) (string, string) {
 	}
 	link := fmt.Sprintf("<%s/blitz/?t=%s&e=%s>", admin, url.QueryEscape(n.Slug), url.QueryEscape(n.Edition))
 	if n.Kind == "blitz_withdrawal" {
-		return "Blitz withdrawal", fmt.Sprintf("**%s** withdrew from %s %s on the site. If CGE still has them in the tournament, take them out there. %s",
-			esc(n.Name), esc(n.Series), esc(n.Edition), link)
+		return "Blitz withdrawal", fmt.Sprintf("**%s** withdrew from %s %s on the site. If CGE still has them in the tournament, take them out there: <%s> · %s",
+			esc(n.Name), esc(n.Series), esc(n.Edition), cge.TournamentURL(n.CGETournament), link)
 	}
 	if n.Kind == "blitz_game_failed" {
 		return "Blitz game failed", fmt.Sprintf("%s: %s v %s. %s They start it again by saying they are ready again. %s",

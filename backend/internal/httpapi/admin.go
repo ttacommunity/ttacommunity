@@ -315,6 +315,10 @@ type BlitzAdmin interface {
 	SetBlitzPoints(ctx context.Context, slug, edition string, points blitz.Scoring) error
 	// SetBlitzThreadText replaces what the edition's thread messages say; ResetBlitzThreadText puts back the default.
 	SetBlitzThreadText(ctx context.Context, slug, edition string, t store.BlitzThreadText) error
+	// BlitzCGEChoices returns the CGE tournament the edition takes its players from (nil for none) and the ones it can
+	// take; LinkBlitzCGE links it to one of them, or to none.
+	BlitzCGEChoices(ctx context.Context, slug, edition string) (*int, []store.CGEChoice, error)
+	LinkBlitzCGE(ctx context.Context, slug, edition string, cge *int) error
 	ResetBlitzThreadText(ctx context.Context, slug, edition string) error
 	// SetBlitzPairing sets how the edition's Swiss rounds are paired.
 	SetBlitzPairing(ctx context.Context, slug, edition string, p store.BlitzPairing) error

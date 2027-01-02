@@ -171,3 +171,8 @@ export function groupsOf(players: readonly Pick<SeededPlayer, 'name' | 'group'>[
 export function groupText(group: readonly Placed[]): string {
   return group.map((p) => p.name).join(', ');
 }
+
+/** timeoutTournaments are the tournaments a seeding may look through for timeouts: those the site shows, groups left out. */
+export function timeoutTournaments<T extends { visible: boolean; is_group: boolean }>(rows: readonly T[]): T[] {
+  return rows.filter((t) => t.visible && !t.is_group);
+}

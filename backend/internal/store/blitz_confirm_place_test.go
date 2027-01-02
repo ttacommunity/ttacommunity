@@ -222,7 +222,7 @@ func TestAWithdrawalOnTheSiteFromAnEditionOnCGETellsTheOrganisers(t *testing.T) 
 			}
 			var want []string
 			if tt.notice {
-				want = []string{fmt.Sprintf("blitz_withdrawal %s/2026 %q name=%s", b.slug, "US Open", b.n("Eve"))}
+				want = []string{fmt.Sprintf("blitz_withdrawal %s/2026 %q name=%s cge=%d", b.slug, "US Open", b.n("Eve"), b.num(76))}
 			}
 			if got := sent(t, admin, signUpAt.Add(time.Minute)); !slices.Equal(got, want) {
 				t.Errorf("sent %q, want %q", got, want)
