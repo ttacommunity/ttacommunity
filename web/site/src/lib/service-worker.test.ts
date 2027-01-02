@@ -2,16 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import source from '../../public/sw.js?raw';
 
-/** clicked runs the worker, clicks a notification carrying url with windows open at each of open, and says what happened. */
-async function clicked(url: unknown, open: string[]): Promise<{ opened: string[]; focused: string[] }> {
+/** clicked runs the worker, clicks a notification carrying url with windows open at each of open, and says what it opened, focused and moved. */
+async function clicked(url: unknown, open: string[]): Promise<{ opened: string[]; focused: string[]; moved: string[] }> {
   const handlers: Record<string, (event: unknown) => void> = {};
   const opened: string[] = [];
   const focused: string[] = [];
+  const moved: string[] = [];
   const self = {
     location: { origin: 'https://site.example' },
     addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
     clients: {
-      matchAll: async () => open.map((at) => ({ url: at, focus: async () => focused.push(at) })),
+      matchAll: async () => open.map((at) => ({ url: at, focus: async () => focused.push(at), navigate: async (to: string) => moved.push(to) })),
       openWindow: async (at: string) => opened.push(at),
     },
   };
@@ -22,19 +23,21 @@ async function clicked(url: unknown, open: string[]): Promise<{ opened: string[]
     waitUntil: (work: Promise<unknown>) => (done = work),
   });
   await done;
-  return { opened, focused };
+  return { opened, focused, moved };
 }
 
 describe('a click on a notification', () => {
   it.each([
-    { name: 'opens the page the notification is about', url: '/pulse/', open: [], opened: ['https://site.example/pulse/'], focused: [] },
-    { name: 'opens another section when that is what it is about', url: '/news/', open: ['https://site.example/pulse/'], opened: ['https://site.example/news/'], focused: [] },
-    { name: 'goes to a window already on that page', url: '/pulse/', open: ['https://site.example/', 'https://site.example/pulse/'], opened: [], focused: ['https://site.example/pulse/'] },
-    { name: 'opens the front page when it carries no address', url: undefined, open: [], opened: ['https://site.example/'], focused: [] },
-    { name: 'never opens another site', url: 'https://elsewhere.example/pulse/', open: [], opened: ['https://site.example/'], focused: [] },
-    { name: 'never opens a script address', url: 'javascript:alert(1)', open: [], opened: ['https://site.example/'], focused: [] },
-  ])('$name', async ({ url, open, opened, focused }) => {
-    expect(await clicked(url, open)).toEqual({ opened, focused });
+    { name: 'opens the page the notification is about', url: '/pulse/', open: [], opened: ['https://site.example/pulse/'], focused: [], moved: [] },
+    { name: 'opens another section when that is what it is about', url: '/news/', open: ['https://site.example/pulse/'], opened: ['https://site.example/news/'], focused: [], moved: [] },
+    { name: 'goes to a window already on that page', url: '/pulse/', open: ['https://site.example/', 'https://site.example/pulse/'], opened: [], focused: ['https://site.example/pulse/'], moved: [] },
+    { name: 'opens the front page when it carries no address', url: undefined, open: [], opened: ['https://site.example/'], focused: [], moved: [] },
+    { name: 'never opens another site', url: 'https://elsewhere.example/pulse/', open: [], opened: ['https://site.example/'], focused: [], moved: [] },
+    { name: 'never opens a script address', url: 'javascript:alert(1)', open: [], opened: ['https://site.example/'], focused: [], moved: [] },
+    { name: 'opens a game when a window shows the same page for another query', url: '/blitz/?t=cup&e=2027#your-game', open: ['https://site.example/blitz/'], opened: ['https://site.example/blitz/?t=cup&e=2027#your-game'], focused: [], moved: [] },
+    { name: 'brings a window on that game to its part of the page', url: '/blitz/?t=cup&e=2027#your-game', open: ['https://site.example/blitz/?t=cup&e=2027'], opened: [], focused: ['https://site.example/blitz/?t=cup&e=2027'], moved: ['https://site.example/blitz/?t=cup&e=2027#your-game'] },
+  ])('$name', async ({ url, open, opened, focused, moved }) => {
+    expect(await clicked(url, open)).toEqual({ opened, focused, moved });
   });
 });
 
