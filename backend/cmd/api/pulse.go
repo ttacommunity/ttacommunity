@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -284,24 +283,15 @@ func sendPulseReadyAlerts(ctx context.Context, admins *store.AdminStore, dm puls
 			}
 		}
 		if push != nil && len(al.PushTargets) > 0 {
-			payload, _ := json.Marshal(map[string]any{
-				"title":  "⚡ TTA Pulse Ready-Check Open",
-				"body":   fmt.Sprintf("Confirm you're ready for the %s slot!", slotUTC),
-				"tag":    pulseReadyTag(al.SlotStartsAt),
-				"url":    "/pulse/",
-				"urgent": true,
-			})
-			for _, tgt := range al.PushTargets {
-				err := push.Send(ctx, webpush.Subscription{
-					Endpoint: tgt.Endpoint,
-					P256DH:   tgt.P256DH,
-					Auth:     tgt.Auth,
-				}, payload, 120)
-				if errors.Is(err, webpush.ErrGone) {
-					_ = admins.DeletePulsePushEndpoint(ctx, tgt.Endpoint)
-				} else if err != nil {
-					log.Warn("pulse ready webpush failed", "err", err)
-				}
+			notice := pushNotice{
+				Title:  "⚡ TTA Pulse Ready-Check Open",
+				Body:   fmt.Sprintf("Confirm you're ready for the %s slot!", slotUTC),
+				Tag:    pulseReadyTag(al.SlotStartsAt),
+				URL:    "/pulse/",
+				Urgent: true,
+			}
+			if r := sendPush(ctx, push, admins.DeletePulsePushEndpoint, al.PushTargets, notice, 120); r.Failed > 0 {
+				log.Warn("pulse ready webpush failed", "failed", r.Failed, "err", r.Err)
 			}
 		}
 	}
