@@ -1,5 +1,7 @@
 /** What admin's sign-ups panel says: where a season's sign-ups stand, why they cannot open yet, what each sign-up waiting for a link needs, and each player on the waiting list. */
 import type { components } from '@ttac/shared/api';
+import { counted } from '@ttac/shared/numbers';
+import type { StatusTone } from '@ttac/shared/status';
 import { formatInstant } from '@ttac/shared/time';
 
 export type SignUps = components['schemas']['SignUps'];
@@ -30,11 +32,16 @@ export function limitOf(text: string): number | null {
   return t === '' ? null : Number(t);
 }
 
-/** unconfirmedNote says why a player CGE has as joined is not entered: they have not confirmed, or not signed in here with that CGE account. */
-export function unconfirmedNote(u: UnconfirmedPlayer): string {
-  return u.signs_in
-    ? 'Signs in here with that CGE account, but has not confirmed: not paired until they do.'
-    : 'Has not signed in here with that CGE account: not paired until they sign in and confirm.';
+/** unconfirmedSummary says, once for the list, that the players CGE has as joined are not paired until they confirm here, and how many sign in here with that CGE account. */
+export function unconfirmedSummary(list: readonly UnconfirmedPlayer[]): string {
+  const signIn = list.filter((u) => u.signs_in).length;
+  const here = signIn === 0 ? 'None signs' : signIn === 1 ? '1 signs' : `${signIn} sign`;
+  return `${counted(list.length, 'player')} joined on CGE without confirming their place here: none is paired until they do. ${here} in here with that CGE account.`;
+}
+
+/** unconfirmedStatus is a row's short state: whether the player signs in here with that CGE account, the gold of one who could confirm now. */
+export function unconfirmedStatus(u: UnconfirmedPlayer): { label: string; tone: StatusTone } {
+  return u.signs_in ? { label: 'Signed in', tone: 'gold' } : { label: 'Not signed in', tone: 'muted' };
 }
 
 /** waitingNote says when a player joined the waiting list (in zone, named), and when they no longer sign in with CGE, which entering needs. */
