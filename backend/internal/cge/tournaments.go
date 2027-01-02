@@ -378,3 +378,8 @@ func (s *StageSettings) Places() *int {
 	n := *s.Groups * s.PlayersInGroup
 	return &n
 }
+
+// TournamentURL is the address of the page of CGE's tournament id on CGE's site.
+func TournamentURL(id int) string {
+	return fmt.Sprintf("%s/tournaments/detail/%d", DefaultBaseURL, id)
+}

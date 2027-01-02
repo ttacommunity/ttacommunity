@@ -5,10 +5,10 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"ttacommunity/backend/internal/cge"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -50,7 +50,7 @@ func (s *server) GetTournamentFaq(ctx context.Context, _ GetTournamentFaqRequest
 		}
 		if t.CGE != nil {
 			tournaments[i].CgeRules = &EditionRules{CgeTournament: t.CGE.CGETournament, Name: t.CGE.Name, Description: t.CGE.Description,
-				Url: fmt.Sprintf("%s/tournaments/detail/%d", cgeSite, t.CGE.CGETournament)}
+				Url: cge.TournamentURL(t.CGE.CGETournament)}
 		}
 	}
 	return GetTournamentFaq200JSONResponse{Body: TournamentFaq{Sections: faqSections(faq.Sections), Tournaments: tournaments},

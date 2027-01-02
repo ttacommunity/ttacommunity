@@ -36,8 +36,10 @@ type Notification struct {
 	SignIns   []string
 	LinkedHow string
 	// A blitz result from CGE: the edition, round and players, and the result (a, b, draw or double_loss). A
-	// withdrawal on the site from an edition linked to CGE (blitz_withdrawal): the edition, and the player as Name.
+	// withdrawal on the site from an edition linked to CGE (blitz_withdrawal): the edition, the player as Name, and
+	// CGE's id for the tournament linked to it as CGETournament.
 	Slug, Series, Edition string
+	CGETournament         int
 	Round                 int
 	A, B, Result          string
 	// Game is the game's number in a best-of-3 match, whose result is then that game's; 0 in a one-game match.
@@ -348,7 +350,8 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			       coalesce(o.endpoint_id, 0), CASE WHEN o.kind IN ('blitz_thread', 'blitz_deadline') THEN o.match_id ELSE 0 END,
 			       CASE WHEN o.kind IN ('blitz_replaced', 'blitz_reminder') THEN o.round_id ELSE 0 END,
 			       coalesce(fb.kind, ''), coalesce(fb.message, ''), coalesce(fb.page, ''), coalesce(o.failure, ''),
-			       coalesce(prr.name, ''), coalesce(pra.name, ''), coalesce(pm.mode, ''), coalesce(pm.game_name, ''), coalesce(pm.cge_game_code, ''), coalesce(pr.note, '')
+			       coalesce(prr.name, ''), coalesce(pra.name, ''), coalesce(pm.mode, ''), coalesce(pm.game_name, ''), coalesce(pm.cge_game_code, ''), coalesce(pr.note, ''),
+			       CASE WHEN o.kind = 'blitz_withdrawal' THEN coalesce(blitz_cge_tournament(o.edition_id), 0) ELSE 0 END
 			FROM notification_outbox o
 			LEFT JOIN members wm ON wm.member_id = o.member_id
 			LEFT JOIN pulse_pact_reports pr ON pr.report_id = o.pact_report_id LEFT JOIN pulse_matches pm ON pm.match_id = pr.match_id
@@ -409,7 +412,7 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 				&n.YouTube.Posts,
 				&n.Run.ID, &n.Run.BeforeID, &n.Run.Games, &n.Run.TitlesGained, &n.Run.TitlesLost, &n.Blitz.Again, &n.ForEndpoint, &n.MatchID, &n.RoundID,
 				&n.Feedback.Kind, &n.Feedback.Message, &n.Feedback.Page, &n.Failure,
-				&n.Pact.Reporter, &n.Pact.Accused, &n.Pact.Mode, &n.Pact.Game, &n.Pact.Code, &n.Pact.Note); err != nil {
+				&n.Pact.Reporter, &n.Pact.Accused, &n.Pact.Mode, &n.Pact.Game, &n.Pact.Code, &n.Pact.Note, &n.CGETournament); err != nil {
 				rows.Close()
 				return fmt.Errorf("reading a notification: %w", err)
 			}
