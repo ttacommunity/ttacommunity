@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAccept, limitOf, openBlocker, pendingNote, signUpsSummary, unconfirmedNote, waitingNote, type PendingSignUp, type SignUps, type WaitingPlayer } from './sign-ups';
+import { canAccept, limitOf, openBlocker, pendingNote, signUpsSummary, unconfirmedStatus, unconfirmedSummary, waitingNote, type PendingSignUp, type SignUps, type WaitingPlayer } from './sign-ups';
 
 const ZONE = 'Australia/Sydney';
 const state = (extra: Partial<SignUps> = {}): SignUps => ({ open: false, closes_at: null, limit: null, state: 'closed', taking: false, waiting: 0, waiting_list: 0, cge: false, ...extra });
@@ -36,12 +36,26 @@ describe('limitOf', () => {
   });
 });
 
-describe('unconfirmedNote', () => {
+describe('unconfirmedSummary', () => {
+  const players = (signIn: number, not: number) => [
+    ...Array.from({ length: signIn }, (_, i) => ({ login: `in${i}`, signs_in: true })),
+    ...Array.from({ length: not }, (_, i) => ({ login: `out${i}`, signs_in: false })),
+  ];
   it.each([
-    ['signing in here with that CGE account', true, 'Signs in here with that CGE account, but has not confirmed: not paired until they do.'],
-    ['not signing in here', false, 'Has not signed in here with that CGE account: not paired until they sign in and confirm.'],
+    ['some signing in here', players(3, 253), '256 players joined on CGE without confirming their place here: none is paired until they do. 3 sign in here with that CGE account.'],
+    ['one signing in here', players(1, 11), '12 players joined on CGE without confirming their place here: none is paired until they do. 1 signs in here with that CGE account.'],
+    ['one, not signing in', players(0, 1), '1 player joined on CGE without confirming their place here: none is paired until they do. None signs in here with that CGE account.'],
+  ])('%s', (_name, list, want) => {
+    expect(unconfirmedSummary(list)).toBe(want);
+  });
+});
+
+describe('unconfirmedStatus', () => {
+  it.each([
+    ['signing in here with that CGE account', true, { label: 'Signed in', tone: 'gold' }],
+    ['not signing in here', false, { label: 'Not signed in', tone: 'muted' }],
   ])('%s', (_name, signsIn, want) => {
-    expect(unconfirmedNote({ login: 'Ivy', signs_in: signsIn })).toBe(want);
+    expect(unconfirmedStatus({ login: 'Ivy', signs_in: signsIn })).toEqual(want);
   });
 });
 
