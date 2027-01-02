@@ -3073,7 +3073,7 @@ paths:
       description: |
         Fetched with credentials from the site, whose origin alone may read
         it. Where they signed in and their names there, the member they are
-        linked to, and whether they are an admin or organiser. Never cached.
+        linked to, and their level (owner, admin, organiser or tester), if any. Never cached.
       responses:
         "200":
           description: The signed-in player
@@ -4886,10 +4886,9 @@ paths:
       tags: [admin]
       summary: Change a tournament's settings, card, regulations, stories, description, group, or a group's members
       description: |
-        Only the settings given change. Admins and organisers may change them,
-        apart from a league's rules (divisions, super_gm, record_min_games),
-        which only admins may; each change is audited. The Origin must be the
-        admin site. Rating takes effect on the next engine run.
+        Only the settings given change. Owners, admins and organisers may change
+        them; each change is audited. The Origin must be the admin site. Rating
+        takes effect on the next engine run.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
       requestBody:
@@ -4935,10 +4934,10 @@ paths:
       operationId: getAdminAdmins
       tags: [admin]
       summary: Everyone in admin, with their role (admins only)
-      description: Where Discord roles let people in (`roles_from_discord` of `/v1/admin/me`), the people a role in the Discord server makes an admin or an organiser, read from Discord and kept for a minute; elsewhere, admin's own list.
+      description: Where Discord roles decide (`roles_from_discord` of `/v1/admin/me`), the people a role in the Discord server gives a level, testers included, read from Discord and kept for a minute; elsewhere, admin's own list.
       responses:
         "200":
-          description: The admins and organisers, by name
+          description: The people with a level, by name
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
@@ -14603,9 +14602,12 @@ components:
       type: string
       enum: [WC, SGM, WCS, WCB, GM, M, P, G, S, B, W]
     Role:
-      description: What a person may do in admin
+      description: |
+        A person's level, highest first; each may do all that those below it may. An owner or admin
+        may do everything in admin, an organiser runs tournaments, and a tester sees features shown to
+        testers on the site but never enters admin
       type: string
-      enum: [admin, organiser]
+      enum: [owner, admin, organiser, tester]
     EntrantStatus:
       description: Whether a blitz entrant is in the rounds still to come
       type: string
@@ -17914,7 +17916,7 @@ components:
             - $ref: "#/components/schemas/Role"
           nullable: true
         features:
-          description: The key of each feature shown to admins and organisers alone, for one of them; empty for anyone else
+          description: The key of each feature shown to admins and organisers alone, for an organiser or above; empty for anyone else
           type: array
           items:
             type: string

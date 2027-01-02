@@ -1,6 +1,7 @@
 /** A player's account on the site: who is signed in, what the account page and nav show for them, and their requests to the api, made with the session cookie. */
 import { tr } from '@ttac/shared/i18n';
 import { hashTab } from '@ttac/shared/tabs';
+import { atLeast } from '@ttac/shared/roles';
 import type { components } from '@ttac/shared/api';
 import type { Question } from '@ttac/shared/Dialog';
 import { hasOwnName, isOpenID, PROVIDER_NAMES, type Provider } from '@ttac/shared/providers';
@@ -63,9 +64,9 @@ export function navLabel(me: Me | null): string {
   return named === undefined ? tr('Your account') : named.username;
 }
 
-/** showsAdminLink says whether the nav offers the way to admin: to admins and organisers, a convenience only, as admin itself is behind Access. */
+/** showsAdminLink says whether the nav offers the way to admin: to organisers and above, a convenience only, as admin itself is behind Access. */
 export function showsAdminLink(me: Me | null): boolean {
-  return me !== null && me.admin_role !== null;
+  return me !== null && atLeast(me.admin_role, 'organiser');
 }
 
 /** accountMenu is what the nav's menu under a signed-in player's name offers, each with its icon: their player page once linked to one, each tab of the account page at account (the account page's address with the way back), and admin for admins and organisers; null when nobody is signed in, for the Sign in link. */

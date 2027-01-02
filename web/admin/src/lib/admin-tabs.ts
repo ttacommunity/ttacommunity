@@ -1,15 +1,16 @@
 /** The admin page's tabs: which a role sees, and which one the address opens. Rating runs sit in Data. */
+import { atLeast, type Role } from '@ttac/shared/roles';
 
-export type Role = 'admin' | 'organiser';
+export type { Role };
 export type TabKey = 'tournaments' | 'cards' | 'rulesets' | 'faq' | 'community' | 'blitz' | 'seeding' | 'signups' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'feedback' | 'data' | 'movies' | 'images' | 'news' | 'titles' | 'admins' | 'notifications' | 'bot' | 'features' | 'audit';
 
-/** TABS are admin's tabs in order; adminOnly ones an organiser does not see. */
+/** TABS are admin's tabs in order; adminOnly ones only an admin or owner sees. */
 export const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
   { key: 'tournaments', label: 'Tournaments', adminOnly: false },
   { key: 'cards', label: 'Card order', adminOnly: false },
   { key: 'rulesets', label: 'Rulesets', adminOnly: true },
   { key: 'faq', label: 'Tournaments FAQ', adminOnly: true },
-  { key: 'community', label: 'Community', adminOnly: true },
+  { key: 'community', label: 'Community', adminOnly: false },
   { key: 'blitz', label: 'Blitz', adminOnly: false },
   { key: 'seeding', label: 'Seeding', adminOnly: false },
   { key: 'signups', label: 'Sign-ups', adminOnly: false },
@@ -48,7 +49,7 @@ export function groupsFor(tabs: typeof TABS, counts: Partial<Record<TabKey, numb
 
 /** tabsFor returns the tabs role sees. */
 export function tabsFor(role: Role): typeof TABS {
-  return TABS.filter((t) => role === 'admin' || !t.adminOnly);
+  return TABS.filter((t) => atLeast(role, 'admin') || !t.adminOnly);
 }
 
 // The addresses that open a sub tab of Data.
@@ -64,7 +65,7 @@ export type Panel = 'tournaments' | 'cards' | 'rulesets' | 'faq' | 'community' |
 
 /** panelsFor returns the panels a tab shows role, in order: rating runs, replay codes, card import and card sprites only to an admin. Data shows its panels as sub tabs (dataTabs). */
 export function panelsFor(tab: TabKey, role: Role): Panel[] {
-  if (tab === 'data') return role === 'admin' ? ['data', 'runs', 'games', 'standings', 'replay-codes', 'card-import', 'card-sprites'] : ['data', 'games', 'standings'];
+  if (tab === 'data') return atLeast(role, 'admin') ? ['data', 'runs', 'games', 'standings', 'replay-codes', 'card-import', 'card-sprites'] : ['data', 'games', 'standings'];
   if (tab === 'titles') return ['titles', 'badges'];
   return [tab];
 }

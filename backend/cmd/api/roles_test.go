@@ -17,6 +17,8 @@ var rolesEnv = map[string]string{
 	"DISCORD_ROLES_SERVER":    "400000000000000001",
 	"DISCORD_ADMIN_ROLES":     "600000000000000001, 600000000000000003",
 	"DISCORD_ORGANISER_ROLES": "600000000000000002",
+	"DISCORD_OWNER_ROLES":     "600000000000000004",
+	"DISCORD_TESTER_ROLES":    "600000000000000005",
 }
 
 func TestRolesAreOffWithNoneOfTheirConfig(t *testing.T) {
@@ -36,6 +38,8 @@ func TestRolesAskTheConfiguredServerAsTheBot(t *testing.T) {
 			"100000000000000001": `["600000000000000003"]`,
 			"100000000000000002": `["600000000000000002"]`,
 			"100000000000000003": `["600000000000000009"]`,
+			"100000000000000004": `["600000000000000004"]`,
+			"100000000000000005": `["600000000000000005"]`,
 		}[strings.TrimPrefix(r.URL.Path, "/guilds/400000000000000001/members/")]
 		if roles == "" {
 			w.WriteHeader(http.StatusNotFound)
@@ -54,6 +58,8 @@ func TestRolesAskTheConfiguredServerAsTheBot(t *testing.T) {
 	}{
 		{name: "the second admin role listed", user: "100000000000000001", want: "admin", wantIn: true},
 		{name: "the organiser role", user: "100000000000000002", want: "organiser", wantIn: true},
+		{name: "the owner role", user: "100000000000000004", want: "owner", wantIn: true},
+		{name: "the tester role", user: "100000000000000005", want: "tester", wantIn: true},
 		{name: "another role", user: "100000000000000003", want: "", wantIn: true},
 		{name: "someone outside the server", user: "100000000000000009", want: "", wantIn: false},
 	}
@@ -78,6 +84,9 @@ func TestRolesRefuseHalfTheirConfig(t *testing.T) {
 		{name: "an organiser role that is not an id", key: "DISCORD_ORGANISER_ROLES", value: "@everyone", want: "DISCORD_ORGANISER_ROLES"},
 		{name: "an empty role between commas", key: "DISCORD_ADMIN_ROLES", value: "600000000000000001,,600000000000000003", want: "DISCORD_ADMIN_ROLES"},
 		{name: "one role as both", key: "DISCORD_ORGANISER_ROLES", value: "600000000000000003", want: "both"},
+		{name: "one role as owner and tester", key: "DISCORD_TESTER_ROLES", value: "600000000000000004", want: "both"},
+		{name: "an owner role that is not an id", key: "DISCORD_OWNER_ROLES", value: "Owner", want: "DISCORD_OWNER_ROLES"},
+		{name: "a tester role that is not an id", key: "DISCORD_TESTER_ROLES", value: "Member", want: "DISCORD_TESTER_ROLES"},
 		{name: "the server's own id as a role, which everyone holds", key: "DISCORD_ADMIN_ROLES", value: "400000000000000001", want: "everyone"},
 	}
 	for _, tt := range tests {
@@ -95,9 +104,20 @@ func TestRolesRefuseHalfTheirConfig(t *testing.T) {
 	}
 	t.Run("no role at all", func(t *testing.T) {
 		env := maps.Clone(rolesEnv)
-		env["DISCORD_ADMIN_ROLES"], env["DISCORD_ORGANISER_ROLES"] = "", ""
+		for _, k := range []string{"DISCORD_OWNER_ROLES", "DISCORD_ADMIN_ROLES", "DISCORD_ORGANISER_ROLES", "DISCORD_TESTER_ROLES"} {
+			env[k] = ""
+		}
 		if got, err := openRoles(func(k string) string { return env[k] }, http.DefaultClient, "http://127.0.0.1:1", time.Now); err == nil || got != nil {
 			t.Errorf("openRoles with a token and server but no role = %v, %v; want a refusal", got, err)
+		}
+	})
+	t.Run("only the tester role, which lets nobody into admin", func(t *testing.T) {
+		env := maps.Clone(rolesEnv)
+		for _, k := range []string{"DISCORD_OWNER_ROLES", "DISCORD_ADMIN_ROLES", "DISCORD_ORGANISER_ROLES"} {
+			env[k] = ""
+		}
+		if got, err := openRoles(func(k string) string { return env[k] }, http.DefaultClient, "http://127.0.0.1:1", time.Now); err == nil || got != nil {
+			t.Errorf("openRoles with only a tester role = %v, %v; want a refusal", got, err)
 		}
 	})
 }

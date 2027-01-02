@@ -103,6 +103,9 @@ func main() {
 	}
 	defer adminPool.Close()
 	reg.AddPool("ratings_admin", adminPool)
+	if admins.roles != nil {
+		go followRoles(ctx, admins.roles, admins.AdminStore, log)
+	}
 	if os.Getenv("ADMIN_DEV_USER") != "" {
 		log.Warn("admin sign-in is bypassed for local development (ADMIN_DEV_USER)")
 	}

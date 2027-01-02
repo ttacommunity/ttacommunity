@@ -450,7 +450,7 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := s.cardParser.ParseScreenshotWithSprites(ctx, apiKeyOverride, l.AdminRole == store.RoleAdmin, string(req.Body.MimeType), imageBytes, seatPlayers, sprites)
+	parsed, err := s.cardParser.ParseScreenshotWithSprites(ctx, apiKeyOverride, store.AtLeast(l.AdminRole, store.RoleAdmin), string(req.Body.MimeType), imageBytes, seatPlayers, sprites)
 	var upErr *cardvision.UpstreamError
 	switch {
 	case errors.Is(err, cardvision.ErrNotConfigured):
@@ -501,7 +501,7 @@ func (s *server) PostMyCardSprites(ctx context.Context, req PostMyCardSpritesReq
 	if err != nil {
 		return nil, err
 	}
-	if l.AdminRole != store.RoleAdmin {
+	if !store.AtLeast(l.AdminRole, store.RoleAdmin) {
 		return PostMyCardSprites403JSONResponse{forbidden("learning card sprites is limited to admins")}, nil
 	}
 	if req.Body == nil {

@@ -106,6 +106,8 @@ describe('showsAdminLink', () => {
     ['nobody signed in', null, false],
     ['a player', base, false],
     ['an organiser', { ...base, admin_role: 'organiser' as const }, true],
+    ['an owner', { ...base, admin_role: 'owner' as const }, true],
+    ['a tester, who never enters admin', { ...base, admin_role: 'tester' as const }, false],
   ])('%s', (_name, me, want) => {
     expect(showsAdminLink(me)).toBe(want);
   });

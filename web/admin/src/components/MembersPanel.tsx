@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useState, type MouseEvent } from 'react';
 import { offsetLabel } from '@ttac/shared/blitz';
 import { useDialog } from '@ttac/shared/Dialog';
+import { atLeast } from '@ttac/shared/roles';
 import { formatInstant, viewerZone } from '@ttac/shared/time';
 import type { Load } from '@ttac/shared/load';
 import { type AdminAccount, type AdminMe, type AdminMember, type MemberAdded, type MemberChange, loadOf } from '../lib/admin-api';
@@ -258,17 +259,17 @@ export default function MembersPanel({ role, accounts, reloadAccounts }: Props) 
                             Unlink
                           </button>
                         )}
-                        {role === 'admin' && !m.banned && (
+                        {atLeast(role, 'admin') && !m.banned && (
                           <button type="button" className="btn-antique" onClick={(e) => void ban(m, e.currentTarget)}>
                             Ban
                           </button>
                         )}
-                        {role === 'admin' && m.banned && (
+                        {atLeast(role, 'admin') && m.banned && (
                           <button type="button" className="btn-antique" onClick={() => void run(req.unbanMember(m.id), `${m.name} is no longer banned.`, `member ${m.id}`)}>
                             Unban
                           </button>
                         )}
-                        {role === 'admin' && (
+                        {atLeast(role, 'admin') && (
                           <button type="button" className="btn-antique" onClick={(e) => void remove(m, e.currentTarget)}>
                             Remove
                           </button>

@@ -40,6 +40,8 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if l.AdminRole != "" {
 		role := Role(l.AdminRole)
 		me.AdminRole = &role
+	}
+	if store.AtLeast(l.AdminRole, store.RoleOrganiser) {
 		if keys, err := s.featuresSet(ctx, features.Admins); err != nil {
 			s.log.Error("reading the feature settings failed", "request_id", requestID(ctx), "err", err)
 		} else {

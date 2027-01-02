@@ -317,32 +317,22 @@ func TestAnOrganiserSetsWhatOfATournamentIsRated(t *testing.T) {
 	}
 }
 
-func TestOnlyAnAdminSetsALeaguesRules(t *testing.T) {
-	const site, owner = "https://ttac-admin.example", "111111111111111111"
+func TestAnOrganiserSetsALeaguesRules(t *testing.T) {
+	const site, organiser = "https://ttac-admin.example", "222222222222222222"
 	f := &fakeAdmins{}
-	for _, body := range []string{`{"divisions": [{"name": "Gold", "tier": 1}]}`, `{"super_gm": true}`, `{"record_min_games": 4}`,
-		`{"visible": true, "super_gm": false}`} {
-		if rec := adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/worlds", site, body); rec.Code != http.StatusForbidden {
-			t.Errorf("an organiser's PATCH %s = %d %s, want 403", body, rec.Code, rec.Body)
-		}
-	}
-	if len(f.settings) != 0 || len(f.audits) != 0 {
-		t.Fatalf("after organisers' refused changes: settings %+v, audits %q; want none", f.settings, f.audits)
-	}
-
-	rec := adminDoAs(t, f, owner, http.MethodPatch, "/v1/admin/tournaments/worlds", site,
+	rec := adminDoAs(t, f, organiser, http.MethodPatch, "/v1/admin/tournaments/worlds", site,
 		`{"divisions": [{"name": "Gold", "tier": 1}, {"name": "Silver", "tier": 2}], "super_gm": true, "record_min_games": 4}`)
 	if rec.Code != http.StatusNoContent {
-		t.Fatalf("an admin's PATCH = %d %s, want 204", rec.Code, rec.Body)
+		t.Fatalf("an organiser's PATCH = %d %s, want 204", rec.Code, rec.Body)
 	}
 	got := f.settings[0]
 	if fmt.Sprint(got.Divisions) != "[{Gold 1} {Silver 2}]" || got.SuperGM == nil || !*got.SuperGM || got.RecordMinGames == nil || *got.RecordMinGames != 4 {
 		t.Errorf("settings = %+v, want Gold 1, Silver 2, Super GM, 4 games", got)
 	}
-	if strings.Join(f.audits, "|") != owner+" tournament.settings worlds" {
-		t.Errorf("audits = %q, want the admin's change", f.audits)
+	if strings.Join(f.audits, "|") != organiser+" tournament.settings worlds" {
+		t.Errorf("audits = %q, want the organiser's change", f.audits)
 	}
-	if rec := adminDoAs(t, f, owner, http.MethodPatch, "/v1/admin/tournaments/worlds", site, `{"divisions": [{"name": "Gold", "tier": 8}]}`); rec.Code != http.StatusBadRequest {
+	if rec := adminDoAs(t, f, organiser, http.MethodPatch, "/v1/admin/tournaments/worlds", site, `{"divisions": [{"name": "Gold", "tier": 8}]}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("a tier of 8 = %d %s, want 400", rec.Code, rec.Body)
 	}
 }

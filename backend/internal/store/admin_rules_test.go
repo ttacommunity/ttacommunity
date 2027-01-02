@@ -24,3 +24,27 @@ func TestLastAdminRefusal(t *testing.T) {
 		})
 	}
 }
+
+func TestAtLeast(t *testing.T) {
+	tests := []struct {
+		role, level string
+		want        bool
+	}{
+		{RoleOwner, RoleAdmin, true},
+		{RoleAdmin, RoleAdmin, true},
+		{RoleOrganiser, RoleAdmin, false},
+		{RoleOrganiser, RoleOrganiser, true},
+		{RoleTester, RoleOrganiser, false},
+		{RoleTester, RoleTester, true},
+		{"", RoleTester, false},
+		{"superuser", RoleTester, false},
+		{RoleOwner, "superuser", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.role+" at least "+tt.level, func(t *testing.T) {
+			if got := AtLeast(tt.role, tt.level); got != tt.want {
+				t.Errorf("AtLeast(%q, %q) = %t, want %t", tt.role, tt.level, got, tt.want)
+			}
+		})
+	}
+}

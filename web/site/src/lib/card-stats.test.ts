@@ -109,12 +109,14 @@ describe('card stats formatting and sorting', () => {
 });
 
 describe('who logs cards', () => {
-  const admin = { admin_role: 'admin', member: null };
-  const organiser = { admin_role: 'organiser', member: { player: 'Organiser' } };
+  const admin = { admin_role: 'admin' as const, member: null };
+  const owner = { admin_role: 'owner' as const, member: null };
+  const organiser = { admin_role: 'organiser' as const, member: { player: 'Organiser' } };
   const ann = { admin_role: null, member: { player: 'Ann' } };
   const unplayed = { admin_role: null, member: { player: '' } };
   it.each([
     ['an admin, anyone\'s games', admin, 'Bob', true],
+    ['an owner, anyone\'s games', owner, 'Bob', true],
     ['a player, their own games', ann, 'Ann', true],
     ['a player, their own games in other casing', ann, 'ANN', true],
     ['a player, someone else\'s games', ann, 'Bob', false],
@@ -126,6 +128,7 @@ describe('who logs cards', () => {
   });
   it.each([
     ['an admin, a game they did not play', admin, ['Bob', 'Cid'], true],
+    ['an owner, a game they did not play', owner, ['Bob', 'Cid'], true],
     ['a player, a game they sat in', ann, ['Bob', 'Ann'], true],
     ['a player, a game they did not play', ann, ['Bob', 'Cid'], false],
     ['nobody signed in', null, ['Ann'], false],

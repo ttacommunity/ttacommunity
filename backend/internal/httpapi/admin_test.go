@@ -838,6 +838,10 @@ func (*fakeAdmins) Admin(_ context.Context, id string) (store.Admin, error) {
 		return store.Admin{DiscordID: id, Name: "Owner", Role: store.RoleAdmin}, nil
 	case "222222222222222222":
 		return store.Admin{DiscordID: id, Name: "Org", Role: store.RoleOrganiser}, nil
+	case "777777777777777777":
+		return store.Admin{DiscordID: id, Name: "Top", Role: store.RoleOwner}, nil
+	case "888888888888888888":
+		return store.Admin{DiscordID: id, Name: "Tess", Role: store.RoleTester}, nil
 	}
 	return store.Admin{}, store.ErrNotAdmin
 }
@@ -940,6 +944,10 @@ func TestWhereDiscordRolesLetPeopleInTheListIsNoWayRound(t *testing.T) {
 			want: http.StatusOK, wantMe: AdminMe{Name: "Discord " + unnamed, Role: "organiser"}, wantNote: "seen " + unnamed + " Discord " + unnamed + " organiser"},
 		{name: "a listed admin holding only the organiser role", server: in(listedAdmin, "Their Server Name", "organiser"), id: listedAdmin,
 			want: http.StatusOK, wantMe: AdminMe{Name: "Their Server Name", Role: "organiser"}},
+		{name: "an unlisted person holding the owner role", server: in(unlisted, "Top", "owner"), id: unlisted,
+			want: http.StatusOK, wantMe: AdminMe{Name: "Top", Role: "owner"}, wantNote: "seen " + unlisted + " Top owner"},
+		{name: "a listed admin holding only the tester role", server: in(listedAdmin, "Tess", "tester"), id: listedAdmin,
+			want: http.StatusForbidden, wantNote: "seen " + listedAdmin + " Tess tester"},
 		{name: "a listed admin in the server with no role", server: in(listedAdmin, "Their Server Name", ""), id: listedAdmin,
 			want: http.StatusForbidden, wantNote: "forgot " + listedAdmin},
 		{name: "a listed organiser outside the server", server: fakeServerRoles{}, id: listedOrganiser,
@@ -965,7 +973,7 @@ func TestWhereDiscordRolesLetPeopleInTheListIsNoWayRound(t *testing.T) {
 			if tt.wantNote != "" && !slices.Contains(f.notes, tt.wantNote) {
 				t.Errorf("the store was told %v, want %q among it", f.notes, tt.wantNote)
 			}
-			if tt.want != http.StatusOK && slices.ContainsFunc(f.notes, func(n string) bool { return strings.HasPrefix(n, "seen ") }) {
+			if tt.want != http.StatusOK && slices.ContainsFunc(f.notes, func(n string) bool { return strings.HasPrefix(n, "seen ") && !strings.HasSuffix(n, " tester") }) {
 				t.Errorf("the store was told %v: a refused person must not be recorded as let in", f.notes)
 			}
 		})
@@ -1158,6 +1166,36 @@ func TestAnAdminManagesOthersInAdmin(t *testing.T) {
 	}
 	if want := []string{"set 100000000000000002 Dahlia organiser", "remove 100000000000000002"}; strings.Join(f.notes, "|") != strings.Join(want, "|") || len(f.audits) != 2 {
 		t.Errorf("changes = %q, audits %q", f.notes, f.audits)
+	}
+}
+
+func TestWhatEachLevelMayDoInAdmin(t *testing.T) {
+	const site = "https://ttac-admin.example"
+	const owner, admin, organiser, tester = "777777777777777777", "111111111111111111", "222222222222222222", "888888888888888888"
+	leagueRules := `{"divisions": [{"name": "Gold", "tier": 1}], "super_gm": true, "record_min_games": 4}`
+	tests := []struct {
+		name, who, method, path, body string
+		want                          int
+	}{
+		{"an owner enters admin", owner, http.MethodGet, "/v1/admin/me", "", http.StatusOK},
+		{"an owner lists the admins", owner, http.MethodGet, "/v1/admin/admins", "", http.StatusOK},
+		{"an owner sets a league's rules", owner, http.MethodPatch, "/v1/admin/tournaments/worlds", leagueRules, http.StatusNoContent},
+		{"an admin lists the admins", admin, http.MethodGet, "/v1/admin/admins", "", http.StatusOK},
+		{"an organiser enters admin", organiser, http.MethodGet, "/v1/admin/me", "", http.StatusOK},
+		{"an organiser lists the admins", organiser, http.MethodGet, "/v1/admin/admins", "", http.StatusForbidden},
+		{"an organiser lists community editions", organiser, http.MethodGet, "/v1/admin/community/editions", "", http.StatusOK},
+		{"an organiser edits a community edition", organiser, http.MethodPatch, "/v1/admin/community/editions/race26", `{"visible": false}`, http.StatusNoContent},
+		{"an organiser sets a league's rules", organiser, http.MethodPatch, "/v1/admin/tournaments/worlds", leagueRules, http.StatusNoContent},
+		{"a tester enters admin", tester, http.MethodGet, "/v1/admin/me", "", http.StatusForbidden},
+		{"a tester lists tournaments", tester, http.MethodGet, "/v1/admin/tournaments", "", http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := adminDoAs(t, &fakeAdmins{}, tt.who, tt.method, tt.path, site, tt.body)
+			if rec.Code != tt.want {
+				t.Errorf("%s %s = %d %s, want %d", tt.method, tt.path, rec.Code, rec.Body, tt.want)
+			}
+		})
 	}
 }
 

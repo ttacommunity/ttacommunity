@@ -1,6 +1,7 @@
 /** Players' accounts on the Members tab: accounts linked to no one, removed by admins. */
 import { Fragment } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
+import { atLeast } from '@ttac/shared/roles';
 import { formatTime, viewerZone } from '@ttac/shared/time';
 import type { AdminAccount, AdminMe } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
@@ -63,7 +64,7 @@ export function UnlinkedSignIns({ unlinked, role, outcome, say, after }: { unlin
                     </td>
                     <td>{formatTime(l.signed_in_at, ZONE)}</td>
                     <td className="run-buttons">
-                      {role === 'admin' && (
+                      {atLeast(role, 'admin') && (
                         <button type="button" className="btn-antique" onClick={(e) => void remove(l, e.currentTarget)}>
                           Remove
                         </button>

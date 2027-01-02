@@ -289,6 +289,7 @@ func TestPostMyCardSpritesIsForAnAdminAlone(t *testing.T) {
 		{name: "a player", account: store.Account{ID: 1, Member: &store.LinkedMember{PlayerID: 11, Player: "Ann"}}, want: http.StatusForbidden},
 		{name: "an organiser", account: store.Account{ID: 4, AdminRole: store.RoleOrganiser}, want: http.StatusForbidden},
 		{name: "an admin", account: store.Account{ID: 3, AdminRole: store.RoleAdmin}, want: http.StatusOK},
+		{name: "an owner", account: store.Account{ID: 5, AdminRole: store.RoleOwner}, want: http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cookie := sessionFor(si, "tok-"+tc.name, tc.account)

@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -115,6 +116,43 @@ func TestAddAdminRefusesABadRowOrRole(t *testing.T) {
 	}
 }
 
+func TestTheAdminsTableHoldsEveryLevel(t *testing.T) {
+	ctx := context.Background()
+	pool := shared(t)
+	a := NewAdminStore(asAdminLogin(t, pool))
+	for _, role := range []string{RoleOwner, RoleAdmin, RoleOrganiser, RoleTester} {
+		t.Run(role, func(t *testing.T) {
+			x := Admin{DiscordID: snowflake(), Name: "Level " + role, Role: role}
+			if err := AddAdmin(ctx, pool, x); err != nil {
+				t.Fatalf("AddAdmin(%+v): %v", x, err)
+			}
+			if got, err := a.Admin(ctx, x.DiscordID); err != nil || got != x {
+				t.Errorf("Admin = %+v, %v; want %+v", got, err, x)
+			}
+		})
+	}
+}
+
+func TestAnOwnerKeepsAdminWithAnAdmin(t *testing.T) {
+	// alone: the rule counts every listed admin in the table.
+	ctx := context.Background()
+	pool := alone(t)
+	owner := Admin{DiscordID: snowflake(), Name: "Owner", Role: RoleOwner}
+	admin := Admin{DiscordID: snowflake(), Name: "Admin", Role: RoleAdmin}
+	for _, x := range []Admin{owner, admin} {
+		if err := AddAdmin(ctx, pool, x); err != nil {
+			t.Fatalf("AddAdmin(%+v): %v", x, err)
+		}
+	}
+	a := NewAdminStore(asAdminLogin(t, pool))
+	if err := a.SetAdmin(ctx, Admin{DiscordID: admin.DiscordID, Name: admin.Name, Role: RoleOrganiser}); err != nil {
+		t.Errorf("demoting the admin while an owner is listed = %v, want nil", err)
+	}
+	if err := a.SetAdmin(ctx, Admin{DiscordID: owner.DiscordID, Name: owner.Name, Role: RoleTester}); !errors.Is(err, ErrLastAdmin) {
+		t.Errorf("demoting the last owner = %v, want ErrLastAdmin", err)
+	}
+}
+
 func TestAChangeStandsOnlyWithItsAudit(t *testing.T) {
 	t.Parallel()
 	t.Run("a change stands only with its audit", func(t *testing.T) {
@@ -178,4 +216,47 @@ func TestAChangeStandsOnlyWithItsAudit(t *testing.T) {
 			t.Errorf("audit row = %s %s %s %s", who, action, target, detail)
 		}
 	})
+}
+
+func TestFollowRolesLeavesTheTableAsDiscordHasIt(t *testing.T) {
+	// alone: following the roles removes every row Discord does not name.
+	ctx := context.Background()
+	pool := alone(t)
+	a := NewAdminStore(asAdminLogin(t, pool))
+	listedKept := Admin{DiscordID: snowflake(), Name: "Listed Kept", Role: RoleAdmin}
+	listedGone := Admin{DiscordID: snowflake(), Name: "Listed Gone", Role: RoleAdmin}
+	roleGone := Admin{DiscordID: snowflake(), Name: "Role Gone", Role: RoleOrganiser}
+	for _, x := range []Admin{listedKept, listedGone} {
+		if err := AddAdmin(ctx, pool, x); err != nil {
+			t.Fatalf("AddAdmin(%+v): %v", x, err)
+		}
+	}
+	if err := a.SeenByRole(ctx, roleGone); err != nil {
+		t.Fatalf("SeenByRole: %v", err)
+	}
+	people := []Admin{
+		{DiscordID: listedKept.DiscordID, Name: "Their Discord Name", Role: RoleOrganiser},
+		{DiscordID: snowflake(), Name: "New Tester", Role: RoleTester},
+	}
+
+	if err := a.FollowRoles(ctx, people); err != nil {
+		t.Fatalf("FollowRoles: %v", err)
+	}
+
+	rows, err := pool.Query(ctx, "SELECT discord_id, name, role, source FROM admins ORDER BY name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row struct{ DiscordID, Name, Role, Source string }
+	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []row{
+		{people[1].DiscordID, "New Tester", RoleTester, "role"},
+		{listedKept.DiscordID, "Their Discord Name", RoleOrganiser, "role"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("admins = %+v, want %+v: only the people Discord names, each at the level their roles give", got, want)
+	}
 }

@@ -80,7 +80,7 @@ var commands = []command{
 	}},
 	{"add-admin", "-name <name> -role admin|organiser <Discord id>", "add or update the admin with the Discord id", func(fs *flag.FlagSet, args []string) error {
 		name := fs.String("name", "", "the admin's name as admin shows it")
-		role := fs.String("role", "", "admin or organiser")
+		role := fs.String("role", "", "owner, admin, organiser or tester")
 		if err := parse(fs, args, 1); err != nil {
 			return err
 		}

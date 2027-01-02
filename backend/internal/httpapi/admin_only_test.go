@@ -21,11 +21,6 @@ func TestAnAdminOnlyRouteReachedWithoutTheGateIsAnErrorNotARefusal(t *testing.T)
 		{"GetAdminAdmins", func() (any, error) { return s.GetAdminAdmins(ctx, GetAdminAdminsRequestObject{}) }},
 		{"PutAdminAdmin", func() (any, error) { return s.PutAdminAdmin(ctx, PutAdminAdminRequestObject{}) }},
 		{"DeleteAdminAdmin", func() (any, error) { return s.DeleteAdminAdmin(ctx, DeleteAdminAdminRequestObject{}) }},
-		{"GetAdminCommunityEditions", func() (any, error) { return s.GetAdminCommunityEditions(ctx, GetAdminCommunityEditionsRequestObject{}) }},
-		{"PostAdminCommunityEdition", func() (any, error) { return s.PostAdminCommunityEdition(ctx, PostAdminCommunityEditionRequestObject{}) }},
-		{"PatchAdminCommunityEdition", func() (any, error) {
-			return s.PatchAdminCommunityEdition(ctx, PatchAdminCommunityEditionRequestObject{})
-		}},
 		{"DeleteAdminAccount", func() (any, error) { return s.DeleteAdminAccount(ctx, DeleteAdminAccountRequestObject{}) }},
 		{"DeleteAdminMember", func() (any, error) { return s.DeleteAdminMember(ctx, DeleteAdminMemberRequestObject{}) }},
 		{"PutAdminMemberBan", func() (any, error) { return s.PutAdminMemberBan(ctx, PutAdminMemberBanRequestObject{}) }},

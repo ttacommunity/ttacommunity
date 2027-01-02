@@ -85,6 +85,8 @@ func TestWhoseSessionWritesCards(t *testing.T) {
 		wantSprite error
 	}{
 		{name: "admin", role: RoleAdmin, at: signInAt},
+		{name: "owner", role: RoleOwner, at: signInAt},
+		{name: "tester", role: RoleTester, at: signInAt, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
 		{name: "organiser", role: RoleOrganiser, at: signInAt, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
 		{name: "player of the game", seated: true, at: signInAt, wantSprite: ErrNotAdmin},
 		{name: "banned player of the game", seated: true, banned: true, at: signInAt, wantSave: ErrNotYourGame, wantSprite: ErrNotAdmin},
