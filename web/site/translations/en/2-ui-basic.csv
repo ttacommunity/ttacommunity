@@ -1667,3 +1667,5 @@
 "Tournaments and Hall of Fame","{state}: {count}","How many groups are in a state, such as ""Finished: 137"""
 "Current tournaments","Your group","Link to the signed-in player's own group in a tournament"
 "TTA Pulse","How priority works",""
+"TTA Pulse","Frequent Timeouts — Lower Queue Priority",""
+"TTA Pulse","I understand — join the queue",""

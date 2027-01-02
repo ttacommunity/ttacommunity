@@ -79,7 +79,7 @@ func TestPulseTakesOnlyPlayersWithTheExpansionItsSeasonNeeds(t *testing.T) {
 			if shown != tt.blocked {
 				t.Errorf("shown as blocked for %q, want %q", shown, tt.blocked)
 			}
-			err = p.JoinPulseQueue(ctx, session, []string{"1v1"}, nil, nil, false, true, now)
+			err = p.JoinPulseQueue(ctx, session, []string{"1v1"}, nil, nil, false, true, false, now)
 			var refused PulseCGEBlockedError
 			if errors.As(err, &refused); refused.Reason != tt.blocked || (tt.blocked == "" && err != nil) {
 				t.Errorf("JoinPulseQueue = %v, want it refused for %q", err, tt.blocked)

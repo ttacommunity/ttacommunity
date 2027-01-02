@@ -315,12 +315,15 @@ func (f *fakeSignIns) MyPulseSeats(_ context.Context, _ []byte, _ time.Time) ([]
 	return f.pulseSeats, nil
 }
 
-func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue, confirmOneAccount bool, _ time.Time) error {
+func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue, confirmOneAccount, ackTimeoutWarning bool, _ time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
 	}
 	if confirmOneAccount {
 		f.pulseQueue.OneAccountConfirmed = true
+	}
+	if f.pulseQueue.TimeoutLowPriority && !f.pulseQueue.Queued && !ackTimeoutWarning {
+		return store.ErrPulseTimeoutWarningRequired
 	}
 	f.pulseQueue.Queued = true
 	f.pulseQueue.Modes = append([]string(nil), modes...)
@@ -505,6 +508,30 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "one-account") {
 		t.Errorf("PUT queue without one-account confirmation = %d %s, want 409 mentioning one-account", rec.Code, rec.Body.String())
 	}
+
+	// Player flagged for frequent timeouts must acknowledge the warning each time they join.
+	signIns.pulseErr = nil
+	signIns.pulseQueue.Queued = false
+	signIns.pulseQueue.TimeoutLowPriority = true
+	signIns.pulseQueue.RecentTimeouts = 3
+	signIns.pulseQueue.RecentGames = 15
+	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["1v1"]}`), origin)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "timeout warning") {
+		t.Errorf("PUT queue without timeout warning ack = %d %s, want 409 mentioning timeout warning", rec.Code, rec.Body.String())
+	}
+	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["1v1"],"acknowledge_timeout_warning":true}`), origin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT queue with timeout warning ack status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &q); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if q.TimeoutLowPriority == nil || !*q.TimeoutLowPriority || q.RecentTimeouts == nil || *q.RecentTimeouts != 3 || q.RecentGames == nil || *q.RecentGames != 15 {
+		t.Errorf("PUT queue timeout fields = (%v, %v, %v), want (true, 3, 15)", q.TimeoutLowPriority, q.RecentTimeouts, q.RecentGames)
+	}
+	signIns.pulseQueue.TimeoutLowPriority = false
+	signIns.pulseQueue.RecentTimeouts = 0
+	signIns.pulseQueue.RecentGames = 0
 
 	// A member with no player (no CGE account linked) is refused with 403.
 	signIns.pulseErr = store.ErrPulseNoPlayer

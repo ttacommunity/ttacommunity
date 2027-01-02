@@ -8736,9 +8736,18 @@ type MyPulseQueue struct {
 	Queued              bool       `json:"queued"`
 	ReadyAt             *time.Time `json:"ready_at"`
 
+	// RecentGames Recent finished Pulse games counted in the timeout window, private to the signed-in member
+	RecentGames *int `json:"recent_games,omitempty"`
+
+	// RecentTimeouts Timeouts in the member's recent finished Pulse games window, private to the signed-in member
+	RecentTimeouts *int `json:"recent_timeouts,omitempty"`
+
 	// SitoutPriority Number of recent slots where the member was ready and left unmatched while games launched.
 	SitoutPriority *int      `json:"sitout_priority,omitempty"`
 	SlotStartsAt   time.Time `json:"slot_starts_at"`
+
+	// TimeoutLowPriority Whether the member has lowest queue priority due to frequent recent timeouts
+	TimeoutLowPriority *bool `json:"timeout_low_priority,omitempty"`
 }
 
 // MyPulseTeam defines model for MyPulseTeam.
@@ -9951,7 +9960,9 @@ type PulsePreferenceMode string
 
 // PulseQueueRequest defines model for PulseQueueRequest.
 type PulseQueueRequest struct {
-	AutoRequeue *bool `json:"auto_requeue,omitempty"`
+	// AcknowledgeTimeoutWarning Acknowledges the frequent-timeout low-priority warning for this slot entry (required on each new slot join while flagged)
+	AcknowledgeTimeoutWarning *bool `json:"acknowledge_timeout_warning,omitempty"`
+	AutoRequeue               *bool `json:"auto_requeue,omitempty"`
 
 	// ConfirmOneAccount Confirms that this is the member's first and only account in TTA Pulse (required once per season before queuing)
 	ConfirmOneAccount *bool                  `json:"confirm_one_account,omitempty"`

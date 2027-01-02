@@ -28,10 +28,12 @@ import {
   type PulseSeasonStatus,
   type PulseSeasonInfo,
   isOneAccountRequiredError,
+  isTimeoutWarningRequiredError,
   leaveMyPulseQueue,
   matchesAreStale,
   nextLoadOnError,
   needsOneAccountConfirmation,
+  needsTimeoutWarningConfirmation,
   readyCheckTag,
   shouldPopUpReadyCheck,
   shouldRefreshLobby,
@@ -91,6 +93,7 @@ import PulseQueueBanner from './PulseQueueBanner';
 import PulseLaunchFailureSheet from './PulseLaunchFailureSheet';
 import PulseOneAccountSheet from './PulseOneAccountSheet';
 import PulseSitoutSheet from './PulseSitoutSheet';
+import PulseTimeoutWarningSheet from './PulseTimeoutWarningSheet';
 import Waiting from './Waiting';
 import './PulsePage.css';
 
@@ -182,6 +185,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [sitoutNotice, setSitoutNotice] = useState<{ count: number; at: string } | null>(null);
   const [launchModal, setLaunchModal] = useState<PulseLaunchModal | null>(null);
   const [askOneAccount, setAskOneAccount] = useState<HTMLElement | null>(null);
+  const [askTimeoutWarning, setAskTimeoutWarning] = useState<{ opener: HTMLElement; confirmOneAccount: boolean } | null>(null);
   const joinButton = useRef<HTMLButtonElement>(null);
   const notifiedSlotRef = useRef<string | null>(null);
   const refreshing = useRef(false);
@@ -341,12 +345,12 @@ export default function PulsePage({ apiUrl }: Props) {
     }
   };
 
-  const doSave = async (confirmOneAccount: boolean) => {
+  const doSave = async (confirmOneAccount: boolean, ackTimeoutWarning = false) => {
     if (readySound) unlockReadySound();
     setBusy(true);
     setFeedback(null);
     try {
-      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partners, autoRequeue, confirmOneAccount);
+      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partners, autoRequeue, confirmOneAccount, ackTimeoutWarning);
       if (countdown?.phase === 'ready_check' && saved.ready_at == null) {
         saved = await confirmPulseReady(apiUrl);
         setMyPulse({ kind: 'ok', queue: saved });
@@ -365,6 +369,10 @@ export default function PulsePage({ apiUrl }: Props) {
         setAskOneAccount(joinButton.current ?? document.body);
         return;
       }
+      if (!ackTimeoutWarning && isTimeoutWarningRequiredError(err)) {
+        setAskTimeoutWarning({ opener: joinButton.current ?? document.body, confirmOneAccount });
+        return;
+      }
       setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not save queue preferences.') });
       void refresh();
     } finally {
@@ -378,7 +386,11 @@ export default function PulsePage({ apiUrl }: Props) {
       setAskOneAccount(joinButton.current ?? document.body);
       return;
     }
-    void doSave(false);
+    if (needsTimeoutWarningConfirmation(mine)) {
+      setAskTimeoutWarning({ opener: joinButton.current ?? document.body, confirmOneAccount: false });
+      return;
+    }
+    void doSave(false, false);
   };
 
   const handleLeave = async () => {
@@ -769,8 +781,28 @@ export default function PulsePage({ apiUrl }: Props) {
             busy={busy}
             onCancel={() => setAskOneAccount(null)}
             onConfirm={() => {
+              const opener = askOneAccount;
               setAskOneAccount(null);
-              void doSave(true);
+              if (needsTimeoutWarningConfirmation(mine)) {
+                setAskTimeoutWarning({ opener, confirmOneAccount: true });
+                return;
+              }
+              void doSave(true, false);
+            }}
+          />
+        )}
+
+        {askTimeoutWarning !== null && (
+          <PulseTimeoutWarningSheet
+            opener={askTimeoutWarning.opener}
+            timeouts={mine?.recent_timeouts ?? 0}
+            games={mine?.recent_games ?? 0}
+            busy={busy}
+            onCancel={() => setAskTimeoutWarning(null)}
+            onConfirm={() => {
+              const confirmOneAccount = askTimeoutWarning.confirmOneAccount;
+              setAskTimeoutWarning(null);
+              void doSave(confirmOneAccount, true);
             }}
           />
         )}

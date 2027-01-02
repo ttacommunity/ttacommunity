@@ -9,6 +9,9 @@ import {
   formatRatingDelta,
   formatSeatScore,
   isOneAccountRequiredError,
+  isTimeoutWarningRequiredError,
+  needsTimeoutWarningConfirmation,
+  shouldShowSitoutNotice,
   modeTierOf,
   pulseJoinBlockReason,
   pulseOnboardingState,
@@ -259,6 +262,15 @@ describe('pulse match results and spoiler-free mode', () => {
     { name: 'plain Error with same text', err: new Error('confirm the one-account rule before joining TTA Pulse'), want: false },
   ])('isOneAccountRequiredError: $name', ({ err, want }) => {
     expect(isOneAccountRequiredError(err)).toBe(want);
+  });
+
+  it.each([
+    { name: '409 timeout warning required', err: new PulseQueueError('acknowledge the timeout warning before joining TTA Pulse', 409), want: true },
+    { name: '409 other conflict', err: new PulseQueueError('this slot is already launching', 409), want: false },
+    { name: '400 with same text', err: new PulseQueueError('acknowledge the timeout warning before joining TTA Pulse', 400), want: false },
+    { name: 'plain Error with same text', err: new Error('acknowledge the timeout warning before joining TTA Pulse'), want: false },
+  ])('isTimeoutWarningRequiredError: $name', ({ err, want }) => {
+    expect(isTimeoutWarningRequiredError(err)).toBe(want);
   });
 
   it('pulseLaunchModal prioritizes paused accounts, shows failed matches once, and persists dismissal', () => {
@@ -1264,6 +1276,23 @@ describe('needsOneAccountConfirmation', () => {
     { name: 'already confirmed', mine: { one_account_confirmed: true }, want: false },
   ])('$name', ({ mine, want }) => {
     expect(needsOneAccountConfirmation(mine)).toBe(want);
+  });
+});
+
+describe('needsTimeoutWarningConfirmation and sit-out suppression', () => {
+  it.each([
+    { name: 'signed out / unloaded queue', mine: null, want: false },
+    { name: 'not flagged', mine: { queued: false, timeout_low_priority: false }, want: false },
+    { name: 'flagged and entering queue', mine: { queued: false, timeout_low_priority: true }, want: true },
+    { name: 'flagged and already queued in current slot', mine: { queued: true, timeout_low_priority: true }, want: false },
+  ])('needsTimeoutWarningConfirmation: $name', ({ mine, want }) => {
+    expect(needsTimeoutWarningConfirmation(mine)).toBe(want);
+  });
+
+  it('suppresses sit-out modal and inline notice when timeout_low_priority is true', () => {
+    const mine = { sitout_priority: 2, last_sitout_at: '2027-01-02T12:00:00Z', timeout_low_priority: true };
+    expect(shouldShowSitoutNotice(mine, null)).toBe(false);
+    expect(sitoutInlineNotice(mine)).toBeNull();
   });
 });
 

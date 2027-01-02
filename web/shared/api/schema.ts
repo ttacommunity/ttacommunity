@@ -11891,6 +11891,12 @@ export interface components {
             cge_block_reason?: string | null;
             /** @description Whether the member has confirmed the one-account-per-player rule for the active season */
             one_account_confirmed?: boolean;
+            /** @description Whether the member has lowest queue priority due to frequent recent timeouts */
+            timeout_low_priority?: boolean;
+            /** @description Timeouts in the member's recent finished Pulse games window, private to the signed-in member */
+            recent_timeouts?: number;
+            /** @description Recent finished Pulse games counted in the timeout window, private to the signed-in member */
+            recent_games?: number;
             /** @description The member's newest Pulse match, whatever its state; absent when they have played none. */
             latest_match?: components["schemas"]["PulseMatch"];
             /** @description The member's seats in their hundred newest matches, newest first. */
@@ -11912,6 +11918,8 @@ export interface components {
             notify_push?: boolean;
             /** @description Confirms that this is the member's first and only account in TTA Pulse (required once per season before queuing) */
             confirm_one_account?: boolean;
+            /** @description Acknowledges the frequent-timeout low-priority warning for this slot entry (required on each new slot join while flagged) */
+            acknowledge_timeout_warning?: boolean;
         };
         MyPulsePreferences: {
             modes: components["schemas"]["PulsePreferenceMode"][];
