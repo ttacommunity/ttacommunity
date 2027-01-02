@@ -179,6 +179,11 @@ export const removeBlitzOrganiser = (slug: string, edition: string, member: numb
 /** setBlitzThreadText saves what the edition's Discord thread messages say, trimmed. */
 export const setBlitzThreadText = (slug: string, edition: string, text: Schemas['BlitzThreadTextSet']) =>
   to(`${blitz(slug, edition)}/thread-text`, 'PUT', { message: text.message.trim(), no_discord: text.no_discord.trim() });
+/** blitzCge gives the CGE tournament the edition takes its players from, and the ones it can take. */
+export const blitzCge = (slug: string, edition: string) => get(`${blitz(slug, edition)}/cge`);
+/** linkBlitzCge links the edition to one of CGE's tournaments; unlinkBlitzCge to none. */
+export const linkBlitzCge = (slug: string, edition: string, cge: number) => to(`${blitz(slug, edition)}/cge`, 'PUT', { cge_tournament: cge });
+export const unlinkBlitzCge = (slug: string, edition: string) => to(`${blitz(slug, edition)}/cge`, 'DELETE');
 /** resetBlitzThreadText puts the default thread text back. */
 export const resetBlitzThreadText = (slug: string, edition: string) => to(`${blitz(slug, edition)}/thread-text`, 'DELETE');
 /** deleteBlitzRound removes a draft round. */

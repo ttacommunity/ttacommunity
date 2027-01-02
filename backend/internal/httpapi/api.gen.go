@@ -3968,6 +3968,20 @@ type AdminBadge struct {
 	Players []string `json:"players"`
 }
 
+// AdminBlitzCge The CGE tournament a blitz edition takes its players from, and the ones it can take
+type AdminBlitzCge struct {
+	// CgeTournament CGE's id for the tournament linked; null for none
+	CgeTournament *int `json:"cge_tournament"`
+
+	// Choices The CGE tournaments it can take, by name: those whose sign-ups
+	// were read, that CGE has not finished, and that no other
+	// tournament of ours has; and the one linked
+	Choices []BlitzCgeChoice `json:"choices"`
+
+	// Running Whether a read from CGE is going, which may add choices
+	Running bool `json:"running"`
+}
+
 // AdminBlitzEdition defines model for AdminBlitzEdition.
 type AdminBlitzEdition struct {
 	// Champion The winner of the knockout's final, by username; null until the final has a winner
@@ -5321,6 +5335,20 @@ type BlitzBestOfAction string
 type BlitzBestOfAnswer struct {
 	// Answer Propose best of 3, accept or decline the opponent's proposal, or withdraw your own
 	Answer BlitzBestOfAction `json:"answer"`
+}
+
+// BlitzCgeChoice defines model for BlitzCgeChoice.
+type BlitzCgeChoice struct {
+	CgeTournament int `json:"cge_tournament"`
+
+	// Name CGE's name for it when its sign-ups were read
+	Name string `json:"name"`
+}
+
+// BlitzCgeSet defines model for BlitzCgeSet.
+type BlitzCgeSet struct {
+	// CgeTournament CGE's id for the tournament to link
+	CgeTournament int `json:"cge_tournament"`
 }
 
 // BlitzDeadline A deadline, and the time zone it was set in
@@ -12768,6 +12796,9 @@ type PutAdminBadgeJSONRequestBody = BadgeSetting
 // PatchAdminBlitzEditionJSONRequestBody defines body for PatchAdminBlitzEdition for application/json ContentType.
 type PatchAdminBlitzEditionJSONRequestBody = BlitzFormat
 
+// PutAdminBlitzCgeJSONRequestBody defines body for PutAdminBlitzCge for application/json ContentType.
+type PutAdminBlitzCgeJSONRequestBody = BlitzCgeSet
+
 // PostAdminBlitzEntrantsJSONRequestBody defines body for PostAdminBlitzEntrants for application/json ContentType.
 type PostAdminBlitzEntrantsJSONRequestBody = NewBlitzEntrants
 
@@ -13130,6 +13161,15 @@ type ServerInterface interface {
 	// GetAdminBlitzCandidates The five people who best match a name, of those who could be entered in an edition
 	// (GET /v1/admin/blitz/{tournament}/{edition}/candidates)
 	GetAdminBlitzCandidates(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, params GetAdminBlitzCandidatesParams)
+	// DeleteAdminBlitzCge Unlink a blitz edition from CGE
+	// (DELETE /v1/admin/blitz/{tournament}/{edition}/cge)
+	DeleteAdminBlitzCge(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
+	// GetAdminBlitzCge The CGE tournament a blitz edition takes its players from, and the ones it can take
+	// (GET /v1/admin/blitz/{tournament}/{edition}/cge)
+	GetAdminBlitzCge(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
+	// PutAdminBlitzCge Link a blitz edition to one of CGE's tournaments
+	// (PUT /v1/admin/blitz/{tournament}/{edition}/cge)
+	PutAdminBlitzCge(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
 	// PostAdminBlitzEntrants Add entrants to a blitz edition, all or none
 	// (POST /v1/admin/blitz/{tournament}/{edition}/entrants)
 	PostAdminBlitzEntrants(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
@@ -14545,6 +14585,111 @@ func (siw *ServerInterfaceWrapper) GetAdminBlitzCandidates(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminBlitzCandidates(w, r, tournament, edition, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminBlitzCge operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminBlitzCge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "edition" -------------
+	var edition BlitzEditionLabel
+
+	err = runtime.BindStyledParameterWithOptions("simple", "edition", r.PathValue("edition"), &edition, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "edition", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminBlitzCge(w, r, tournament, edition)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminBlitzCge operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminBlitzCge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "edition" -------------
+	var edition BlitzEditionLabel
+
+	err = runtime.BindStyledParameterWithOptions("simple", "edition", r.PathValue("edition"), &edition, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "edition", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminBlitzCge(w, r, tournament, edition)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminBlitzCge operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminBlitzCge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "edition" -------------
+	var edition BlitzEditionLabel
+
+	err = runtime.BindStyledParameterWithOptions("simple", "edition", r.PathValue("edition"), &edition, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "edition", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminBlitzCge(w, r, tournament, edition)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25120,6 +25265,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/organisers/{member}", wrapper.DeleteAdminBlitzOrganiser)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/thread-text", wrapper.DeleteAdminBlitzThreadText)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/thread-text", wrapper.PutAdminBlitzThreadText)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/cge", wrapper.DeleteAdminBlitzCge)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/cge", wrapper.GetAdminBlitzCge)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/cge", wrapper.PutAdminBlitzCge)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/points", wrapper.DeleteAdminBlitzPoints)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/points", wrapper.PutAdminBlitzPoints)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/pairing", wrapper.PutAdminBlitzPairing)
@@ -26788,6 +26936,316 @@ func (response GetAdminBlitzCandidates404JSONResponse) VisitGetAdminBlitzCandida
 		w.Header().Set("Cache-Control", v)
 	}
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminBlitzCgeRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+	Edition    BlitzEditionLabel   `json:"edition"`
+}
+
+type DeleteAdminBlitzCgeResponseObject interface {
+	VisitDeleteAdminBlitzCgeResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminBlitzCge204Response struct {
+}
+
+func (response DeleteAdminBlitzCge204Response) VisitDeleteAdminBlitzCgeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminBlitzCge401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminBlitzCge401JSONResponse) VisitDeleteAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminBlitzCge403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminBlitzCge403JSONResponse) VisitDeleteAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminBlitzCge404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminBlitzCge404JSONResponse) VisitDeleteAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminBlitzCge409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DeleteAdminBlitzCge409JSONResponse) VisitDeleteAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminBlitzCgeRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+	Edition    BlitzEditionLabel   `json:"edition"`
+}
+
+type GetAdminBlitzCgeResponseObject interface {
+	VisitGetAdminBlitzCgeResponse(w http.ResponseWriter) error
+}
+
+type GetAdminBlitzCge200JSONResponse AdminBlitzCge
+
+func (response GetAdminBlitzCge200JSONResponse) VisitGetAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminBlitzCge401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminBlitzCge401JSONResponse) VisitGetAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminBlitzCge403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminBlitzCge403JSONResponse) VisitGetAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminBlitzCge404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetAdminBlitzCge404JSONResponse) VisitGetAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminBlitzCgeRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+	Edition    BlitzEditionLabel   `json:"edition"`
+	Body       *PutAdminBlitzCgeJSONRequestBody
+}
+
+type PutAdminBlitzCgeResponseObject interface {
+	VisitPutAdminBlitzCgeResponse(w http.ResponseWriter) error
+}
+
+type PutAdminBlitzCge204Response struct {
+}
+
+func (response PutAdminBlitzCge204Response) VisitPutAdminBlitzCgeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminBlitzCge400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminBlitzCge400JSONResponse) VisitPutAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminBlitzCge401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminBlitzCge401JSONResponse) VisitPutAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminBlitzCge403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminBlitzCge403JSONResponse) VisitPutAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminBlitzCge404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutAdminBlitzCge404JSONResponse) VisitPutAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminBlitzCge409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PutAdminBlitzCge409JSONResponse) VisitPutAdminBlitzCgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -54870,6 +55328,15 @@ type StrictServerInterface interface {
 	// GetAdminBlitzCandidates The five people who best match a name, of those who could be entered in an edition
 	// (GET /v1/admin/blitz/{tournament}/{edition}/candidates)
 	GetAdminBlitzCandidates(ctx context.Context, request GetAdminBlitzCandidatesRequestObject) (GetAdminBlitzCandidatesResponseObject, error)
+	// DeleteAdminBlitzCge Unlink a blitz edition from CGE
+	// (DELETE /v1/admin/blitz/{tournament}/{edition}/cge)
+	DeleteAdminBlitzCge(ctx context.Context, request DeleteAdminBlitzCgeRequestObject) (DeleteAdminBlitzCgeResponseObject, error)
+	// GetAdminBlitzCge The CGE tournament a blitz edition takes its players from, and the ones it can take
+	// (GET /v1/admin/blitz/{tournament}/{edition}/cge)
+	GetAdminBlitzCge(ctx context.Context, request GetAdminBlitzCgeRequestObject) (GetAdminBlitzCgeResponseObject, error)
+	// PutAdminBlitzCge Link a blitz edition to one of CGE's tournaments
+	// (PUT /v1/admin/blitz/{tournament}/{edition}/cge)
+	PutAdminBlitzCge(ctx context.Context, request PutAdminBlitzCgeRequestObject) (PutAdminBlitzCgeResponseObject, error)
 	// PostAdminBlitzEntrants Add entrants to a blitz edition, all or none
 	// (POST /v1/admin/blitz/{tournament}/{edition}/entrants)
 	PostAdminBlitzEntrants(ctx context.Context, request PostAdminBlitzEntrantsRequestObject) (PostAdminBlitzEntrantsResponseObject, error)
@@ -56330,6 +56797,94 @@ func (sh *strictHandler) GetAdminBlitzCandidates(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminBlitzCandidatesResponseObject); ok {
 		if err := validResponse.VisitGetAdminBlitzCandidatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminBlitzCge operation middleware
+func (sh *strictHandler) DeleteAdminBlitzCge(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel) {
+	var request DeleteAdminBlitzCgeRequestObject
+
+	request.Tournament = tournament
+	request.Edition = edition
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteAdminBlitzCge(ctx, request.(DeleteAdminBlitzCgeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminBlitzCge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminBlitzCgeResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminBlitzCgeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminBlitzCge operation middleware
+func (sh *strictHandler) GetAdminBlitzCge(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel) {
+	var request GetAdminBlitzCgeRequestObject
+
+	request.Tournament = tournament
+	request.Edition = edition
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAdminBlitzCge(ctx, request.(GetAdminBlitzCgeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminBlitzCge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminBlitzCgeResponseObject); ok {
+		if err := validResponse.VisitGetAdminBlitzCgeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminBlitzCge operation middleware
+func (sh *strictHandler) PutAdminBlitzCge(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel) {
+	var request PutAdminBlitzCgeRequestObject
+
+	request.Tournament = tournament
+	request.Edition = edition
+
+	var body PutAdminBlitzCgeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutAdminBlitzCge(ctx, request.(PutAdminBlitzCgeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminBlitzCge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminBlitzCgeResponseObject); ok {
+		if err := validResponse.VisitPutAdminBlitzCgeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
