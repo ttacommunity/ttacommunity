@@ -8,7 +8,8 @@ import { errorFields } from '@ttac/shared/ratings';
 import { englishPath } from './languages';
 import { playerHref } from './player-view';
 import { ZONE_COUNTRIES } from './zone-countries';
-import type { MenuItem } from '@ttac/shared/AccountMenu';
+import type { MenuItem, Waiting, WaitingEntry } from '@ttac/shared/AccountMenu';
+import { editionHref } from '@ttac/shared/blitz';
 
 export type Me = components['schemas']['Me'];
 export type MyMember = components['schemas']['MyMember'];
@@ -66,6 +67,18 @@ export function navLabel(me: Me | null): string {
 /** showsAdminLink says whether the nav offers the way to admin: to admins and organisers, a convenience only, as admin itself is behind Access. */
 export function showsAdminLink(me: Me | null): boolean {
   return me !== null && me.admin_role !== null;
+}
+
+/** menuWaiting is what waits for a signed-in player in their menu: new Pulse achievements on their player page, and blitz notices not seen, leading to the newest's game; undefined when nothing does. */
+export function menuWaiting(me: Me | null): Waiting | undefined {
+  const entries: WaitingEntry[] = [];
+  const pulse = me?.unseen_pulse_achievements ?? 0;
+  if (pulse > 0 && me?.member?.player) entries.push({ label: tr('New Pulse achievements'), href: `${playerHref(me.member.player, 'pulse')}#pulse-achievements`, count: pulse });
+  const blitz = me?.unseen_blitz;
+  if (blitz !== undefined && blitz.count > 0 && blitz.tournament !== null && blitz.edition !== null) {
+    entries.push({ label: tr('New in your blitz game'), href: `${editionHref(blitz.tournament, blitz.edition)}#your-game`, count: blitz.count });
+  }
+  return entries.length === 0 ? undefined : { entries, total: entries.reduce((n, e) => n + e.count, 0), none: '' };
 }
 
 /** accountMenu is what the nav's menu under a signed-in player's name offers, each with its icon: their player page once linked to one, each tab of the account page at account (the account page's address with the way back), and admin for admins and organisers; null when nobody is signed in, for the Sign in link. */

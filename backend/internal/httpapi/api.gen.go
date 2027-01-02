@@ -8129,6 +8129,9 @@ type Me struct {
 	// RatingDelta Leaderboard rating delta window saved on an account
 	RatingDelta RatingDeltaPreference `json:"rating_delta"`
 
+	// UnseenBlitz What the player was told of their open blitz games since they last saw one - an opponent's proposed time, their own time accepted, their turn to choose an opponent - and the edition of the newest
+	UnseenBlitz *UnseenBlitz `json:"unseen_blitz,omitempty"`
+
 	// UnseenMovies Number of visible Movies uploaded since the player last visited Movies
 	UnseenMovies *int `json:"unseen_movies,omitempty"`
 
@@ -11659,6 +11662,17 @@ type TwitchSubscriptionState struct {
 	Type string `json:"type"`
 }
 
+// UnseenBlitz What the player was told of their open blitz games since they last saw one - an opponent's proposed time, their own time accepted, their turn to choose an opponent - and the edition of the newest
+type UnseenBlitz struct {
+	Count int `json:"count"`
+
+	// Edition The newest's edition label, null when there is none
+	Edition *string `json:"edition"`
+
+	// Tournament The newest's series slug, null when there is none
+	Tournament *string `json:"tournament"`
+}
+
 // UnsubscribeToken defines model for UnsubscribeToken.
 type UnsubscribeToken struct {
 	Token string `json:"token"`
@@ -13740,6 +13754,9 @@ type ServerInterface interface {
 	// PatchMyBlitzNotifications Change how you hear of your blitz games
 	// (PATCH /v1/me/blitz/notifications)
 	PatchMyBlitzNotifications(w http.ResponseWriter, r *http.Request)
+	// PostMyBlitzSeen Mark the signed-in player's blitz notices as seen
+	// (POST /v1/me/blitz/seen)
+	PostMyBlitzSeen(w http.ResponseWriter, r *http.Request)
 	// GetMyBlitzMatch Your match in a blitz edition's latest round, and what you may do with it
 	// (GET /v1/me/blitz/{tournament}/{edition})
 	GetMyBlitzMatch(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
@@ -20763,6 +20780,20 @@ func (siw *ServerInterfaceWrapper) PatchMyBlitzNotifications(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// PostMyBlitzSeen operation middleware
+func (siw *ServerInterfaceWrapper) PostMyBlitzSeen(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyBlitzSeen(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyBlitzMatch operation middleware
 func (siw *ServerInterfaceWrapper) GetMyBlitzMatch(w http.ResponseWriter, r *http.Request) {
 
@@ -24873,6 +24904,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/seasons/{slug}/achievements", wrapper.GetPulseSeasonAchievements)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/players/{name}/achievements", wrapper.GetPulsePlayerAchievements)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/achievements-seen", wrapper.PostMyPulseAchievementsSeen)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/seen", wrapper.PostMyBlitzSeen)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/stats", wrapper.GetPulseStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/matches", wrapper.GetPulseMatches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/feedback", wrapper.GetMyFeedback)
@@ -46350,6 +46382,63 @@ func (response PatchMyBlitzNotifications403JSONResponse) VisitPatchMyBlitzNotifi
 	return err
 }
 
+type PostMyBlitzSeenRequestObject struct {
+}
+
+type PostMyBlitzSeenResponseObject interface {
+	VisitPostMyBlitzSeenResponse(w http.ResponseWriter) error
+}
+
+type PostMyBlitzSeen204Response struct {
+}
+
+func (response PostMyBlitzSeen204Response) VisitPostMyBlitzSeenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyBlitzSeen401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyBlitzSeen401JSONResponse) VisitPostMyBlitzSeenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyBlitzSeen403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostMyBlitzSeen403JSONResponse) VisitPostMyBlitzSeenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyBlitzMatchRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 	Edition    BlitzEditionLabel   `json:"edition"`
@@ -55405,6 +55494,9 @@ type StrictServerInterface interface {
 	// PatchMyBlitzNotifications Change how you hear of your blitz games
 	// (PATCH /v1/me/blitz/notifications)
 	PatchMyBlitzNotifications(ctx context.Context, request PatchMyBlitzNotificationsRequestObject) (PatchMyBlitzNotificationsResponseObject, error)
+	// PostMyBlitzSeen Mark the signed-in player's blitz notices as seen
+	// (POST /v1/me/blitz/seen)
+	PostMyBlitzSeen(ctx context.Context, request PostMyBlitzSeenRequestObject) (PostMyBlitzSeenResponseObject, error)
 	// GetMyBlitzMatch Your match in a blitz edition's latest round, and what you may do with it
 	// (GET /v1/me/blitz/{tournament}/{edition})
 	GetMyBlitzMatch(ctx context.Context, request GetMyBlitzMatchRequestObject) (GetMyBlitzMatchResponseObject, error)
@@ -62151,6 +62243,30 @@ func (sh *strictHandler) PatchMyBlitzNotifications(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchMyBlitzNotificationsResponseObject); ok {
 		if err := validResponse.VisitPatchMyBlitzNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyBlitzSeen operation middleware
+func (sh *strictHandler) PostMyBlitzSeen(w http.ResponseWriter, r *http.Request) {
+	var request PostMyBlitzSeenRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostMyBlitzSeen(ctx, request.(PostMyBlitzSeenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyBlitzSeen")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyBlitzSeenResponseObject); ok {
+		if err := validResponse.VisitPostMyBlitzSeenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

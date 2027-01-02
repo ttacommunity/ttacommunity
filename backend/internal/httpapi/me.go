@@ -27,9 +27,18 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 			return nil, err
 		}
 	}
+	var unseenBlitz *UnseenBlitz
+	if l.Member != nil {
+		hash, _ := ctx.Value(sessionKey{}).([]byte)
+		u, err := s.signIns.UnseenBlitz(ctx, hash, s.now())
+		if err != nil {
+			return nil, err
+		}
+		unseenBlitz = &UnseenBlitz{Count: u.Count, Tournament: nullableText(u.Slug), Edition: nullableText(u.Edition)}
+	}
 	me := Me{Provider: LoginProvider(l.Provider), Username: l.Username, DisplayName: l.DisplayName, Country: nullableText(l.Country), Zone: l.Zone,
 		UnseenMovies: &l.UnseenMovies, UnseenPulseAchievements: &unseenPulse, PulseAchievementsSeenAt: l.PulseAchievementsSeenAt,
-		UnseenNews: &l.UnseenNews, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady(),
+		UnseenNews: &l.UnseenNews, UnseenBlitz: unseenBlitz, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady(),
 		RatingDecimals: RatingDecimals(l.RatingDecimals), RatingDelta: ratingDelta, Language: languageOrNull(l.Language), Features: []string{}}
 	for i, w := range l.Logins {
 		me.Logins[i] = MyLogin{Provider: LoginProvider(w.Provider), Username: w.Username, DisplayName: w.DisplayName, Email: w.Email, OwnsExpansion: w.OwnsExpansion}

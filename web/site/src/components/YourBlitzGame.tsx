@@ -7,7 +7,7 @@ import { browserStorage } from '@ttac/shared/storage';
 import ChooseOpponent from './ChooseOpponent';
 import MatchTime from './MatchTime';
 import { shownZone, viewerZone } from '@ttac/shared/time';
-import { chooseOpponent, answerBestOf, answerTime, BEST_OF_LABELS, bestOfStatus, fetchMyBlitz, gameLines, type BestOfAction, type GameLine, type MyBlitz, type MyBlitzMatch, type OpponentChoice } from '../lib/your-blitz';
+import { chooseOpponent, answerBestOf, answerTime, BEST_OF_LABELS, bestOfStatus, fetchMyBlitz, gameLines, markBlitzSeen, type BestOfAction, type GameLine, type MyBlitz, type MyBlitzMatch, type OpponentChoice } from '../lib/your-blitz';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import { readyFor, sayReady } from '../lib/blitz-ready';
 import GameSeats from './GameSeats';
@@ -46,6 +46,14 @@ export default function YourBlitzGame({ apiUrl, slug, edition, entrants, onChang
     load().catch(() => undefined);
   }, [load]);
   const shown = match !== null;
+  const seen = match !== null || choice !== null;
+  useEffect(() => {
+    // Shown their game or their choice, the player has seen what they were told of it: the menu stops counting it.
+    if (!seen) return;
+    markBlitzSeen(apiUrl)
+      .then((ok) => ok && window.dispatchEvent(new Event('ttac:blitz-seen')))
+      .catch(() => undefined);
+  }, [seen, apiUrl]);
   useEffect(() => {
     // The panel arrives after the page loads, so a notice's link to it scrolls there once it is drawn.
     if (shown && window.location.hash === '#your-game') document.getElementById('your-game')?.scrollIntoView();

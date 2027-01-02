@@ -1,6 +1,7 @@
 -- Confirm place: a blitz edition linked to a CGE tournament takes its players from that tournament's first stage on
 -- CGE. A player confirms their place on the site, and CGE decides who is in: joined there enters them here, waiting
 -- puts them on the waiting list in CGE's order, and the edition's own limit and filling from the waiting list are off.
+-- Also what a player's menu counts of their blitz notices not yet seen.
 -- +goose Up
 
 -- blitz_cge_tournament is CGE's id for the tournament linked to edition t, the latest when several are; null for none.
@@ -280,7 +281,47 @@ REVOKE ALL ON FUNCTION blitz_cge_tournament(bigint), blitz_cge_status(bigint, bi
 GRANT EXECUTE ON FUNCTION blitz_cge_tournament(bigint) TO ratings_read, ratings_admin, ratings_player;
 GRANT EXECUTE ON FUNCTION save_cge_stage_players(integer, integer, timestamptz, text[], text[], text[], timestamptz[]) TO ratings_admin;
 
+-- What a player's menu shows them of their blitz games: when they last saw their game, and what they were told since.
+ALTER TABLE accounts ADD COLUMN blitz_seen_at timestamptz;
+
+-- my_blitz_unseen counts what the player signed in by session was told of their open blitz games since they last
+-- saw one: an opponent's proposed time, their own time accepted, and their turn to choose an opponent while still
+-- theirs. slug and edition are of the newest, null for none.
+-- +goose StatementBegin
+CREATE FUNCTION my_blitz_unseen(session bytea, at timestamptz, OUT unseen integer, OUT slug text, OUT edition text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+    WITH me AS (
+        SELECT ac.member_id, coalesce(ac.blitz_seen_at, '-infinity') AS seen
+        FROM player_sessions ps JOIN logins l USING (login_id) JOIN accounts ac USING (account_id)
+        WHERE ps.token_hash = session AND ps.expires_at > at AND ac.member_id IS NOT NULL
+    ), told AS (
+        SELECT r.tournament_id, mt.told_at AS told
+        FROM me JOIN blitz_entries e ON e.member_id = me.member_id
+        JOIN blitz_matches m ON e.entry_id IN (m.entry_a, m.entry_b)
+        JOIN blitz_match_times mt ON mt.match_id = m.match_id
+        JOIN blitz_rounds r ON r.round_id = m.round_id
+        WHERE m.result IS NULL AND mt.told_at > me.seen AND (mt.agreed_at IS NULL) = (mt.proposed_by <> e.entry_id)
+        UNION ALL
+        SELECT r.tournament_id, m.choice_told_at
+        FROM me JOIN blitz_entries e ON e.member_id = me.member_id
+        JOIN blitz_matches m ON m.entry_a = e.entry_id AND m.entry_b IS NULL
+        JOIN blitz_rounds r ON r.round_id = m.round_id
+        WHERE m.choice_told_at > me.seen AND m.chosen IS NULL
+    )
+    SELECT (SELECT count(*)::integer FROM told),
+           (SELECT s.slug FROM told JOIN tournaments t USING (tournament_id) JOIN series s USING (series_id) ORDER BY told.told DESC LIMIT 1),
+           (SELECT t.label FROM told JOIN tournaments t USING (tournament_id) ORDER BY told.told DESC LIMIT 1);
+$$;
+-- +goose StatementEnd
+
+REVOKE ALL ON FUNCTION my_blitz_unseen(bytea, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION my_blitz_unseen(bytea, timestamptz) TO ratings_player;
+
 -- +goose Down
+DROP FUNCTION my_blitz_unseen(bytea, timestamptz);
+ALTER TABLE accounts DROP COLUMN blitz_seen_at;
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION withdraw_sign_up(session bytea, at timestamptz, slug text, edition text) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER

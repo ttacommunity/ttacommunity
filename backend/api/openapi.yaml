@@ -3496,6 +3496,19 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/me/blitz/seen:
+    post:
+      operationId: postMyBlitzSeen
+      tags: [players]
+      summary: Mark the signed-in player's blitz notices as seen
+      description: Records the current time as when the signed-in player last saw their blitz game, so their menu no longer counts what they were told before it. The Origin must be the site.
+      responses:
+        "204":
+          description: Marked seen
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/pulse/stats:
     get:
       operationId: getPulseStats
@@ -14390,6 +14403,22 @@ components:
           description: A proposal's message to the opponent, plain text; none with accept
           type: string
           maxLength: 280
+    UnseenBlitz:
+      description: What the player was told of their open blitz games since they last saw one - an opponent's proposed time, their own time accepted, their turn to choose an opponent - and the edition of the newest
+      type: object
+      additionalProperties: false
+      required: [count, tournament, edition]
+      properties:
+        count:
+          type: integer
+        tournament:
+          description: The newest's series slug, null when there is none
+          type: string
+          nullable: true
+        edition:
+          description: The newest's edition label, null when there is none
+          type: string
+          nullable: true
     MyBlitzCGE:
       description: Where a signed-in player's match stands with its games on CGE
       type: object
@@ -18106,6 +18135,8 @@ components:
         unseen_pulse_achievements:
           description: Number of earned TTA Pulse achievements newer than the player's last visit to their Pulse achievements
           type: integer
+        unseen_blitz:
+          $ref: "#/components/schemas/UnseenBlitz"
         pulse_achievements_seen_at:
           description: When the player last visited their Pulse achievements, or null if never
           type: string

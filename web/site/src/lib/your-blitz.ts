@@ -21,6 +21,12 @@ function matchPath(slug: string, edition: string, id: number, end: string): stri
   return `/v1/me/blitz/${encodeURIComponent(slug)}/${encodeURIComponent(edition)}/matches/${id}/${end}`;
 }
 
+/** markBlitzSeen records that the signed-in player saw their blitz game, so their menu stops counting what they were told before; false when the api refused. */
+export async function markBlitzSeen(base: string, fetchFn: typeof fetch = fetch): Promise<boolean> {
+  const res = await fetchFn(`${base}/v1/me/blitz/seen`, { method: 'POST', credentials: 'include' });
+  return res.ok;
+}
+
 /** fetchMyBlitz returns the signed-in player's match in the edition's latest round (null for none); null when nobody is signed in. */
 export async function fetchMyBlitz(base: string, slug: string, edition: string, fetchFn: typeof fetch = fetch): Promise<MyBlitz | null> {
   const res = await fetchFn(url(base, `/v1/me/blitz/${encodeURIComponent(slug)}/${encodeURIComponent(edition)}`), { credentials: 'include' });

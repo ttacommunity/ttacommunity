@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { answerBestOf, answerTime, bestOfStatus, choiceText, chooseOpponent, fetchMyBlitz, gameLines, timeStatus, yourRow, type MyBlitzGame, type MyBlitzMatch } from './your-blitz';
+import { answerBestOf, answerTime, bestOfStatus, choiceText, chooseOpponent, fetchMyBlitz, gameLines, markBlitzSeen, timeStatus, yourRow, type MyBlitzGame, type MyBlitzMatch } from './your-blitz';
 
 const match = (extra: Partial<MyBlitzMatch> = {}): MyBlitzMatch => ({
   id: 21,
@@ -88,6 +88,12 @@ describe('the requests', () => {
     expect(await fetchMyBlitz('https://api.example/', 'us_open', '2026', ok)).toEqual({ match: match() });
     expect(ok).toHaveBeenCalledWith('https://api.example/v1/me/blitz/us_open/2026', { credentials: 'include' });
     expect(await fetchMyBlitz('https://api.example', 'us_open', '2026', answering(401, { error: 'not signed in' }))).toBeNull();
+  });
+  it('records the game seen with the session, false when the api refuses', async () => {
+    const ok = answering(204);
+    expect(await markBlitzSeen('https://api.example', ok)).toBe(true);
+    expect(ok).toHaveBeenCalledWith('https://api.example/v1/me/blitz/seen', { method: 'POST', credentials: 'include' });
+    expect(await markBlitzSeen('https://api.example', answering(401, { error: 'not signed in' }))).toBe(false);
   });
   it.each([
     ['a best-of-3 answer', (f: typeof fetch) => answerBestOf('https://api.example', 'us_open', '2026', 21, 'accept', f), 'POST', '/best-of', '{"answer":"accept"}'],
