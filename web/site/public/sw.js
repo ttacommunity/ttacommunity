@@ -55,7 +55,13 @@ self.addEventListener('notificationclick', (event) => {
           return client.focus().then(() => client.navigate(target.href));
         }
       }
-      return self.clients.openWindow ? self.clients.openWindow(target.href) : undefined;
+      // A browser that cannot open a tab (Firefox for Android answers null) moves a tab of the site there instead.
+      const moveOne = () => {
+        const tab = clients.find((c) => 'focus' in c && 'navigate' in c);
+        return tab ? tab.focus().then(() => tab.navigate(target.href)) : undefined;
+      };
+      if (!self.clients.openWindow) return moveOne();
+      return self.clients.openWindow(target.href).then((opened) => opened || moveOne(), moveOne);
     }),
   );
 });
