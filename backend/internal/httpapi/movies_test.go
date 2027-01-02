@@ -65,6 +65,15 @@ func (f *fakeSignIns) MarkPulseAchievementsSeen(_ context.Context, account int64
 	return nil
 }
 
+func (f *fakeSignIns) UnseenBlitz(_ context.Context, _ []byte, _ time.Time) (store.UnseenBlitz, error) {
+	return f.unseenBlitz, nil
+}
+
+func (f *fakeSignIns) MarkBlitzSeen(_ context.Context, session []byte, _ time.Time) error {
+	f.notes = append(f.notes, "blitz_seen:"+string(session))
+	return nil
+}
+
 func (f *fakeAdmins) AdminMovies(_ context.Context) (store.AdminMoviesState, error) {
 	return store.AdminMoviesState{
 		Channels: []store.AdminVideoChannel{

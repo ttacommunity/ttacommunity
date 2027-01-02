@@ -2416,6 +2416,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/blitz/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the signed-in player's blitz notices as seen
+         * @description Records the current time as when the signed-in player last saw their blitz game, so their menu no longer counts what they were told before it. The Origin must be the site.
+         */
+        post: operations["postMyBlitzSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pulse/stats": {
         parameters: {
             query?: never;
@@ -8745,6 +8765,14 @@ export interface components {
             /** @description A proposal's message to the opponent, plain text; none with accept */
             message?: string;
         };
+        /** @description What the player was told of their open blitz games since they last saw one - an opponent's proposed time, their own time accepted, their turn to choose an opponent - and the edition of the newest */
+        UnseenBlitz: {
+            count: number;
+            /** @description The newest's series slug, null when there is none */
+            tournament: string | null;
+            /** @description The newest's edition label, null when there is none */
+            edition: string | null;
+        };
         /** @description Where a signed-in player's match stands with its games on CGE */
         MyBlitzCGE: {
             /** @description The latest game on CGE; null before either player said they were ready for one */
@@ -10899,6 +10927,7 @@ export interface components {
             unseen_movies?: number;
             /** @description Number of earned TTA Pulse achievements newer than the player's last visit to their Pulse achievements */
             unseen_pulse_achievements?: number;
+            unseen_blitz?: components["schemas"]["UnseenBlitz"];
             /**
              * Format: date-time
              * @description When the player last visited their Pulse achievements, or null if never
@@ -15973,6 +16002,26 @@ export interface operations {
         };
     };
     postMyPulseAchievementsSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked seen */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postMyBlitzSeen: {
         parameters: {
             query?: never;
             header?: never;

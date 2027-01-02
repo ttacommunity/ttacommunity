@@ -28,6 +28,7 @@ var keptColumns = map[string]string{
 	"accounts.news_seen_at":               "omitted: when the player last opened the news page",
 	"accounts.banner_dismissed":           "omitted: the news banner the player last closed",
 	"accounts.pulse_achievements_seen_at": "omitted: when the player last checked their Pulse achievements",
+	"accounts.blitz_seen_at":              "omitted: when the player last saw their blitz game",
 	"accounts.rating_decimals":            "shown: leaderboard rating decimals chosen by the player",
 	"accounts.rating_delta":               "shown: leaderboard rating delta window chosen by the player",
 	"accounts.language":                   "shown: the language the player chose for the site and what we send them",

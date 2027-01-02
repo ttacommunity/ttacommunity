@@ -44,6 +44,9 @@ type SignIns interface {
 	UnsubscribeBlitzEmails(ctx context.Context, token string) (bool, error)
 	MarkMoviesSeen(ctx context.Context, account int64, now time.Time) error
 	MarkPulseAchievementsSeen(ctx context.Context, account int64, now time.Time) error
+	// UnseenBlitz counts the blitz notices the session's player was told since MarkBlitzSeen last recorded them seeing their game.
+	UnseenBlitz(ctx context.Context, session []byte, now time.Time) (store.UnseenBlitz, error)
+	MarkBlitzSeen(ctx context.Context, session []byte, now time.Time) error
 	// MarkNewsSeen records now as the player's last visit to the news page; DismissBanner the banner they closed and
 	// DismissNews an item they took off their account page, or store.ErrNoNews; DismissedNews lists those items.
 	MarkNewsSeen(ctx context.Context, account int64, now time.Time) error

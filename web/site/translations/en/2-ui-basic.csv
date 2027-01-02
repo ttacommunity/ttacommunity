@@ -1683,3 +1683,4 @@
 "Blitz","Later","A button that closes a sheet without going to the settings"
 "Account","Stop blitz emails","A heading and a button on the page an email's unsubscribe link opens"
 "Blitz","Confirm place","A button: confirm the place a player took in the tournament on CGE"
+"Account menu","New in your blitz game","A line of the menu under a signed-in player's name, leading to their blitz game: a time their opponent proposed or accepted, or their turn to choose an opponent, not yet seen"
