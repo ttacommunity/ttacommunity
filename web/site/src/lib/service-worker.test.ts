@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import source from '../../public/sw.js?raw';
 
-/** clicked runs the worker, clicks a notification carrying url with windows open at each of open, and says what it opened, focused and moved. */
-async function clicked(url: unknown, open: string[]): Promise<{ opened: string[]; focused: string[]; moved: string[] }> {
+/** clicked runs the worker, clicks a notification carrying url with windows open at each of open, in a browser that opens new tabs when opens, and says what it opened, focused and moved. */
+async function clicked(url: unknown, open: string[], opens = true): Promise<{ opened: string[]; focused: string[]; moved: string[] }> {
   const handlers: Record<string, (event: unknown) => void> = {};
   const opened: string[] = [];
   const focused: string[] = [];
@@ -13,7 +13,8 @@ async function clicked(url: unknown, open: string[]): Promise<{ opened: string[]
     addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
     clients: {
       matchAll: async () => open.map((at) => ({ url: at, focus: async () => focused.push(at), navigate: async (to: string) => moved.push(to) })),
-      openWindow: async (at: string) => opened.push(at),
+      // A browser that cannot open the tab answers null, as Firefox for Android does.
+      openWindow: async (at: string) => (opens ? opened.push(at) : null),
     },
   };
   new Function('self', source)(self);
@@ -38,6 +39,13 @@ describe('a click on a notification', () => {
     { name: 'brings a window on that game to its part of the page', url: '/blitz/?t=cup&e=2027#your-game', open: ['https://site.example/blitz/?t=cup&e=2027'], opened: [], focused: ['https://site.example/blitz/?t=cup&e=2027'], moved: ['https://site.example/blitz/?t=cup&e=2027#your-game'] },
   ])('$name', async ({ url, open, opened, focused, moved }) => {
     expect(await clicked(url, open)).toEqual({ opened, focused, moved });
+  });
+
+  it.each([
+    { name: 'moves a tab of the site to the game when the browser cannot open one', open: ['https://site.example/fr/blitz/'], focused: ['https://site.example/fr/blitz/'], moved: ['https://site.example/fr/blitz/?t=cup&e=2027#your-game'] },
+    { name: 'does nothing more when no tab of the site is open either', open: [], focused: [], moved: [] },
+  ])('$name', async ({ open, focused, moved }) => {
+    expect(await clicked('/fr/blitz/?t=cup&e=2027#your-game', open, false)).toEqual({ opened: [], focused, moved });
   });
 });
 
