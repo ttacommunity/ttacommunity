@@ -102,3 +102,23 @@ describe('a push', () => {
     expect(options.navigate).toBe(want);
   });
 });
+
+describe('a new version of the worker', () => {
+  it('takes over at once, open tabs included, so a fix reaches players without closing every tab', async () => {
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const did: string[] = [];
+    const self = {
+      location: { origin: 'https://site.example' },
+      addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
+      skipWaiting: async () => did.push('skip waiting'),
+      clients: { claim: async () => did.push('claim tabs') },
+    };
+    new Function('self', source)(self);
+    for (const name of ['install', 'activate']) {
+      let done: Promise<unknown> = Promise.resolve();
+      handlers[name]?.({ waitUntil: (work: Promise<unknown>) => (done = work) });
+      await done;
+    }
+    expect(did).toEqual(['skip waiting', 'claim tabs']);
+  });
+});
