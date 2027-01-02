@@ -32,6 +32,7 @@ import {
   matchesAreStale,
   nextLoadOnError,
   needsOneAccountConfirmation,
+  readyCheckTag,
   shouldPopUpReadyCheck,
   shouldRefreshLobby,
   shouldShowSitoutNotice,
@@ -482,9 +483,9 @@ export default function PulsePage({ apiUrl }: Props) {
       slot,
       shown: notifiedSlotRef.current,
     });
-    if (!popUp) return;
+    if (!popUp || slot === null) return;
     notifiedSlotRef.current = slot;
-    void sendReadyCheckBrowserNotification(slotTime);
+    void sendReadyCheckBrowserNotification(slotTime, readyCheckTag(slot));
   }, [hasPotentialMatch, devicesWanted, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
 
   const clockNow = nowMs + clockOffsetMs;

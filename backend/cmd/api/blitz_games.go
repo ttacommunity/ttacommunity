@@ -4,8 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
@@ -83,17 +81,24 @@ func blitzOpponentReady(al store.BlitzAlert, siteOrigin string) (dm, body, path 
 	return dm, fmt.Sprintf("%s is ready: %s. %s", al.Opponent, where, ask), path
 }
 
-// blitzAlertKind is one kind of blitz alert: how its alerts are claimed, worded, titled and tagged, and its name in logs.
+// blitzAlertKind is one kind of blitz alert: how its alerts are claimed, worded and titled, and its name, in logs
+// and in its notices' tags.
 type blitzAlertKind struct {
-	claim      func(*store.AdminStore, context.Context, time.Time) ([]store.BlitzAlert, error)
-	text       func(store.BlitzAlert, string) (string, string, string)
-	title, tag string
-	name       string
+	claim func(*store.AdminStore, context.Context, time.Time) ([]store.BlitzAlert, error)
+	text  func(store.BlitzAlert, string) (string, string, string)
+	title string
+	name  string
 }
 
 var blitzAlertKinds = []blitzAlertKind{
-	{(*store.AdminStore).ClaimBlitzReadyAlerts, blitzOpponentReady, "⚡ Your blitz opponent is ready", "blitz-ready", "ready"},
-	{(*store.AdminStore).ClaimBlitzStartingAlerts, blitzStarting, "⚡ Your blitz game is starting", "blitz-starting", "starting"},
+	{(*store.AdminStore).ClaimBlitzReadyAlerts, blitzOpponentReady, "⚡ Your blitz opponent is ready", "ready"},
+	{(*store.AdminStore).ClaimBlitzStartingAlerts, blitzStarting, "⚡ Your blitz game is starting", "starting"},
+}
+
+// blitzAlertTag names a kind of alert about al's game, so each game's alerts alert anew where a browser ignores
+// renotify (Safari).
+func blitzAlertTag(kind string, al store.BlitzAlert) string {
+	return fmt.Sprintf("blitz-%s-%s-%s-%d-%d", kind, al.Slug, al.Edition, al.Round, al.Game)
 }
 
 // sendBlitzAlerts claims at now each kind's alerts and sends each by dm and push.
@@ -117,14 +122,9 @@ func sendBlitzAlerts(ctx context.Context, admins *store.AdminStore, dm pulseDMBo
 			if push == nil || len(al.PushTargets) == 0 {
 				continue
 			}
-			payload, _ := json.Marshal(map[string]any{"title": kind.title, "body": body, "tag": kind.tag, "url": path, "urgent": true})
-			for _, tgt := range al.PushTargets {
-				err := push.Send(ctx, webpush.Subscription{Endpoint: tgt.Endpoint, P256DH: tgt.P256DH, Auth: tgt.Auth}, payload, 120)
-				if errors.Is(err, webpush.ErrGone) {
-					_ = admins.DeletePulsePushEndpoint(ctx, tgt.Endpoint)
-				} else if err != nil {
-					log.Warn("blitz alert webpush failed", "kind", kind.name, "err", err)
-				}
+			notice := pushNotice{Title: kind.title, Body: body, Tag: blitzAlertTag(kind.name, al), URL: path, Urgent: true}
+			if r := sendPush(ctx, push, admins.DeletePulsePushEndpoint, al.PushTargets, notice, 120); r.Failed > 0 {
+				log.Warn("blitz alert webpush failed", "kind", kind.name, "failed", r.Failed, "err", r.Err)
 			}
 		}
 	}

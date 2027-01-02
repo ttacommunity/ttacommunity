@@ -82,7 +82,7 @@ export default function useDeviceNotices(apiUrl: string): DeviceNotices {
     const sent =
       kind === 'push'
         ? sendTestPush(apiUrl)
-        : sendReadyCheckBrowserNotification('').then((ok) => {
+        : sendReadyCheckBrowserNotification('', 'pulse-ready-check-test').then((ok) => {
             if (!ok) throw new Error(DENIED);
           });
     void sent

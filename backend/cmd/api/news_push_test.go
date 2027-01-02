@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -22,10 +21,7 @@ func TestNewsPushPayloadOpensASitePageOrTheNews(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var got struct{ URL string }
-			if err := json.Unmarshal(newsPushPayload(store.NewsPush{ID: 3, Title: "Winter blitz", Body: "Sign-ups open.", Link: tt.link}), &got); err != nil {
-				t.Fatalf("payload: %v", err)
-			}
+			got := newsPushNotice(store.NewsPush{ID: 3, Title: "Winter blitz", Body: "Sign-ups open.", Link: tt.link})
 			if got.URL != tt.want {
 				t.Errorf("url = %q, want %q", got.URL, tt.want)
 			}

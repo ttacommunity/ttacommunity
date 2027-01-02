@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -544,17 +543,12 @@ func (d signInDeps) SendTestPush(ctx context.Context, tokenHash []byte, endpoint
 	if !d.pushLimiter.Allow(endpoint, now) {
 		return store.ErrPushTestCooldown
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"title": "Test notification",
-		"body":  "Notifications work on this device.",
-		"tag":   "test",
-		"url":   "/account/#notifications",
-	})
-	err = d.push.Send(ctx, webpush.Subscription{Endpoint: device.Endpoint, P256DH: device.P256DH, Auth: device.Auth}, payload, 60)
-	if errors.Is(err, webpush.ErrGone) {
+	notice := pushNotice{Title: "Test notification", Body: "Notifications work on this device.", Tag: "test", URL: "/account/#notifications"}
+	r := sendPush(ctx, d.push, nil, []store.PushDevice{device}, notice, 60)
+	if r.Gone > 0 {
 		return store.ErrPushNotYours
 	}
-	return err
+	return r.Err
 }
 
 // discordIDOf returns the Discord account the session's member signs in with, or "" when they have none.
