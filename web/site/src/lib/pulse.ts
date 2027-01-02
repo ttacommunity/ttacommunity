@@ -284,18 +284,25 @@ export async function fetchMyPulseQueue(apiUrl: string): Promise<MyPulseResult> 
 export class PulseQueueError extends Error {
   readonly status: number;
   readonly oneAccountRequired: boolean;
+  readonly timeoutWarningRequired: boolean;
 
   constructor(message: string, status: number) {
     super(message);
     this.name = 'PulseQueueError';
     this.status = status;
     this.oneAccountRequired = status === 409 && /one-account rule/i.test(message);
+    this.timeoutWarningRequired = status === 409 && /timeout warning/i.test(message);
   }
 }
 
 /** isOneAccountRequiredError reports whether a queue error means the player must confirm the one-account rule. */
 export function isOneAccountRequiredError(err: unknown): boolean {
   return err instanceof PulseQueueError && err.oneAccountRequired;
+}
+
+/** isTimeoutWarningRequiredError reports whether a queue error means the player must acknowledge the timeout warning. */
+export function isTimeoutWarningRequiredError(err: unknown): boolean {
+  return err instanceof PulseQueueError && err.timeoutWarningRequired;
 }
 
 export async function saveMyPulseQueue(
@@ -305,6 +312,7 @@ export async function saveMyPulseQueue(
   partners: string | readonly string[],
   autoRequeue = false,
   confirmOneAccount = false,
+  acknowledgeTimeoutWarning = false,
 ): Promise<MyPulseQueue> {
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
   const list = hasFixed ? normalizePartners(partners) : [];
@@ -319,6 +327,7 @@ export async function saveMyPulseQueue(
       partners: list,
       auto_requeue: autoRequeue,
       ...(confirmOneAccount ? { confirm_one_account: true } : {}),
+      ...(acknowledgeTimeoutWarning ? { acknowledge_timeout_warning: true } : {}),
     }),
   });
   if (!res.ok) throw new PulseQueueError(await readError(res), res.status);
@@ -1041,12 +1050,19 @@ export function needsOneAccountConfirmation(
   return mine !== null && mine.one_account_confirmed !== true;
 }
 
+/** needsTimeoutWarningConfirmation reports whether a flagged player must acknowledge the timeout warning before entering a slot. */
+export function needsTimeoutWarningConfirmation(
+  mine: Pick<MyPulseQueue, 'queued' | 'timeout_low_priority'> | null,
+): boolean {
+  return mine !== null && !mine.queued && mine.timeout_low_priority === true;
+}
+
 /** shouldShowSitoutNotice returns true when a member has recent sit-out priority not yet dismissed or muted. */
 export function shouldShowSitoutNotice(
-  mine: Pick<MyPulseQueue, 'sitout_priority' | 'last_sitout_at'> | null,
+  mine: Pick<MyPulseQueue, 'sitout_priority' | 'last_sitout_at' | 'timeout_low_priority'> | null,
   storage: NoticeStorage | null,
 ): boolean {
-  if (mine === null || (mine.sitout_priority ?? 0) <= 0 || !mine.last_sitout_at) return false;
+  if (mine === null || mine.timeout_low_priority === true || (mine.sitout_priority ?? 0) <= 0 || !mine.last_sitout_at) return false;
   if (storage === null) return true;
   if (storage.getItem(SITOUT_NOTICE_MUTED_KEY) === '1') return false;
   return storage.getItem(SITOUT_NOTICE_SEEN_KEY) !== mine.last_sitout_at;
@@ -1068,8 +1084,9 @@ export interface SitoutInlineNotice {
 
 /** sitoutInlineNotice returns compact lobby-card copy while the player holds active sit-out priority, or null. */
 export function sitoutInlineNotice(
-  mine: Pick<MyPulseQueue, 'sitout_priority' | 'last_sitout_at'> | null,
+  mine: Pick<MyPulseQueue, 'sitout_priority' | 'last_sitout_at' | 'timeout_low_priority'> | null,
 ): SitoutInlineNotice | null {
+  if (mine?.timeout_low_priority === true) return null;
   const count = mine?.sitout_priority ?? 0;
   if (count <= 0 || !mine?.last_sitout_at) return null;
   return {

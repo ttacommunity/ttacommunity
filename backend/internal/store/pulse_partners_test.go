@@ -81,7 +81,7 @@ func TestTwoMembersNamingEachOthersPlayersArePairedFor2v2Fixed(t *testing.T) {
 	}
 	join := func(name, partner string) {
 		t.Helper()
-		if err := s.p.JoinPulseQueue(ctx, s.sessions[name], []string{"2v2_fixed"}, nil, []string{s.b.n(partner)}, false, true, s.atOpen); err != nil {
+		if err := s.p.JoinPulseQueue(ctx, s.sessions[name], []string{"2v2_fixed"}, nil, []string{s.b.n(partner)}, false, true, false, s.atOpen); err != nil {
 			t.Fatalf("JoinPulseQueue(%s with %s): %v", name, partner, err)
 		}
 	}

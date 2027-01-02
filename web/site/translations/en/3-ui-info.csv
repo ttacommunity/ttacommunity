@@ -1354,3 +1354,7 @@
 "Tournaments and Hall of Fame","You are not in these groups.",""
 "Tournaments and Hall of Fame","Where a group's games are between different players, each game has its own table.",""
 "TTA Pulse","Curious how slot matchmaking and priority work? <1>Read the FAQ</1>.",""
+"TTA Pulse","You have timed out in <1>{timeouts} of your last {games} Pulse games ({pct}%)</1>.",""
+"TTA Pulse","Timeouts can happen for many reasons. However, players who time out regularly are placed at the <1>lowest queue priority</1> whenever an odd number of players requires someone to sit out — regardless of rating, wait time, or prior sit-outs.",""
+"TTA Pulse","If you are experiencing technical issues that cause timeouts, please contact an admin so we can help.",""
+"TTA Pulse","<1>Do not bad-manner time out:</1> if you no longer want to continue a game, please <2>resign</2> instead of letting your clock run out. Repeated violations may result in a ban.",""

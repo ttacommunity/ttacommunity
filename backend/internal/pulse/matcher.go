@@ -10,16 +10,17 @@ import (
 )
 
 const (
-	rematchMaxAvoidProb     = 0.95
-	rematchGameDecayRate    = 0.45             // ~37% of max after 2 games, ~10% after 5 games
-	rematchTimeDecayRate    = 0.02888113252333 // ln(2) / 24h: half-life of 24 hours
-	rematchSoftPenalty      = 150.0            // rating-equivalent cost when rematch override triggers
-	sealedSeparationPenalty = 350.0            // below sitoutPriorityBonus (500) and strandPenalty (1000)
-	sitoutPriorityBonus     = 500.0            // per missed slot, below strandPenalty (1000)
-	emptySlotStepBonus      = 167.0            // ~1/3 of sitoutPriorityBonus per consecutive empty ready slot
-	emptySlotMaxBonus       = 500.0            // caps at one full sit-out priority after 3 consecutive empty slots
-	queueWaitMaxBonus       = 50.0             // max rating-equivalent priority for waiting longer in the queue
-	queueWaitScaleMinutes   = 15.0             // wait-time lead reaching ~63% of queueWaitMaxBonus (~37 pts at 20 min)
+	rematchMaxAvoidProb       = 0.95
+	rematchGameDecayRate      = 0.45             // ~37% of max after 2 games, ~10% after 5 games
+	rematchTimeDecayRate      = 0.02888113252333 // ln(2) / 24h: half-life of 24 hours
+	rematchSoftPenalty        = 150.0            // rating-equivalent cost when rematch override triggers
+	sealedSeparationPenalty   = 350.0            // below sitoutPriorityBonus (500) and strandPenalty (1000)
+	sitoutPriorityBonus       = 500.0            // per missed slot, below strandPenalty (1000)
+	emptySlotStepBonus        = 167.0            // ~1/3 of sitoutPriorityBonus per consecutive empty ready slot
+	emptySlotMaxBonus         = 500.0            // caps at one full sit-out priority after 3 consecutive empty slots
+	queueWaitMaxBonus         = 50.0             // max rating-equivalent priority for waiting longer in the queue
+	queueWaitScaleMinutes     = 15.0             // wait-time lead reaching ~63% of queueWaitMaxBonus (~37 pts at 20 min)
+	timeoutLowPriorityPenalty = 1e6              // dominates every other metric so frequent-timeout players sit out first
 )
 
 // PairKey identifies an unordered pair of members for rematch-avoidance history.
@@ -69,6 +70,7 @@ func DefaultConfig() Config {
 // Priority counts recent slots where this member was ready and left unmatched while games launched.
 // EmptySlots counts consecutive recent ready slots where no games launched at all.
 // JoinedAt records when this member joined the queue (preserved across auto-requeue carry-over).
+// LowPriority marks members who timed out regularly and always sit out before normal entries.
 type Entry struct {
 	MemberID      int64
 	Name          string
@@ -80,6 +82,7 @@ type Entry struct {
 	Priority      int
 	EmptySlots    int
 	JoinedAt      time.Time
+	LowPriority   bool
 }
 
 // SeatedPlayer is one participant placed into a proposed match.
@@ -154,6 +157,7 @@ func rescueWithFFAFallback(entries []Entry, base Result, cfg Config, rng *rand.R
 	seed1, seed2 := rng.Uint64(), rng.Uint64()
 	latest := latestJoinedAt(entries)
 	best := base
+	bestUnmatchedNormal := countNormal(base.Unmatched)
 	bestFallbackSeats := math.MaxInt
 	bestMixPenalty := math.Inf(1)
 	bestScore := math.Inf(1)
@@ -200,14 +204,17 @@ func rescueWithFFAFallback(entries []Entry, base Result, cfg Config, rng *rand.R
 				unmatchedWait += entryWaitBonus(u, latest)
 			}
 			score := spread + unmatchedWait
+			unmatchedNormal := countNormal(rem.Unmatched)
 			better := len(rem.Unmatched) < len(best.Unmatched) ||
-				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats < bestFallbackSeats) ||
-				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && mixPenalty < bestMixPenalty) ||
-				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && mixPenalty == bestMixPenalty && score < bestScore)
+				(len(rem.Unmatched) == len(best.Unmatched) && unmatchedNormal < bestUnmatchedNormal) ||
+				(len(rem.Unmatched) == len(best.Unmatched) && unmatchedNormal == bestUnmatchedNormal && fbSeats < bestFallbackSeats) ||
+				(len(rem.Unmatched) == len(best.Unmatched) && unmatchedNormal == bestUnmatchedNormal && fbSeats == bestFallbackSeats && mixPenalty < bestMixPenalty) ||
+				(len(rem.Unmatched) == len(best.Unmatched) && unmatchedNormal == bestUnmatchedNormal && fbSeats == bestFallbackSeats && mixPenalty == bestMixPenalty && score < bestScore)
 			if better {
 				prop := buildFFA(sp.match, win, subRNG)
 				matches := append([]MatchProposal{prop}, rem.Matches...)
 				best = Result{Matches: matches, Unmatched: rem.Unmatched}
+				bestUnmatchedNormal = unmatchedNormal
 				bestFallbackSeats = fbSeats
 				bestMixPenalty = mixPenalty
 				bestScore = score
@@ -332,6 +339,9 @@ func findMutualFixedPairs(entries []Entry, byID map[int64]Entry) (priority, defe
 		}
 	}
 	compareTeam := func(x, y teamUnit) int {
+		if c := cmp.Compare(teamLowPriorityCount(x), teamLowPriorityCount(y)); c != 0 {
+			return c
+		}
 		if c := cmp.Compare(x.avg, y.avg); c != 0 {
 			return c
 		}
@@ -426,11 +436,35 @@ func teamRematchPenalty(t1, t2 teamUnit, avoid map[PairKey]bool) float64 {
 }
 
 func entryPriorityBonus(e Entry) float64 {
+	if e.LowPriority {
+		return 0
+	}
 	return float64(max(0, e.Priority))*sitoutPriorityBonus + min(float64(max(0, e.EmptySlots))*emptySlotStepBonus, emptySlotMaxBonus)
 }
 
 func teamPriorityBonus(t teamUnit) float64 {
 	return entryPriorityBonus(t.a) + entryPriorityBonus(t.b)
+}
+
+func teamLowPriorityCount(t teamUnit) int {
+	n := 0
+	if t.a.LowPriority {
+		n++
+	}
+	if t.b.LowPriority {
+		n++
+	}
+	return n
+}
+
+func countNormal(entries []Entry) int {
+	n := 0
+	for _, e := range entries {
+		if !e.LowPriority {
+			n++
+		}
+	}
+	return n
 }
 
 func compareJoinedAt(a, b time.Time) int {
@@ -512,7 +546,7 @@ func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, avoid m
 			if used[fixed[j].a.MemberID] || used[fixed[j].b.MemberID] {
 				continue
 			}
-			cost := math.Abs(fixed[i].avg-fixed[j].avg) + teamRematchPenalty(fixed[i], fixed[j], avoid) + teamSealedMixPenalty(fixed[i], fixed[j], separate) - teamPriorityBonus(fixed[j]) - teamWaitBonus(fixed[j], latest)
+			cost := math.Abs(fixed[i].avg-fixed[j].avg) + teamRematchPenalty(fixed[i], fixed[j], avoid) + teamSealedMixPenalty(fixed[i], fixed[j], separate) + float64(teamLowPriorityCount(fixed[j]))*timeoutLowPriorityPenalty - teamPriorityBonus(fixed[j]) - teamWaitBonus(fixed[j], latest)
 			if cost < bestCost {
 				bestCost = cost
 				bestJ = j
@@ -554,7 +588,7 @@ func pickRandomTeam(all []Entry, used map[int64]bool, fixed teamUnit, avoid map[
 			team := teamUnit{a: cand[i], b: cand[j], isFixed: false, avg: avg}
 			score := math.Abs(avg-fixed.avg) + 0.25*math.Abs(cand[i].Rating-cand[j].Rating) +
 				float64(modeRank(cand[i], Mode2v2Random)+modeRank(cand[j], Mode2v2Random))*50 +
-				teamRematchPenalty(fixed, team, avoid) + teamSealedMixPenalty(fixed, team, separate) - teamPriorityBonus(team) - teamWaitBonus(team, latest)
+				teamRematchPenalty(fixed, team, avoid) + teamSealedMixPenalty(fixed, team, separate) + float64(teamLowPriorityCount(team))*timeoutLowPriorityPenalty - teamPriorityBonus(team) - teamWaitBonus(team, latest)
 			if score < bestScore {
 				bestScore = score
 				best = team
@@ -738,7 +772,10 @@ func partitionSorted(sorted []Entry, pref MatchMode, mode PreferenceMode, size i
 	}
 
 	skipCost := func(pos int) float64 {
-		return entryPriorityBonus(sorted[pos]) + entryWaitBonus(sorted[pos], latest)
+		if sorted[pos].LowPriority {
+			return entryWaitBonus(sorted[pos], latest)
+		}
+		return timeoutLowPriorityPenalty + entryPriorityBonus(sorted[pos]) + entryWaitBonus(sorted[pos], latest)
 	}
 
 	for pos := n - 1; pos >= 0; pos-- {

@@ -1015,3 +1015,144 @@ func TestMatchQueueWaitPriority(t *testing.T) {
 		}
 	})
 }
+
+func TestMatchTimeoutLowPriority(t *testing.T) {
+	base := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	at := func(mins int) time.Time { return base.Add(time.Duration(mins) * time.Minute) }
+
+	cases := []struct {
+		name          string
+		entries       []Entry
+		cfg           Config
+		wantMatches   int
+		wantUnmatched []int64
+	}{
+		{
+			name: "1v1 odd pool sits out low-priority player regardless of rating, priority, empty slots and wait",
+			entries: []Entry{
+				{MemberID: 1, Name: "Low", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, Priority: 5, EmptySlots: 3, JoinedAt: at(-25), LowPriority: true},
+				{MemberID: 2, Name: "CleanA", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1)},
+				{MemberID: 3, Name: "CleanB", Rating: 2200, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1)},
+			},
+			cfg:           Config{Seating2v2: SeatingRandom, SeparateCalibrated: true},
+			wantMatches:   1,
+			wantUnmatched: []int64{1},
+		},
+		{
+			name: "1v1 even pool still matches low-priority player when nobody sits out",
+			entries: []Entry{
+				{MemberID: 1, Name: "Low", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, LowPriority: true},
+				{MemberID: 2, Name: "CleanA", Rating: 1500, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 3, Name: "CleanB", Rating: 1600, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 4, Name: "CleanC", Rating: 1700, Modes: []PreferenceMode{Mode1v1}},
+			},
+			wantMatches:   2,
+			wantUnmatched: nil,
+		},
+		{
+			name: "1v1 5p pool skips low-priority player sitting in the rating middle",
+			entries: []Entry{
+				{MemberID: 1, Name: "C1", Rating: 1400, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 2, Name: "C2", Rating: 1450, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 3, Name: "LowMid", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, Priority: 3, JoinedAt: at(-25), LowPriority: true},
+				{MemberID: 4, Name: "C3", Rating: 1550, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 5, Name: "C4", Rating: 1600, Modes: []PreferenceMode{Mode1v1}},
+			},
+			wantMatches:   2,
+			wantUnmatched: []int64{3},
+		},
+		{
+			name: "3p 4p pool sits out low-priority player",
+			entries: []Entry{
+				{MemberID: 1, Name: "Low", Rating: 1500, Modes: []PreferenceMode{Mode3p}, Priority: 4, JoinedAt: at(-25), LowPriority: true},
+				{MemberID: 2, Name: "C1", Rating: 1500, Modes: []PreferenceMode{Mode3p}, JoinedAt: at(-1)},
+				{MemberID: 3, Name: "C2", Rating: 1800, Modes: []PreferenceMode{Mode3p}, JoinedAt: at(-1)},
+				{MemberID: 4, Name: "C3", Rating: 2100, Modes: []PreferenceMode{Mode3p}, JoinedAt: at(-1)},
+			},
+			wantMatches:   1,
+			wantUnmatched: []int64{1},
+		},
+		{
+			name: "4p 5p pool sits out low-priority player",
+			entries: []Entry{
+				{MemberID: 1, Name: "Low", Rating: 1500, Modes: []PreferenceMode{Mode4p}, Priority: 4, JoinedAt: at(-25), LowPriority: true},
+				{MemberID: 2, Name: "C1", Rating: 1400, Modes: []PreferenceMode{Mode4p}},
+				{MemberID: 3, Name: "C2", Rating: 1500, Modes: []PreferenceMode{Mode4p}},
+				{MemberID: 4, Name: "C3", Rating: 1700, Modes: []PreferenceMode{Mode4p}},
+				{MemberID: 5, Name: "C4", Rating: 2000, Modes: []PreferenceMode{Mode4p}},
+			},
+			wantMatches:   1,
+			wantUnmatched: []int64{1},
+		},
+		{
+			name: "2v2 random 5p pool sits out low-priority player",
+			entries: []Entry{
+				{MemberID: 1, Name: "Low", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}, Priority: 4, JoinedAt: at(-25), LowPriority: true},
+				{MemberID: 2, Name: "C1", Rating: 1400, Modes: []PreferenceMode{Mode2v2Random}},
+				{MemberID: 3, Name: "C2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+				{MemberID: 4, Name: "C3", Rating: 1700, Modes: []PreferenceMode{Mode2v2Random}},
+				{MemberID: 5, Name: "C4", Rating: 2000, Modes: []PreferenceMode{Mode2v2Random}},
+			},
+			wantMatches:   1,
+			wantUnmatched: []int64{1},
+		},
+		{
+			name: "fixed 2v2 teams sit out the team containing a low-priority player",
+			entries: []Entry{
+				{MemberID: 1, Name: "L1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}, Priority: 4, JoinedAt: at(-25), LowPriority: true},
+				{MemberID: 2, Name: "L2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}, Priority: 4, JoinedAt: at(-25)},
+				{MemberID: 3, Name: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{4}, JoinedAt: at(-1)},
+				{MemberID: 4, Name: "A2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{3}, JoinedAt: at(-1)},
+				{MemberID: 5, Name: "B1", Rating: 1900, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{6}, JoinedAt: at(-1)},
+				{MemberID: 6, Name: "B2", Rating: 1900, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{5}, JoinedAt: at(-1)},
+			},
+			wantMatches:   1,
+			wantUnmatched: []int64{1, 2},
+		},
+		{
+			name: "fixed 2v2 team picks clean random opponents over low-priority random player",
+			entries: []Entry{
+				{MemberID: 1, Name: "F1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}},
+				{MemberID: 2, Name: "F2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
+				{MemberID: 3, Name: "LowR", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}, Priority: 4, JoinedAt: at(-25), LowPriority: true},
+				{MemberID: 4, Name: "CleanR1", Rating: 1700, Modes: []PreferenceMode{Mode2v2Random}, JoinedAt: at(-1)},
+				{MemberID: 5, Name: "CleanR2", Rating: 1800, Modes: []PreferenceMode{Mode2v2Random}, JoinedAt: at(-1)},
+			},
+			wantMatches:   1,
+			wantUnmatched: []int64{3},
+		},
+		{
+			name: "two low-priority players in 3p 1v1 pool always play the clean player and break ties normally",
+			entries: []Entry{
+				{MemberID: 1, Name: "Clean", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1)},
+				{MemberID: 2, Name: "LowEarly", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-25), LowPriority: true},
+				{MemberID: 3, Name: "LowLate", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-2), LowPriority: true},
+			},
+			wantMatches:   1,
+			wantUnmatched: []int64{3},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := tc.cfg
+			if cfg.Seating2v2 == "" {
+				cfg = DefaultConfig()
+			}
+			for seed := uint64(1); seed <= 10; seed++ {
+				res := Match(tc.entries, cfg, rand.New(rand.NewPCG(seed, seed+7)))
+				if len(res.Matches) != tc.wantMatches {
+					t.Fatalf("seed %d: matches = %d, want %d", seed, len(res.Matches), tc.wantMatches)
+				}
+				got := make([]int64, len(res.Unmatched))
+				for i, u := range res.Unmatched {
+					got[i] = u.MemberID
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, tc.wantUnmatched) {
+					t.Fatalf("seed %d: unmatched = %v, want %v", seed, got, tc.wantUnmatched)
+				}
+			}
+		})
+	}
+}
