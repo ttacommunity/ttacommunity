@@ -89,4 +89,13 @@ describe('a push', () => {
       urgent: options.requireInteraction,
     }).toEqual(want);
   });
+
+  it.each([
+    { name: 'opens the page it is about on a click, where the browser opens it itself', url: '/pulse/', want: 'https://site.example/pulse/' },
+    { name: 'never opens another site that way', url: 'https://elsewhere.example/pulse/', want: 'https://site.example/' },
+    { name: 'never opens a script address that way', url: 'javascript:alert(1)', want: 'https://site.example/' },
+  ])('$name', async ({ url, want }) => {
+    const { options } = await pushed({ title: 'Ready check', url });
+    expect(options.navigate).toBe(want);
+  });
 });

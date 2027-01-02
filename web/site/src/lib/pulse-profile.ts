@@ -89,12 +89,78 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+function matchesMode(m: PulseMatch, mode: PulseLeaderboardMode): boolean {
+  if (mode === 'overall') return m.mode !== '2v2';
+  return m.mode === mode;
+}
+
+/** latestPulseSeasonForMode returns the season slug of the most recently finished match in mode, or fallback. */
+export function latestPulseSeasonForMode(
+  matches: readonly PulseMatch[],
+  mode: PulseLeaderboardMode,
+  fallback?: string,
+): string | undefined {
+  let latest: PulseMatch | null = null;
+  let latestTime = -Infinity;
+  for (const m of matches) {
+    if (m.state !== 'finished' || !matchesMode(m, mode)) continue;
+    const t = Date.parse(m.finished_at ?? m.created_at);
+    const ts = Number.isNaN(t) ? -Infinity : t;
+    if (latest === null || ts > latestTime || (ts === latestTime && m.match_id > latest.match_id)) {
+      latest = m;
+      latestTime = ts;
+    }
+  }
+  return latest?.season_slug || fallback;
+}
+
+export interface PulseModeRecord {
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  placements: number[];
+}
+
+/** pulseModeRecord aggregates finished Pulse match counts, W-L-D record and placements for name in mode. */
+export function pulseModeRecord(
+  matches: readonly PulseMatch[],
+  name: string,
+  mode: PulseLeaderboardMode,
+): PulseModeRecord {
+  const lower = name.toLowerCase();
+  const seatCount = mode === '3p' ? 3 : mode === '4p' ? 4 : 0;
+  const placements = seatCount > 0 ? Array<number>(seatCount).fill(0) : [];
+  let games = 0;
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+
+  for (const m of matches) {
+    if (m.state !== 'finished' || !matchesMode(m, mode)) continue;
+    const me = playerSeatOf(m, lower);
+    if (!me || me.place == null) continue;
+    games += 1;
+    if (seatCount > 0 && me.place >= 1 && me.place <= seatCount) {
+      placements[me.place - 1] += 1;
+    }
+    const firstCount = m.players.filter((p) => p.place === 1).length;
+    const teamWinMax = m.mode === '2v2' ? 2 : 1;
+    if (me.place === 1 && firstCount <= teamWinMax) wins += 1;
+    else if (me.place === 1 && firstCount > teamWinMax) draws += 1;
+    else losses += 1;
+  }
+
+  return { games, wins, draws, losses, placements };
+}
+
 /** buildPulsePlayer constructs a Player profile populated with live Pulse standings while preserving base metadata. */
 export function buildPulsePlayer(
   name: string,
   boards: Partial<Record<PulseLeaderboardMode, PulseLeaderboard | null>>,
   matches: readonly PulseMatch[],
   base: Player | null = null,
+  options?: { allSeasons?: boolean },
 ): Player {
   const lower = name.toLowerCase();
   const canonicalName =
@@ -117,11 +183,29 @@ export function buildPulsePlayer(
   const ratings: PlayerRating[] = [];
   const games: { format: Format; games: number }[] = [];
   const formats: Format[] = [0, 2, 3, 4];
+  const allSeasons = Boolean(options?.allSeasons);
 
   for (const format of formats) {
     const mode = FORMAT_TO_PULSE_MODE[format];
     const row = findStanding(boards[mode], lower);
-    if (row) {
+    if (allSeasons) {
+      const rec = pulseModeRecord(matches, name, mode);
+      if (row) {
+        const winRate = rec.games > 0 ? round1(((rec.wins + 0.5 * rec.draws) / rec.games) * 100) : 0;
+        ratings.push({
+          list: null,
+          model: 'glicko2_daneo',
+          format,
+          rank: row.provisional || row.rank <= 0 ? null : row.rank,
+          rating: row.rating,
+          rd: row.rd ?? 0,
+          c_rating: row.conservative_rating,
+          opponents: rec.games,
+          win_rate: winRate,
+        });
+      }
+      games.push({ format, games: rec.games });
+    } else if (row) {
       const winRate = row.games > 0 ? round1(((row.wins + 0.5 * row.draws) / row.games) * 100) : 0;
       ratings.push({
         list: null,

@@ -1,4 +1,7 @@
 .chip-cell-sub {
   font-size: var(--size-table-compact);
+}
+
+.num > .chip-cell-sub {
   white-space: nowrap;
 }

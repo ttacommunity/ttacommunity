@@ -71,6 +71,18 @@
   float: right;
   margin: 0 0 0.75rem 1rem;
 }
+.page-header-tag-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+.page-header-tag-note {
+  color: var(--text-soft);
+  font-size: 0.82rem;
+  line-height: 1.3;
+  text-align: right;
+}
 /* Centred (a player's pages): the title in the heading face, everything under it centred; the back link stays left. */
 .page-header-centred {
   text-align: center;
@@ -116,5 +128,12 @@
     float: none;
     display: inline-block;
     margin: 0 0 0.75rem;
+  }
+  .page-header-tag-wrap {
+    display: flex;
+    align-items: flex-start;
+  }
+  .page-header-tag-note {
+    text-align: left;
   }
 }

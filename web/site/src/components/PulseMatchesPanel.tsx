@@ -63,6 +63,8 @@ interface Props {
   players?: readonly SearchPlayer[];
   /** Defers the initial fetch while the parent is still discovering the active season. */
   waitForSeason?: boolean;
+  /** True when showing a completed season's match archive. */
+  finished?: boolean;
 }
 
 /** matchTime writes when a match finished (or was made) on zone's clocks, or nothing for a time it cannot read. */
@@ -187,7 +189,7 @@ export function PulseMatchListView({
   );
 }
 
-export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerName = null, sharedMatches, players = EMPTY_PLAYERS, waitForSeason = false }: Props) {
+export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerName = null, sharedMatches, players = EMPTY_PLAYERS, waitForSeason = false, finished = false }: Props) {
   const zone = viewerZone();
   const [mode, setMode] = useState<ModeFilter>('all');
   const [page, setPage] = useState(1);
@@ -226,6 +228,11 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
   });
 
   const refreshKey = sharedMatches?.[0]?.match_id ?? 0;
+
+  useEffect(() => {
+    setPage(1);
+    setLoad({ kind: 'loading' });
+  }, [seasonSlug]);
 
   useEffect(() => {
     if (waitForSeason) return undefined;
@@ -275,7 +282,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerNa
     <Panel
       id="pulse-matches"
       icon="🎮"
-      title="Recent Matches"
+      title={finished ? tr('Season Matches') : tr('Recent Matches')}
       subtitle={`Live and completed TTA Pulse games, times in ${zone}. Hide the spoilers to browse replay codes without seeing results.`}
       aside={
         <>

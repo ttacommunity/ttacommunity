@@ -154,9 +154,9 @@ export async function requestBrowserNotifPermission(): Promise<boolean> {
   }
 }
 
-/** sendReadyCheckBrowserNotification fires a native OS/browser notification for an open ready-check window.
+/** sendReadyCheckBrowserNotification fires a native OS/browser notification for an open ready-check window, tagged for its slot (readyCheckTag).
  * Prefers ServiceWorkerRegistration.showNotification (required on Android Chrome) and falls back to new Notification(). */
-export async function sendReadyCheckBrowserNotification(slotTime: string): Promise<boolean> {
+export async function sendReadyCheckBrowserNotification(slotTime: string, tag: string): Promise<boolean> {
   if (!supportsBrowserNotifications() || window.Notification.permission !== 'granted') return false;
   const title = '⚡ TTA Pulse Ready-Check Open';
   const body = slotTime
@@ -165,15 +165,17 @@ export async function sendReadyCheckBrowserNotification(slotTime: string): Promi
   const opts: NotificationOptions = {
     body,
     icon: '/favicon.png',
-    tag: 'pulse-ready-check',
+    tag,
     requireInteraction: true,
     data: { url: '/pulse/' },
   };
+  // Safari keeps no data, so a click goes where navigate says.
+  const shown: NotificationOptions & { navigate?: string } = { ...opts, navigate: new URL('/pulse/', window.location.origin).href };
   if ('serviceWorker' in navigator) {
     try {
       const reg = (await navigator.serviceWorker.getRegistration('/')) ?? (await navigator.serviceWorker.register('/sw.js', { scope: '/' }));
       if (reg && typeof reg.showNotification === 'function') {
-        await reg.showNotification(title, opts);
+        await reg.showNotification(title, shown);
         return true;
       }
     } catch {

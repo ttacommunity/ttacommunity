@@ -20,8 +20,16 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if ratingDelta == "" {
 		ratingDelta = RatingDeltaPreference("none")
 	}
+	unseenPulse := 0
+	if l.Member != nil && l.Member.Player != "" {
+		unseenPulse, err = s.ratings.UnseenPulseAchievements(ctx, l.Member.Player, l.PulseAchievementsSeenAt, s.now())
+		if err != nil {
+			return nil, err
+		}
+	}
 	me := Me{Provider: LoginProvider(l.Provider), Username: l.Username, DisplayName: l.DisplayName, Country: nullableText(l.Country), Zone: l.Zone,
-		UnseenMovies: &l.UnseenMovies, UnseenNews: &l.UnseenNews, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady(),
+		UnseenMovies: &l.UnseenMovies, UnseenPulseAchievements: &unseenPulse, PulseAchievementsSeenAt: l.PulseAchievementsSeenAt,
+		UnseenNews: &l.UnseenNews, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady(),
 		RatingDecimals: RatingDecimals(l.RatingDecimals), RatingDelta: ratingDelta, Language: languageOrNull(l.Language), Features: []string{}}
 	for i, w := range l.Logins {
 		me.Logins[i] = MyLogin{Provider: LoginProvider(w.Provider), Username: w.Username, DisplayName: w.DisplayName, Email: w.Email, OwnsExpansion: w.OwnsExpansion}
@@ -57,7 +65,8 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 	}
 	d := MyData{
 		Account: MyDataAccount{CreatedAt: a.CreatedAt, Country: nullableText(a.Country), Zone: nullableText(a.Zone), LinkedAt: a.LinkedAt, AutoLink: a.AutoLink,
-			RatingDecimals: RatingDecimals(a.RatingDecimals), RatingDelta: keptDelta, Language: languageOrNull(a.Language)},
+			RatingDecimals: RatingDecimals(a.RatingDecimals), RatingDelta: keptDelta, Language: languageOrNull(a.Language),
+			BlitzEmail: a.Blitz.Email, BlitzDiscord: a.Blitz.Discord, BlitzPush: a.Blitz.Push},
 		Logins: make([]MyDataLogin, len(k.Logins)), SignUps: make([]MyDataSignUp, len(k.SignUps)),
 		Sessions: make([]MyDataSession, len(k.Sessions)), EmailLinks: make([]MyDataEmailLink, len(k.EmailLinks)),
 		Feedback: myFeedback(k.Feedback),

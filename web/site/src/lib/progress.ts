@@ -32,7 +32,12 @@ export function statusLine(label: string, p: Progress): string {
   return some.length === 1 ? tr('{state}: {games}.', { state: label, games }) : tr('{state}: {games}: {parts}.', { state: label, games, parts: some.map(([, text]) => text).join(' · ') });
 }
 
-/** stageDetail returns what a stage's sheet says above its groups: how far CGE has got, what we hold of it, and its note. */
+/** hasGroups says whether a stage has groups to show: somebody played in it, or its games are made. */
+export function hasGroups({ players, progress: p }: { players: number; progress: Progress | null }): boolean {
+  return players > 0 || (p !== null && p.finished + p.running + p.prepared > 0);
+}
+
+/** stageDetail returns what a stage's sheet says: how far CGE has got, what we hold of it, and its note. */
 export function stageDetail(stage: { progress: Progress | null; first_game: string | null; last_game: string | null; games: number; players: number; note: string | null }): string[] {
   const lines: string[] = [];
   if (stage.progress !== null) lines.push(statusLine(stateLabel(stage.progress.state), stage.progress));

@@ -3,8 +3,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -58,33 +56,19 @@ func sendNewsPushes(ctx context.Context, admins *store.AdminStore, push *webpush
 	}
 	failed := 0
 	for _, item := range items {
-		payload := newsPushPayload(item)
-		for _, d := range devices {
-			err := push.Send(ctx, webpush.Subscription{Endpoint: d.Endpoint, P256DH: d.P256DH, Auth: d.Auth}, payload, newsPushTTL)
-			if errors.Is(err, webpush.ErrGone) {
-				_ = admins.DeletePulsePushEndpoint(ctx, d.Endpoint)
-			} else if err != nil {
-				failed++
-			}
-		}
+		failed += sendPush(ctx, push, admins.DeletePulsePushEndpoint, devices, newsPushNotice(item), newsPushTTL).Failed
 	}
 	log.Info("news pushed", "items", len(items), "devices", len(devices), "failed", failed)
 }
 
-// newsPushPayload is the notification for item: its title, the start of its text, and its link when that is a
+// newsPushNotice is the notification for item: its title, the start of its text, and its link when that is a
 // page of the site, else the news page.
-func newsPushPayload(item store.NewsPush) []byte {
+func newsPushNotice(item store.NewsPush) pushNotice {
 	url := "/news/"
 	if item.Link != nil && strings.HasPrefix(*item.Link, "/") && !strings.HasPrefix(*item.Link, "//") {
 		url = *item.Link
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"title": item.Title,
-		"body":  excerpt(item.Body, newsExcerptRunes),
-		"tag":   fmt.Sprintf("news-%d", item.ID),
-		"url":   url,
-	})
-	return payload
+	return pushNotice{Title: item.Title, Body: excerpt(item.Body, newsExcerptRunes), Tag: fmt.Sprintf("news-%d", item.ID), URL: url}
 }
 
 // excerpt is text cut to at most limit runes, at the last space before it, with an ellipsis when it was cut.

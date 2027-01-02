@@ -372,7 +372,7 @@ func TestThePlayersWhoChoseAlertsAreToldOnceWhenTheirGameIsStarting(t *testing.T
 		JOIN blitz_entries xb ON xb.entry_id = bm.entry_b WHERE bm.match_id = $1`, matches[0]).Scan(&annID, &bobID); err != nil {
 		t.Fatalf("reading the match's members: %v", err)
 	}
-	if _, err := a.pool.Exec(ctx, "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", annID); err != nil {
+	if _, err := db(t).Exec(ctx, "UPDATE accounts SET blitz_push = true, language = 'fr' WHERE member_id = $1", annID); err != nil {
 		t.Fatalf("Ann's preferences: %v", err)
 	}
 	if _, err := a.pool.Exec(ctx, "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",
@@ -396,6 +396,9 @@ func TestThePlayersWhoChoseAlertsAreToldOnceWhenTheirGameIsStarting(t *testing.T
 	if len(got) != 1 || got[0].MemberID != annID || len(got[0].PushTargets) != 1 || got[0].Round != 1 || got[0].Slug != b.slug || got[0].Edition != "2026" {
 		t.Errorf("both ready: told %+v, want Ann alone, on her device, of round 1 of %s 2026", got, b.slug)
 	}
+	if len(got) == 1 && got[0].Language != "fr" {
+		t.Errorf("Ann is told in %q, want fr, her account's language", got[0].Language)
+	}
 	if got := claim(playersAt.Add(time.Minute + 10*time.Second)); len(got) != 0 {
 		t.Errorf("told again: %+v, want nobody", got)
 	}
@@ -411,7 +414,7 @@ func TestAPlayerWhoChoseAlertsIsToldOnceWhenTheirOpponentIsReady(t *testing.T) {
 		WHERE bm.match_id = $1`, matches[0]).Scan(&annID); err != nil {
 		t.Fatalf("reading Ann's member: %v", err)
 	}
-	if _, err := a.pool.Exec(ctx, "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", annID); err != nil {
+	if _, err := a.pool.Exec(ctx, "UPDATE accounts SET blitz_push = true WHERE member_id = $1", annID); err != nil {
 		t.Fatalf("Ann's preferences: %v", err)
 	}
 	if _, err := a.pool.Exec(ctx, "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",

@@ -370,3 +370,41 @@ func TestAStepladderKnockoutsPodiumWaitsForItsFourthRound(t *testing.T) {
 		t.Errorf("Podium after the final = %+v, %v; want A, B, and the semi-finals' two losers", podium, ok)
 	}
 }
+
+func TestAStepladderRoundSaysWhoChoseTheirOpponent(t *testing.T) {
+	chose := func(rounds int, chosen int64) store.BlitzEdition {
+		ed := stepladderEdition(rounds)
+		for i, m := range ed.Rounds[rounds-1].Matches {
+			if m.B == nil && chosen != 0 && i == len(ed.Rounds[rounds-1].Matches)-2 {
+				ed.Rounds[rounds-1].Matches[i].Chosen = &chosen
+			}
+		}
+		return ed
+	}
+	swapped := chose(2, 0)
+	swapped.Rounds[2].Matches[0], swapped.Rounds[2].Matches[1] = seeded(3, 6, 3, 6, "a"), seeded(4, 8, 4, 8, "a")
+	tests := []struct {
+		name   string
+		ed     store.BlitzEdition
+		number int
+		want   *store.BlitzChoiceNews
+	}{
+		{"the first knockout round: nobody chose", chose(2, 0), 2, nil},
+		{"seed 3 chose seed 8", chose(2, 8), 3, &store.BlitzChoiceNews{By: "C", Opponent: "H", Chose: true}},
+		{"seed 3 did not choose, and meets seed 8, the lowest seed left", chose(2, 0), 3, &store.BlitzChoiceNews{By: "C", Opponent: "H"}},
+		{"seed 3 did not choose on the site, and the organiser swapped the draft", swapped, 3, &store.BlitzChoiceNews{By: "C", Opponent: "F", Chose: true}},
+		{"seed 1 did not choose in the semi-finals", chose(3, 0), 4, &store.BlitzChoiceNews{By: "A", Opponent: "D"}},
+		{"the final: nobody chose", chose(4, 0), 5, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			news, ok := Round(tt.ed, tt.number)
+			if !ok {
+				t.Fatalf("Round(%d) found no round", tt.number)
+			}
+			if !reflect.DeepEqual(news.Choice, tt.want) {
+				t.Errorf("Round(%d).Choice = %+v, want %+v", tt.number, news.Choice, tt.want)
+			}
+		})
+	}
+}

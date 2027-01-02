@@ -4,16 +4,16 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net/url"
-	"strings"
+	"strconv"
 	"time"
 
 	"ttacommunity/backend/internal/cge"
+	"ttacommunity/backend/internal/discordbot"
+	"ttacommunity/backend/internal/messages"
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/webpush"
 )
@@ -53,47 +53,59 @@ func runBlitzGames(ctx context.Context, admins *store.AdminStore, games cge.Game
 	}
 }
 
-// blitzWhere names al's game: the edition, round and game (a game past the first only).
+// blitzWhere names al's game in its player's language: the edition, round and game (a game past the first only).
 func blitzWhere(al store.BlitzAlert) string {
-	where := fmt.Sprintf("%s %s, round %d", al.Name, al.Edition, al.Round)
+	lang := messages.Of(al.Language)
+	where := messages.Text(lang, "{tournament} {edition}, round {round}",
+		map[string]string{"tournament": al.Name, "edition": al.Edition, "round": strconv.Itoa(al.Round)})
 	if al.Game > 1 {
-		where += fmt.Sprintf(", game %d", al.Game)
+		where = messages.Text(lang, "{where}, game {game}", map[string]string{"where": where, "game": strconv.Itoa(al.Game)})
 	}
 	return where
 }
 
-// blitzPage is the path of al's edition on the site.
-func blitzPage(al store.BlitzAlert) string {
-	return "/blitz/?t=" + url.QueryEscape(al.Slug) + "&e=" + url.QueryEscape(al.Edition)
+// blitzPages is al's edition on the site at siteOrigin, in its player's language: its path, and its full link.
+func blitzPages(al store.BlitzAlert, siteOrigin string) (path, link string) {
+	lang, page := messages.Of(al.Language), "/blitz/?t="+url.QueryEscape(al.Slug)+"&e="+url.QueryEscape(al.Edition)
+	return messages.Page(lang, "", page), messages.Page(lang, siteOrigin, page)
 }
 
-// blitzStarting is what al tells its player of a game starting: the Discord message, the push notice's body, and the
-// edition's page path on the site at siteOrigin.
+// blitzStarting is what al tells its player of a game starting, in their language: the Discord message, the push
+// notice's body, and the edition's page path on the site at siteOrigin.
 func blitzStarting(al store.BlitzAlert, siteOrigin string) (dm, body, path string) {
-	where, path := blitzWhere(al), blitzPage(al)
-	dm = fmt.Sprintf("⚡ Your blitz game is starting: %s. It opens in the TTA app in a minute. %s%s", where, strings.TrimRight(siteOrigin, "/"), path)
-	return dm, where + ": it opens in the TTA app in a minute.", path
+	lang, where := messages.Of(al.Language), blitzWhere(al)
+	path, link := blitzPages(al, siteOrigin)
+	dm = "⚡ " + discordbot.EscapeMarkdown(messages.Text(lang, "Your blitz game is starting: {where}. It opens in the TTA app in a minute.", map[string]string{"where": where})) + " " + link
+	return dm, messages.Text(lang, "{where}: it opens in the TTA app in a minute.", map[string]string{"where": where}), path
 }
 
 // blitzOpponentReady is what al tells its player of their opponent ready, as blitzStarting.
 func blitzOpponentReady(al store.BlitzAlert, siteOrigin string) (dm, body, path string) {
-	where, path := blitzWhere(al), blitzPage(al)
-	ask := fmt.Sprintf("Say you're ready within %d minutes to start it.", al.Minutes)
-	dm = fmt.Sprintf("⚡ %s is ready for your blitz game: %s. %s %s%s", al.Opponent, where, ask, strings.TrimRight(siteOrigin, "/"), path)
-	return dm, fmt.Sprintf("%s is ready: %s. %s", al.Opponent, where, ask), path
+	lang, args := messages.Of(al.Language), map[string]string{"player": al.Opponent, "where": blitzWhere(al)}
+	path, link := blitzPages(al, siteOrigin)
+	ask := messages.Text(lang, "Say you're ready within {minutes} minutes to start it.", map[string]string{"minutes": strconv.Itoa(al.Minutes)})
+	dm = "⚡ " + discordbot.EscapeMarkdown(messages.Text(lang, "{player} is ready for your blitz game: {where}.", args)+" "+ask) + " " + link
+	return dm, messages.Text(lang, "{player} is ready: {where}.", args) + " " + ask, path
 }
 
-// blitzAlertKind is one kind of blitz alert: how its alerts are claimed, worded, titled and tagged, and its name in logs.
+// blitzAlertKind is one kind of blitz alert: how its alerts are claimed, worded and titled (in English, the phrase
+// translated), and its name, in logs and in its notices' tags.
 type blitzAlertKind struct {
-	claim      func(*store.AdminStore, context.Context, time.Time) ([]store.BlitzAlert, error)
-	text       func(store.BlitzAlert, string) (string, string, string)
-	title, tag string
-	name       string
+	claim func(*store.AdminStore, context.Context, time.Time) ([]store.BlitzAlert, error)
+	text  func(store.BlitzAlert, string) (string, string, string)
+	title string
+	name  string
 }
 
 var blitzAlertKinds = []blitzAlertKind{
-	{(*store.AdminStore).ClaimBlitzReadyAlerts, blitzOpponentReady, "⚡ Your blitz opponent is ready", "blitz-ready", "ready"},
-	{(*store.AdminStore).ClaimBlitzStartingAlerts, blitzStarting, "⚡ Your blitz game is starting", "blitz-starting", "starting"},
+	{(*store.AdminStore).ClaimBlitzReadyAlerts, blitzOpponentReady, "Your blitz opponent is ready", "ready"},
+	{(*store.AdminStore).ClaimBlitzStartingAlerts, blitzStarting, "Your blitz game is starting", "starting"},
+}
+
+// blitzAlertTag names a kind of alert about al's game, so each game's alerts alert anew where a browser ignores
+// renotify (Safari).
+func blitzAlertTag(kind string, al store.BlitzAlert) string {
+	return fmt.Sprintf("blitz-%s-%s-%s-%d-%d", kind, al.Slug, al.Edition, al.Round, al.Game)
 }
 
 // sendBlitzAlerts claims at now each kind's alerts and sends each by dm and push.
@@ -117,14 +129,10 @@ func sendBlitzAlerts(ctx context.Context, admins *store.AdminStore, dm pulseDMBo
 			if push == nil || len(al.PushTargets) == 0 {
 				continue
 			}
-			payload, _ := json.Marshal(map[string]any{"title": kind.title, "body": body, "tag": kind.tag, "url": path, "urgent": true})
-			for _, tgt := range al.PushTargets {
-				err := push.Send(ctx, webpush.Subscription{Endpoint: tgt.Endpoint, P256DH: tgt.P256DH, Auth: tgt.Auth}, payload, 120)
-				if errors.Is(err, webpush.ErrGone) {
-					_ = admins.DeletePulsePushEndpoint(ctx, tgt.Endpoint)
-				} else if err != nil {
-					log.Warn("blitz alert webpush failed", "kind", kind.name, "err", err)
-				}
+			title := "⚡ " + messages.Text(messages.Of(al.Language), kind.title, nil)
+			notice := pushNotice{Title: title, Body: body, Tag: blitzAlertTag(kind.name, al), URL: path, Urgent: true}
+			if r := sendPush(ctx, push, admins.DeletePulsePushEndpoint, al.PushTargets, notice, 120); r.Failed > 0 {
+				log.Warn("blitz alert webpush failed", "kind", kind.name, "failed", r.Failed, "err", r.Err)
 			}
 		}
 	}

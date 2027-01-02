@@ -12,8 +12,10 @@ order; each is useful without the ones after it:
 | `5-faq.csv` | The FAQ, and TTA Pulse's guide and FAQ |
 | `6-methodology.csv` | The mathematics of the ratings. For someone at ease with statistics |
 | `7-privacy-and-terms.csv` | The privacy page and the terms of use. Exact meaning matters most here |
+| `8-messages.csv` | What we send a player: emails, Discord messages and browser notices. It lives with the server's code, in `backend/internal/messages/translations/` |
 
-News, emails and Discord messages stay in English.
+News, and the posts in Discord's channels and threads, stay in English. What we send one player is
+written in the language they chose on the site (`8-messages.csv`).
 
 The languages so far: `zh-Hans` (Simplified Chinese) and `fr` (French).
 
@@ -91,6 +93,12 @@ After a change to the English, that paragraph shows in English and the build
 prints `not translated: "…"`: put that text in `en/`, and its translation in
 each language's file, in place of the old one.
 
-To add a language: a folder here, a line in `src/lib/languages.ts`, one in
+`8-messages.csv` is read by the api, not the site: `node scripts/translations.mjs` does not check it,
+and `go test ./internal/messages` does (every phrase listed in each language, with its `{…}`). Write the English
+in the Go code, as `messages.Text(lang, "{player} accepted your time", args)`, and add it to `en/` there and to
+each language's file. A date is `messages.When`, a link to a page `messages.Page`.
+
+To add a language: a folder here, and one in `backend/internal/messages/translations/` with a line in
+`backend/internal/messages/messages.go`, a line in `src/lib/languages.ts`, one in
 `astro.config.mjs`, and its folder in the layout's script (whose hash is in
 `public/_headers`).

@@ -7,12 +7,8 @@ import (
 	"time"
 )
 
-// PulsePushTarget is one stored browser/mobile Web Push subscription to deliver a ready-check alert to.
-type PulsePushTarget struct {
-	Endpoint string
-	P256DH   string
-	Auth     string
-}
+// PulsePushTarget is one stored browser/mobile Web Push subscription to deliver a ready-check alert to: a PushDevice.
+type PulsePushTarget = PushDevice
 
 // PulseReadyAlert is one player's ready-check notification payload for a slot entering ready_check with >= 2 queued players.
 type PulseReadyAlert struct {

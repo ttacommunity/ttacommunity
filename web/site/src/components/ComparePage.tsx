@@ -12,6 +12,7 @@ import CompareHeadToHead from './CompareHeadToHead';
 import CompareOverTime from './CompareOverTime';
 import CompareRatings from './CompareRatings';
 import CompareResults, { type CompareTabProps } from './CompareResults';
+import { useMyPlayer } from './FindMe';
 import PlayerPicker from './PlayerPicker';
 import SubpageTabs from './SubpageTabs';
 import { useAddressView, type Address } from './useAddressView';
@@ -37,6 +38,7 @@ export default function ComparePage({ apiUrl }: { apiUrl: string }) {
   const { view, go, linkTo } = useAddressView(ADDRESS);
   const [searching, setSearching] = useState(false);
   const everyone = usePlayerSearch(apiUrl, searching || view.players.length === 0).map((p) => p.name);
+  const me = useMyPlayer(apiUrl);
   const names = view.players.join(' · ');
   const [slots, setSlots] = useState(() => keepSlots({}, view.players));
   if (view.players.some((p) => !Object.hasOwn(slots, p)) || Object.keys(slots).length !== view.players.length) setSlots(keepSlots(slots, view.players));
@@ -46,7 +48,7 @@ export default function ComparePage({ apiUrl }: { apiUrl: string }) {
   }, [names]);
 
   const picker = view.players.length < MAX_COMPARED && (
-    <PlayerPicker inline clearOnSearch players={everyone} value="" onFocus={() => setSearching(true)} onPick={(name) => name !== '' && go({ ...view, players: withName(view.players, name) })} />
+    <PlayerPicker inline clearOnSearch players={everyone} value="" me={{ player: me, does: 'add', chosen: view.players }} onFocus={() => setSearching(true)} onPick={(name) => name !== '' && go({ ...view, players: withName(view.players, name) })} />
   );
   const Shown = TABS[view.tab].shows;
   return (

@@ -1,10 +1,11 @@
 /** A setting to tick, with its explanation in sight below it rather than in a tooltip. */
+import type { ReactNode } from 'react';
 import './CheckOption.css';
 
 interface Props {
   label: string;
   /** What ticking it does, when the label alone does not say. */
-  help?: string;
+  help?: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;

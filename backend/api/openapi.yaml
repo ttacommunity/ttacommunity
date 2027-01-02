@@ -1182,9 +1182,12 @@ paths:
     get:
       operationId: getCatalogueSeasonTables
       tags: [tournaments]
-      summary: A season's tables, group by group
+      summary: A season's groups, with their tables or games
       description: |
-        The standings of a season's groups, each in place order, the podium's
+        The groups of a season, one stage at a time: the stage asked for, else
+        the last being played, else the last. A group without a table gives
+        its players and how each of its games ended (game_groups). The others
+        give their standings, each in place order, the podium's
         players first where it was decided. A league gives every group: the
         highest division first and tiebreaker groups last, a running group's
         players who have not finished a game included, without a place. A
@@ -1197,7 +1200,7 @@ paths:
         A season played by named teams gives its teams' tables instead: a
         league's all together, the highest division first, else a stage's.
         A player whose CGE account is deleted or banned is named "Deleted
-        player". A season or stage without tables, and a hidden tournament,
+        player". A season or stage without players, and a hidden tournament,
         are not found. Cached for five minutes.
       parameters:
         - $ref: "#/components/parameters/RunId"
@@ -1217,13 +1220,13 @@ paths:
         - name: stage
           in: query
           required: false
-          description: The label of the stage to give, one of the season's stages; left out for its last
+          description: The label of the stage to give, one of the season's stages; left out for the one being played, else its last
           schema:
             type: string
             maxLength: 64
       responses:
         "200":
-          description: The season's tables
+          description: The season's groups
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
@@ -3198,6 +3201,107 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotFromSite"
+  /v1/me/blitz/notifications:
+    get:
+      operationId: getMyBlitzNotifications
+      tags: [players]
+      summary: How you hear of your blitz games
+      description: |
+        Your switches for your blitz games: an email to your email sign-in
+        (on until you turn it off), a Discord message from our bot, and your
+        devices. They cover an opponent ready, a game starting, your
+        opponent's proposal or acceptance of a time, and your turn to choose
+        an opponent.
+      responses:
+        "200":
+          description: Your switches
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlitzNotifications"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+    patch:
+      operationId: patchMyBlitzNotifications
+      tags: [players]
+      summary: Change how you hear of your blitz games
+      description: |
+        A switch left out stays as it is; at least one is required. The Origin
+        must be the site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzNotificationsChange"
+      responses:
+        "200":
+          description: Saved, as they now are
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlitzNotifications"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotFromSite"
+  /v1/auth/email/unsubscribe:
+    post:
+      operationId: unsubscribeBlitzEmails
+      tags: [players]
+      summary: Stop blitz emails from an email's link
+      description: |
+        Posted by the site's /account/unsubscribe/ page with the token a blitz
+        email's link carries, when the player asks: a mail scanner opening the
+        link changes nothing. It turns off that account's blitz emails alone;
+        no sign-in is needed. The Origin must be the site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnsubscribeToken"
+      responses:
+        "204":
+          description: The account's blitz emails are off
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/NotFromSite"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/auth/unsubscribe/{token}:
+    post:
+      operationId: unsubscribeBlitzEmailsInOneClick
+      tags: [players]
+      summary: Stop blitz emails from a mail app's unsubscribe button
+      description: |
+        The address in a blitz email's List-Unsubscribe header, which a mail
+        app posts to when the player presses its unsubscribe button (RFC 8058,
+        with the body `List-Unsubscribe=One-Click`, which is not read). It
+        turns off the token's account's blitz emails alone. The token is the
+        only credential, so no Origin or sign-in is asked for.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: The account's unsubscribe token, from the email
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: The account's blitz emails are off
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/logins/email:
     post:
       operationId: postMyEmailLogin
@@ -3324,6 +3428,74 @@ paths:
                 $ref: "#/components/schemas/PulseLeaderboard"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/pulse/seasons/{slug}/achievements:
+    get:
+      operationId: getPulseSeasonAchievements
+      tags: [pulse]
+      summary: All seasonal badges awarded for a finished TTA Pulse season
+      description: |
+        Returns every season_result and season_award badge earned for the named
+        season, along with its recipient player name. Empty while a season is
+        still active or has matches still in progress.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          description: The season's awarded badges
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseSeasonAchievements"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/pulse/players/{name}/achievements:
+    get:
+      operationId: getPulsePlayerAchievements
+      tags: [pulse]
+      summary: A player's earned TTA Pulse achievements and live milestones
+      description: |
+        Returns all seasonal Pulse awards (unlocked once each season ends) and
+        live personal milestones earned by the player, newest first.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        "200":
+          description: The player's Pulse achievements
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulsePlayerAchievements"
+  /v1/me/pulse/achievements-seen:
+    post:
+      operationId: postMyPulseAchievementsSeen
+      tags: [players]
+      summary: Mark TTA Pulse achievements as seen for the signed-in player
+      description: Records the current time as the signed-in player's last visit to their Pulse achievements. The Origin must be the site.
+      responses:
+        "204":
+          description: Marked seen
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/pulse/stats:
     get:
       operationId: getPulseStats
@@ -4365,6 +4537,14 @@ paths:
         username, and their sign-up waits for the account to be linked.
         Signing up again is the same. A banned member is 403, a tournament
         the site does not show 404, one whose sign-ups are closed 409.
+
+        An edition linked to a CGE tournament (sign-ups' cge) takes its
+        players from that tournament's first stage, and this confirms the
+        player's place: the stage's players are read from CGE first (at
+        most every 30 seconds an edition; 503 when CGE does not answer).
+        Joined there enters the player, whatever the edition's own limit;
+        waiting puts them on the waiting list in CGE's order; otherwise
+        nothing changes and cge_answer says why.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/AdminSeasonLabel"
@@ -4394,6 +4574,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteMySignUp
       tags: [players]
@@ -4598,6 +4780,43 @@ paths:
       responses:
         "204":
           description: Chosen
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotYourMatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/me/blitz/{tournament}/{edition}/matches/{match}/time:
+    post:
+      operationId: postMyBlitzTime
+      tags: [players]
+      summary: Propose a time for your match, or accept your opponent's
+      description: |
+        Audited. The Origin must be the site. For a player of a match in the
+        edition's latest round, until the match has its result: propose a
+        time after now, with an optional message of at most 280 characters,
+        or accept the time the opponent proposed, naming it, so a proposal
+        changed meanwhile is refused. Only the latest proposal is kept, and
+        proposing again reopens an agreed time. The agreed time shows on the
+        edition's page; the message only to the two players and the
+        organisers. Not binding.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+        - $ref: "#/components/parameters/BlitzMatchId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzTimeAnswer"
+      responses:
+        "204":
+          description: Proposed or agreed
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -10964,7 +11183,7 @@ components:
     NotificationEvent:
       description: What a notification tells of, which an endpoint chooses among
       type: string
-      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads, feedback, pulse_pact_report, blitz_game_failed]
+      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads, feedback, pulse_pact_report, blitz_game_failed, blitz_withdrawal]
     NotificationEndpointKind:
       description: A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
       type: string
@@ -13081,8 +13300,13 @@ components:
     BlitzPublicMatch:
       description: Who plays whom and how it ended; b is null for the bye
       type: object
-      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games, live]
+      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games, live, agreed_time]
       properties:
+        agreed_time:
+          description: The time its players agreed to play it, in UTC; null for none. Not binding
+          type: string
+          format: date-time
+          nullable: true
         live:
           description: The match's game on CGE while it starts or is played; null otherwise
           allOf:
@@ -13388,8 +13612,13 @@ components:
     AdminBlitzMatch:
       description: A match by entrant ids; b is null for the bye. The gaps are as the entrants are now
       type: object
-      required: [id, a, b, slot, a_seed, b_seed, third_place, zone_gap_minutes, rating_gap, repeat, result, ruling, decided_at, best_of, proposed_by, games]
+      required: [id, a, b, slot, a_seed, b_seed, third_place, zone_gap_minutes, rating_gap, repeat, result, ruling, decided_at, best_of, proposed_by, games, time]
       properties:
+        time:
+          description: The latest time proposed for the match, with its message; null for none
+          allOf:
+            - $ref: "#/components/schemas/AdminBlitzMatchTime"
+          nullable: true
         third_place:
           description: Whether it is the final round's match between the semi-finals' losers
           type: boolean
@@ -14035,8 +14264,18 @@ components:
     MyBlitzMatch:
       description: A signed-in player's match, sides as the match names them, and what they may do with it now
       type: object
-      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge]
+      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge, time, time_actions]
       properties:
+        time:
+          description: The latest time proposed for the match, with its message; null for none
+          allOf:
+            - $ref: "#/components/schemas/MyBlitzMatchTime"
+          nullable: true
+        time_actions:
+          description: What the player may do about the match's time now; empty once the match has its result, and for a bye
+          type: array
+          items:
+            $ref: "#/components/schemas/BlitzTimeAction"
         cge:
           description: Where the match's games on CGE stand; null for a bye
           allOf:
@@ -14091,6 +14330,66 @@ components:
         ruled:
           description: Whether the result is the organisers' ruling
           type: boolean
+    MyBlitzMatchTime:
+      description: A match's latest proposed time, as one of its players sees it
+      type: object
+      required: [proposed_by, starts_at, message, agreed]
+      properties:
+        proposed_by:
+          description: Which side proposed it
+          allOf:
+            - $ref: "#/components/schemas/MatchSide"
+        starts_at:
+          type: string
+          format: date-time
+        message:
+          description: The proposer's message, as they typed it; plain text, never HTML
+          type: string
+        agreed:
+          description: Whether the opponent accepted it
+          type: boolean
+    AdminBlitzMatchTime:
+      description: A match's latest proposed time, for its organisers
+      type: object
+      required: [proposed_by, starts_at, message, proposed_at, agreed_at]
+      properties:
+        proposed_by:
+          description: The entrant proposing it
+          type: integer
+          format: int64
+        starts_at:
+          type: string
+          format: date-time
+        message:
+          description: The proposer's message, as they typed it; plain text, never HTML
+          type: string
+        proposed_at:
+          type: string
+          format: date-time
+        agreed_at:
+          description: When the opponent accepted it; null while it waits
+          type: string
+          format: date-time
+          nullable: true
+    BlitzTimeAction:
+      description: propose a time (again, which reopens an agreed one); accept the opponent's proposal
+      type: string
+      enum: [propose, accept]
+    BlitzTimeAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, starts_at]
+      properties:
+        answer:
+          $ref: "#/components/schemas/BlitzTimeAction"
+        starts_at:
+          description: The time proposed, or the time of the proposal accepted, in UTC
+          type: string
+          format: date-time
+        message:
+          description: A proposal's message to the opponent, plain text; none with accept
+          type: string
+          maxLength: 280
     MyBlitzCGE:
       description: Where a signed-in player's match stands with its games on CGE
       type: object
@@ -16651,7 +16950,7 @@ components:
             $ref: "#/components/schemas/StageGroup"
     SeasonTables:
       type: object
-      required: [run_id, slug, season, stages, stage, ranked_by, places, groups, teams]
+      required: [run_id, slug, season, stages, stage, ranked_by, places, groups, teams, game_groups]
       properties:
         run_id:
           type: integer
@@ -16661,7 +16960,7 @@ components:
         season:
           type: string
         stages:
-          description: The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league
+          description: The labels of the stages with players, in the order played, a pool's two parts before it and "" last; empty for a league played in one stage
           type: array
           items:
             type: string
@@ -16685,6 +16984,82 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TeamTable"
+        game_groups:
+          description: The stage's groups without a table, in the same order; empty for a whole season
+          type: array
+          items:
+            $ref: "#/components/schemas/GameGroup"
+    GameGroup:
+      description: A group that no points add up in, by its games
+      type: object
+      required: [name, status, match, players, games]
+      properties:
+        name:
+          description: "\"\" for a group without a name"
+          type: string
+        status:
+          description: Waiting before its first game starts, and finished when all are over
+          type: string
+          enum: [waiting, running, finished]
+          x-enum-varnames: [GameGroupWaiting, GameGroupRunning, GameGroupFinished]
+        match:
+          description: Whether it is a match of several games between the same players, which the games won decide
+          type: boolean
+        players:
+          description: In name order; in a match, most games won first
+          type: array
+          items:
+            $ref: "#/components/schemas/GameGroupPlayer"
+        games:
+          description: In order, those going and prepared included until the group is finished
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupGame"
+    GameGroupPlayer:
+      type: object
+      required: [name, won]
+      properties:
+        name:
+          type: string
+        won:
+          description: The games of a match they won, a level one counting for nobody; null outside a match
+          type: integer
+          nullable: true
+    GroupGame:
+      type: object
+      required: [number, state, seats]
+      properties:
+        number:
+          description: Its number in the group, null for none
+          type: integer
+          nullable: true
+        state:
+          $ref: "#/components/schemas/GameState"
+        seats:
+          description: In place order, or by name before it is played; in a match, in the order of the group's players
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupSeat"
+    GroupSeat:
+      type: object
+      required: [name, place, score, outcome]
+      properties:
+        name:
+          type: string
+        place:
+          description: Null before the game is played
+          type: integer
+          nullable: true
+        score:
+          description: Culture; null before the game is played, and for a player who did not finish it
+          type: number
+          format: double
+          nullable: true
+        outcome:
+          description: Null before the game is played, and where CGE's seats are not known
+          allOf:
+            - $ref: "#/components/schemas/GameOutcome"
+          nullable: true
     TeamTable:
       description: The teams of a group, or of the groups they are spread over, in place order
       type: object
@@ -17728,6 +18103,14 @@ components:
         unseen_movies:
           description: Number of visible Movies uploaded since the player last visited Movies
           type: integer
+        unseen_pulse_achievements:
+          description: Number of earned TTA Pulse achievements newer than the player's last visit to their Pulse achievements
+          type: integer
+        pulse_achievements_seen_at:
+          description: When the player last visited their Pulse achievements, or null if never
+          type: string
+          format: date-time
+          nullable: true
         unseen_news:
           description: Number of news items the player has missed - published since they last opened the news page, and neither dismissed nor the banner they closed
           type: integer
@@ -17844,6 +18227,10 @@ components:
           description: The site path, with any query, to come back to; anything else comes back to /account/
           type: string
           maxLength: 300
+        language:
+          description: The page's language, which the email is in when the address's account has not chosen one
+          allOf:
+            - $ref: "#/components/schemas/Language"
     EmailLoginAsk:
       type: object
       additionalProperties: false
@@ -17853,6 +18240,10 @@ components:
           type: string
           minLength: 1
           maxLength: 254
+        language:
+          description: The page's language, which the email is in when the account has not chosen one
+          allOf:
+            - $ref: "#/components/schemas/Language"
     EmailSignInToken:
       type: object
       additionalProperties: false
@@ -18196,7 +18587,7 @@ components:
     MyDataAccount:
       description: The account itself
       type: object
-      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta, language]
+      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta, language, blitz_email, blitz_discord, blitz_push]
       properties:
         created_at:
           type: string
@@ -18232,6 +18623,15 @@ components:
           allOf:
             - $ref: "#/components/schemas/Language"
           nullable: true
+        blitz_email:
+          type: boolean
+          description: Whether their blitz games are told to their email sign-in
+        blitz_discord:
+          type: boolean
+          description: Whether their blitz games are told by a Discord message
+        blitz_push:
+          type: boolean
+          description: Whether their blitz games are told on their devices
     MyDataLogin:
       description: A way into the account, with everything kept about it
       type: object
@@ -18305,9 +18705,15 @@ components:
         A tournament's sign-ups: admin's switch, the closing time, the player
         limit, and where they stand now
       type: object
-      required: [open, closes_at, limit, state, taking, waiting, waiting_list]
+      required: [open, closes_at, limit, state, taking, waiting, waiting_list, cge]
       properties:
         open:
+          type: boolean
+        cge:
+          description: |
+            Whether the edition is linked to a CGE tournament, whose first
+            stage's players are its players: a player joins on CGE, then
+            confirms their place here, and CGE's places decide, not limit
           type: boolean
         closes_at:
           description: When they stop taking entries; null for no closing time
@@ -18381,6 +18787,16 @@ components:
           description: The TTA username a pending sign-up gave; null otherwise
           type: string
           nullable: true
+        cge_answer:
+          description: |
+            Why confirming a place in an edition linked to a CGE tournament
+            gave none: requested (the organisers have not accepted them on
+            CGE yet), invited (they have not accepted CGE's invitation),
+            none (CGE does not have them in the tournament), or unread (we
+            have not read the tournament's players from CGE yet). Set only
+            in that answer
+          type: string
+          enum: [requested, invited, none, unread]
     SeedingOrder:
       description: |
         What orders the seeds: the official ratings, players with none after
@@ -18500,10 +18916,15 @@ components:
           type: boolean
     AdminSignUps:
       type: object
-      required: [sign_ups, pending, waiting_list]
+      required: [sign_ups, pending, waiting_list, unconfirmed]
       properties:
         sign_ups:
           $ref: "#/components/schemas/SignUps"
+        unconfirmed:
+          description: For an edition linked to a CGE tournament, the players CGE has as joined in its first stage who have not confirmed their place here, in CGE's order; empty otherwise. They are not paired until they confirm
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUnconfirmedPlayer"
         waiting_list:
           description: The waiting list, in the order they joined it
           type: array
@@ -18514,6 +18935,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminPendingSignUp"
+    AdminUnconfirmedPlayer:
+      type: object
+      required: [login, signs_in]
+      properties:
+        login:
+          description: Their TTA username on CGE
+          type: string
+        signs_in:
+          description: Whether they sign in on the site with that CGE account
+          type: boolean
     AdminWaitingPlayer:
       type: object
       required: [member, name, joined_at, cge]
@@ -18678,6 +19109,39 @@ components:
       description: Leaderboard rating delta window saved on an account
       type: string
       enum: [none, last_update, month, quarter, year]
+    BlitzNotifications:
+      description: How a player hears of their blitz games
+      type: object
+      additionalProperties: false
+      required: [email, discord, push]
+      properties:
+        email:
+          type: boolean
+          description: By email, to their email sign-in
+        discord:
+          type: boolean
+          description: By a Discord message from our bot
+        push:
+          type: boolean
+          description: On their devices
+    BlitzNotificationsChange:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: boolean
+        discord:
+          type: boolean
+        push:
+          type: boolean
+    UnsubscribeToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 64
     MyPreferencesChange:
       type: object
       additionalProperties: false
@@ -21487,3 +21951,124 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CardStatsTierOption"
+    PulseAchievementCode:
+      type: string
+      enum:
+        - season_gold
+        - season_silver
+        - season_bronze
+        - season_top10
+        - culture_king
+        - invincible
+        - most_games
+        - biggest_winstreak
+        - most_consecutive_days
+        - best_newcomer
+        - most_improved
+        - giant_slayer
+        - highest_win_rate
+        - best_random_partner
+        - most_unique_opponents
+        - marathoner
+        - all_rounder
+        - ironman
+        - bulwark
+        - founding_season
+        - full_shield
+        - season_veteran
+        - games_milestone
+    PulseAchievementCategory:
+      type: string
+      enum: [season_result, season_award, milestone]
+    PulseAchievement:
+      type: object
+      additionalProperties: false
+      required: [code, category, earned_at]
+      properties:
+        code:
+          $ref: "#/components/schemas/PulseAchievementCode"
+        category:
+          $ref: "#/components/schemas/PulseAchievementCategory"
+        season_slug:
+          type: string
+        season_name:
+          type: string
+        mode:
+          type: string
+        rank:
+          type: integer
+        tier:
+          type: integer
+        value:
+          type: number
+        threshold:
+          type: integer
+        field_size:
+          type: integer
+        partner:
+          type: string
+        team_name:
+          type: string
+        earned_at:
+          type: string
+          format: date-time
+    PulsePlayerAchievements:
+      type: object
+      additionalProperties: false
+      required: [player, achievements]
+      properties:
+        player:
+          type: string
+        achievements:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseAchievement"
+    PulseSeasonAward:
+      type: object
+      additionalProperties: false
+      required: [player, code, category, earned_at]
+      properties:
+        player:
+          type: string
+        code:
+          $ref: "#/components/schemas/PulseAchievementCode"
+        category:
+          $ref: "#/components/schemas/PulseAchievementCategory"
+        season_slug:
+          type: string
+        season_name:
+          type: string
+        mode:
+          type: string
+        rank:
+          type: integer
+        tier:
+          type: integer
+        value:
+          type: number
+        threshold:
+          type: integer
+        field_size:
+          type: integer
+        partner:
+          type: string
+        team_name:
+          type: string
+        earned_at:
+          type: string
+          format: date-time
+    PulseSeasonAchievements:
+      type: object
+      additionalProperties: false
+      required: [season_slug, season_name, pending_matches, awards]
+      properties:
+        season_slug:
+          type: string
+        season_name:
+          type: string
+        pending_matches:
+          type: boolean
+        awards:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseSeasonAward"

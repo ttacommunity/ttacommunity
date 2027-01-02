@@ -148,6 +148,7 @@ type MatchDelta struct {
 	Provisional       bool
 	ShieldDelta       int
 	ShieldAfter       int
+	ExpectedScore     float64
 }
 
 const (
@@ -185,7 +186,12 @@ type StandingRow struct {
 	ConservativeRating   float64
 	InactivityTier       int
 	InactivityPenalty    float64
+	MaxInactivityTier    int
 	UpsetShield          *int
+	PeakUpsetShield      int
+	UpsetShieldEarned    int
+	FullShieldAt         time.Time
+	CalibratedAt         time.Time
 	ModeBonus            float64
 	ModePrimary          *string
 	Mode1v1Score         *float64
@@ -255,24 +261,30 @@ func NewRatingEngine() *RatingEngine {
 }
 
 type ratingState struct {
-	id             int64
-	name           string
-	nameB          string
-	rating         float64
-	rd             float64
-	vol            float64
-	games          int
-	calCredits     int
-	oppGames       map[int64]int
-	oppPairGames   map[pairKey]int
-	wins           int
-	draws          int
-	losses         int
-	hasRD          bool
-	lastPlayed     time.Time
-	inactivityTier int
-	upsetShield    int
-	places         [4]int
+	id                int64
+	name              string
+	nameB             string
+	rating            float64
+	rd                float64
+	vol               float64
+	games             int
+	calCredits        int
+	oppGames          map[int64]int
+	oppPairGames      map[pairKey]int
+	wins              int
+	draws             int
+	losses            int
+	hasRD             bool
+	lastPlayed        time.Time
+	inactivityTier    int
+	maxInactivityTier int
+	calibrated        bool
+	calibratedAt      time.Time
+	upsetShield       int
+	peakUpsetShield   int
+	upsetShieldEarned int
+	fullShieldAt      time.Time
+	places            [4]int
 }
 
 type priorSnapshot struct {
@@ -546,6 +558,9 @@ func recordActivity(st *ratingState, finishedAt time.Time, maxTier int) {
 	if !finishedAt.IsZero() {
 		if !st.lastPlayed.IsZero() && finishedAt.After(st.lastPlayed) {
 			st.inactivityTier = advanceInactivityTier(st.inactivityTier, st.lastPlayed, finishedAt, maxTier)
+			if st.calibrated && st.inactivityTier > st.maxInactivityTier {
+				st.maxInactivityTier = st.inactivityTier
+			}
 		}
 		if st.inactivityTier > 0 {
 			st.inactivityTier--
@@ -745,6 +760,41 @@ func expectedOutcomeScore(st *ratingState, o oppOutcome) float64 {
 		ts = 1.0
 	}
 	return 1.0 / (1.0 + math.Exp(-ts*g*(muSelf-muJ)))
+}
+
+func weightedExpectedScore(st *ratingState, opps []oppOutcome) float64 {
+	var total, wSum float64
+	for _, o := range opps {
+		w := o.weight
+		if w == 0 {
+			w = 1.0
+		}
+		total += w * expectedOutcomeScore(st, o)
+		wSum += w
+	}
+	if wSum <= 0 {
+		return 0
+	}
+	return total / wSum
+}
+
+func recordShieldStats(st *ratingState, shieldDelta, shieldAfter int, finishedAt time.Time) {
+	if shieldDelta > 0 {
+		st.upsetShieldEarned += shieldDelta
+	}
+	if shieldAfter > st.peakUpsetShield {
+		st.peakUpsetShield = shieldAfter
+	}
+	if shieldAfter >= UpsetShieldMax && st.fullShieldAt.IsZero() {
+		st.fullShieldAt = finishedAt
+	}
+}
+
+func markCalibrated(st *ratingState, calTarget int, finishedAt time.Time) {
+	if !st.calibrated && st.calCredits >= calTarget {
+		st.calibrated = true
+		st.calibratedAt = finishedAt
+	}
 }
 
 // applyUpsetShield updates a calibrated player's shield charges and applies both free post-seal
@@ -1464,6 +1514,10 @@ func buildStandings(
 		}
 
 		shield := st.upsetShield
+		maxTierSeen := st.maxInactivityTier
+		if !provisional && tier > maxTierSeen {
+			maxTierSeen = tier
+		}
 		indRows = append(indRows, StandingRow{
 			PlayerID:             st.id,
 			Name:                 st.name,
@@ -1472,7 +1526,12 @@ func buildStandings(
 			ConservativeRating:   round1(cons),
 			InactivityTier:       tier,
 			InactivityPenalty:    penalty,
+			MaxInactivityTier:    maxTierSeen,
 			UpsetShield:          &shield,
+			PeakUpsetShield:      st.peakUpsetShield,
+			UpsetShieldEarned:    st.upsetShieldEarned,
+			FullShieldAt:         st.fullShieldAt,
+			CalibratedAt:         st.calibratedAt,
 			Provisional:          provisional,
 			CalibrationGames:     calGames,
 			CalibrationTarget:    calTarget,
@@ -1691,7 +1750,9 @@ func applyFFAMatch(
 		if !(batchCal && hasPrior && st.calCredits < calTarget) {
 			key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
 			before, beforeRD := st.rating, st.rd
+			expected := weightedExpectedScore(st, opps)
 			adjusted, shieldDelta, shieldAfter := applyUpsetShield(st, opps, calTarget)
+			recordShieldStats(st, shieldDelta, shieldAfter, m.FinishedAt)
 			updater(st, adjusted)
 			res.deltas[key] = MatchDelta{
 				Delta:             round1(st.rating - before),
@@ -1699,6 +1760,7 @@ func applyFFAMatch(
 				Provisional:       anyUncal,
 				ShieldDelta:       shieldDelta,
 				ShieldAfter:       shieldAfter,
+				ExpectedScore:     expected,
 			}
 		}
 
@@ -1711,6 +1773,7 @@ func applyFFAMatch(
 		st.recordFFACalibration(oppIDs, maxPerOpp)
 		st.games++
 		recordActivity(st, m.FinishedAt, maxTier)
+		markCalibrated(st, calTarget, m.FinishedAt)
 
 		if rankKey[i] == minRank {
 			tiedFirst := 0
@@ -1875,7 +1938,9 @@ func apply2v2Match(
 			if !(batchCal && hasPrior && st.calCredits < calTarget) {
 				key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
 				before, beforeRD := st.rating, st.rd
+				expected := weightedExpectedScore(st, opps)
 				adjusted, shieldDelta, shieldAfter := applyUpsetShield(st, opps, calTarget)
+				recordShieldStats(st, shieldDelta, shieldAfter, m.FinishedAt)
 				updater(st, adjusted)
 				res.deltas[key] = MatchDelta{
 					Delta:             round1(st.rating - before),
@@ -1883,10 +1948,12 @@ func apply2v2Match(
 					Provisional:       anyUncal,
 					ShieldDelta:       shieldDelta,
 					ShieldAfter:       shieldAfter,
+					ExpectedScore:     expected,
 				}
 			}
 			st.record2v2Calibration(oppPair, maxPerOpp)
 			recordWDL(st, score, m.FinishedAt, maxTier)
+			markCalibrated(st, calTarget, m.FinishedAt)
 		}
 	}
 

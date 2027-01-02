@@ -30,6 +30,14 @@ export function myPlayer(me: Me | null): string | null {
   return me?.member?.player || null;
 }
 
+/** meToOffer is the reader's player for a search's own-name button, as the search spells them: null for nobody, one already chosen, or one not among its players once those are loaded. */
+export function meToOffer(me: string | null, players: readonly { name: string }[], chosen: readonly string[] = []): string | null {
+  if (me === null) return null;
+  const isMe = (name: string) => name.toLowerCase() === me.toLowerCase();
+  if (chosen.some(isMe)) return null;
+  return players.length === 0 ? me : (players.find((p) => isMe(p.name))?.name ?? null);
+}
+
 /** banNotice is a banned member's ban, with the reason the admin gave ('' for none), or null for anyone else. */
 export function banNotice(state: AccountState): { reason: string } | null {
   return state.kind === 'linked' && state.member.banned ? { reason: state.member.ban_reason } : null;
@@ -345,8 +353,17 @@ export async function fetchCountries(base: string, fetchFn: typeof fetch = fetch
 /** Done is how a change went: done, or refused with the api's message. */
 export type Done = { ok: true } | { ok: false; message: string };
 
+/** Answered is how a change went, with the api's answer when done (null for none). */
+export type Answered<T> = { ok: true; answer: T | null } | { ok: false; message: string };
+
 /** change sends a change to the api with the session cookie, answering how it went rather than throwing. */
 export async function change(fetchFn: typeof fetch, base: string, method: string, path: string, body?: unknown): Promise<Done> {
+  const got = await answered<unknown>(fetchFn, base, method, path, body);
+  return got.ok ? { ok: true } : got;
+}
+
+/** answered is change, keeping the api's answer. */
+export async function answered<T>(fetchFn: typeof fetch, base: string, method: string, path: string, body?: unknown): Promise<Answered<T>> {
   let res: Response;
   try {
     res = await fetchFn(url(base, path), {
@@ -357,7 +374,8 @@ export async function change(fetchFn: typeof fetch, base: string, method: string
   } catch {
     return { ok: false, message: tr('The site could not reach its server. Check your connection and try again.') };
   }
-  return res.ok ? { ok: true } : { ok: false, message: await failureMessage(res) };
+  if (!res.ok) return { ok: false, message: await failureMessage(res) };
+  return { ok: true, answer: res.status === 204 ? null : ((await res.json().catch(() => null)) as T | null) };
 }
 
 /** changeMyDetails changes the player's own country ('' for none) and zone: their member's once linked, kept with the sign-in until then. */
@@ -392,9 +410,9 @@ export function saveOutcome(details: Done | null): SaveOutcome {
   return details.ok ? { kind: 'done', text: tr('Saved your country and time zone.') } : { kind: 'refused', text: details.message };
 }
 
-/** addEmail emails a link that adds the address to the signed-in player's account, in place of any it has. */
-export function addEmail(base: string, email: string, fetchFn: typeof fetch = fetch): Promise<Done> {
-  return change(fetchFn, base, 'POST', '/v1/me/logins/email', { email: email.trim() });
+/** addEmail emails a link that adds the address to the signed-in player's account, in place of any it has, in the account's language or else language, the page's. */
+export function addEmail(base: string, email: string, language: string, fetchFn: typeof fetch = fetch): Promise<Done> {
+  return change(fetchFn, base, 'POST', '/v1/me/logins/email', { email: email.trim(), language });
 }
 
 /** removeWayIn removes one of the signed-in player's ways in. */

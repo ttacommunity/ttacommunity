@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seasonStatus, stageDetail, stateLabel, stateTone, statusLine } from './progress';
+import { hasGroups, seasonStatus, stageDetail, stateLabel, stateTone, statusLine } from './progress';
 
 const progress = (state: string, prepared: number, running: number, cancelled: number, finished: number) => ({ state, prepared, running, cancelled, finished });
 
@@ -47,5 +47,17 @@ describe('how far CGE says a season, a stage or a group has got', () => {
     ['one no sync has read says nothing', { progress: null, current_stage: null, stages_total: null }, 'Stage', ''],
   ] as const)('%s', (_, season, word, want) => {
     expect(seasonStatus(season, word)).toBe(want);
+  });
+});
+
+describe('hasGroups', () => {
+  it.each([
+    { name: 'a stage with games played', stage: { players: 8, progress: null }, want: true },
+    { name: 'one with its first games going', stage: { players: 0, progress: progress('running', 0, 9, 0, 0) }, want: true },
+    { name: 'one whose games are ready to start', stage: { players: 0, progress: progress('prepared', 9, 0, 0, 0) }, want: true },
+    { name: 'one with no games made yet', stage: { players: 0, progress: progress('prepared', 0, 0, 0, 0) }, want: false },
+    { name: 'one nobody has read', stage: { players: 0, progress: null }, want: false },
+  ])('$name: $want', ({ stage, want }) => {
+    expect(hasGroups(stage)).toBe(want);
   });
 });

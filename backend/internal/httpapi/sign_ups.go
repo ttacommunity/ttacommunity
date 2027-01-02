@@ -19,7 +19,7 @@ import (
 // signUpsOf is a tournament's sign-ups as the API sends them.
 func signUpsOf(s store.SignUps) SignUps {
 	return SignUps{Open: s.Open, ClosesAt: s.ClosesAt, Limit: s.Limit, State: SignUpsState(s.State), Taking: s.Taking, Waiting: s.Waiting,
-		WaitingList: s.WaitingList}
+		WaitingList: s.WaitingList, Cge: s.CGE}
 }
 
 // signUpRefusal is the status and message for a player's refused sign-up or withdrawal; 0 for an error that is not
@@ -108,6 +108,12 @@ func (s *server) PutMySignUp(ctx context.Context, req PutMySignUpRequestObject) 
 	if req.Body != nil && req.Body.TtaName != nil {
 		name = *req.Body.TtaName
 	}
+	if s.cgeStages != nil {
+		if err := s.cgeStages.RefreshBlitzStage(ctx, req.Tournament, req.Season, s.now()); err != nil {
+			s.log.Warn("reading a blitz edition's CGE stage failed", "err", err)
+			return PutMySignUp503JSONResponse{unavailable503("CGE did not answer: try again in a minute")}, nil
+		}
+	}
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	got, err := s.signIns.SignUp(ctx, hash, req.Tournament, req.Season, name, s.now())
 	switch status, msg := signUpRefusal(err); status {
@@ -132,6 +138,9 @@ func (s *server) PutMySignUp(ctx context.Context, req PutMySignUpRequestObject) 
 	body, err := s.mySignUp(ctx, l, req.Tournament, req.Season, status)
 	if err != nil {
 		return nil, err
+	}
+	if answer, ok := strings.CutPrefix(got, "cge-"); ok {
+		body.CgeAnswer = new(MySignUpCgeAnswer(answer))
 	}
 	return PutMySignUp200JSONResponse{Body: body, Headers: PutMySignUp200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
@@ -177,7 +186,15 @@ func (s *server) GetAdminSignUps(ctx context.Context, req GetAdminSignUpsRequest
 	if err != nil {
 		return nil, err
 	}
-	body := AdminSignUps{SignUps: signUpsOf(state), Pending: make([]AdminPendingSignUp, len(pending)), WaitingList: make([]AdminWaitingPlayer, len(waiting))}
+	unconfirmed, err := s.admins.UnconfirmedOnCGE(ctx, req.Tournament, req.Season)
+	if err != nil {
+		return nil, err
+	}
+	body := AdminSignUps{SignUps: signUpsOf(state), Pending: make([]AdminPendingSignUp, len(pending)), WaitingList: make([]AdminWaitingPlayer, len(waiting)),
+		Unconfirmed: make([]AdminUnconfirmedPlayer, len(unconfirmed))}
+	for i, u := range unconfirmed {
+		body.Unconfirmed[i] = AdminUnconfirmedPlayer{Login: u.Login, SignsIn: u.SignsIn}
+	}
 	for i, p := range pending {
 		body.Pending[i] = AdminPendingSignUp{Id: p.ID, Account: p.Account, Name: p.Name, SignedUpAt: p.SignedUpAt, Linked: nullableText(p.Linked)}
 	}

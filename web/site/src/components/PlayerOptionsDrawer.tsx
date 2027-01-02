@@ -6,6 +6,7 @@ import ToggleGroup from '@ttac/shared/ToggleGroup';
 import type { Engine, ResetMode, Track } from '../lib/leaderboard-view';
 import type { Link } from '../lib/navigate';
 import type { ChartCurve, ChartMedals, ChartMode, ChartOptionsState, ChartScale, ChartTiers, PlayerView } from '../lib/player-view';
+import { pulseSeasonOptionLabel, type PulseSeasonInfo } from '../lib/pulse';
 
 export interface PlayerOptionsDrawerProps {
   view: PlayerView;
@@ -18,6 +19,9 @@ export interface PlayerOptionsDrawerProps {
   setCurve: (c: ChartCurve) => void;
   /** Chooses the chart's engines; an empty choice is ignored. */
   setEngines: (engines: Set<string>) => void;
+  pulseSeasons?: readonly PulseSeasonInfo[];
+  pulseSeason?: string;
+  setPulseSeason?: (slug: string) => void;
   onReset: () => void;
   onClose: () => void;
 }
@@ -90,16 +94,38 @@ export default function PlayerOptionsDrawer({
   setMode,
   setCurve,
   setEngines,
+  pulseSeasons,
+  pulseSeason,
+  setPulseSeason,
   onReset,
   onClose,
 }: PlayerOptionsDrawerProps) {
   const track = view.ranking ?? 'community';
+  const nowMs = Date.now();
 
   return (
     <OptionsPanel label={tr('Profile options and filters')} onClose={onClose} reset={onReset}>
       <OptionsSection title={tr('Track')} tip={tr('Choose which tournament rating pipeline to display across the profile')}>
         <Segmented label={tr('Track')} options={TRACK_OPTIONS} value={track} link={(ranking) => linkTo({ ...view, ranking, matchPage: 1 })} />
       </OptionsSection>
+
+      {track === 'pulse' && pulseSeasons && pulseSeasons.length > 0 && setPulseSeason && (
+        <OptionsSection title={tr('Pulse Season')} tip={tr('Show all-time Pulse statistics across every season, or filter the profile to a single season')}>
+          <select
+            className="input-antique options-season-select"
+            aria-label={tr('Pulse Season')}
+            value={pulseSeason ?? 'all'}
+            onChange={(e) => setPulseSeason(e.target.value)}
+          >
+            <option value="all">{tr('All seasons')}</option>
+            {pulseSeasons.map((s) => (
+              <option key={s.slug} value={s.slug}>
+                {pulseSeasonOptionLabel(s, nowMs)}
+              </option>
+            ))}
+          </select>
+        </OptionsSection>
+      )}
 
       <OptionsSection title={tr('Reset Mode')} tip={tr('Continuous career ratings or gentle annual season resets')}>
         <Segmented label={tr('Reset Mode')} options={RESET_OPTIONS} value={view.reset} link={(reset) => linkTo({ ...view, reset, matchPage: 1 })} />

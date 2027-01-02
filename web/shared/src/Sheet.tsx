@@ -1,7 +1,7 @@
 /** A modal sheet: a framed dialog with its heading and a large close, for anything to read, choose or fill in above the page; and its titled sections. */
 import { tr } from './i18n';
 import { useId, type ReactNode, type RefObject } from 'react';
-import { useModal } from './modal';
+import { useModal, type Opener } from './modal';
 
 interface Props {
   /** The dialog, for the caller to close it from its own buttons. */
@@ -9,7 +9,7 @@ interface Props {
   /** Names the heading's id, `${id}-title`. */
   id: string;
   title: ReactNode;
-  opener: HTMLElement;
+  opener: Opener;
   onClose: () => void;
   /** What the sheet holds, when that needs the wide sheet: a table or a video. */
   holds?: 'table' | 'video';

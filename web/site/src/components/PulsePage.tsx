@@ -8,21 +8,31 @@ import type { OutcomeKind } from '@ttac/shared/outcome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Note from '@ttac/shared/Note';
+import Tip from '@ttac/shared/Tip';
 import { sharedMe, signInHref, type Me } from '../lib/account';
 import {
   confirmPulseReady,
+  defaultPulseSeasonSlug,
   dismissLaunchFailureModal,
   dismissSitoutNotice,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
   fetchPulseMatches,
+  fetchPulseSeasons,
   fetchPulseState,
   formatCountdown,
+  formatPulseSeasonWindow,
+  pulseSeasonOptionLabel,
+  pulseSeasonStatus,
+  pulseSeasonStatusBadge,
+  type PulseSeasonStatus,
+  type PulseSeasonInfo,
   isOneAccountRequiredError,
   leaveMyPulseQueue,
   matchesAreStale,
   nextLoadOnError,
   needsOneAccountConfirmation,
+  readyCheckTag,
   shouldPopUpReadyCheck,
   shouldRefreshLobby,
   shouldShowSitoutNotice,
@@ -74,6 +84,8 @@ import type { SearchPlayer } from './PlayerSearch';
 import PulseSoundButton from './PulseSoundButton';
 import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
+import PulseSeasonAwards from './PulseSeasonAwards';
+import { fetchPulseSeasonAchievements, type PulseSeasonAchievements } from '../lib/pulse-achievements';
 import ReadyBar from './ReadyBar';
 import PulseQueueBanner from './PulseQueueBanner';
 import PulseLaunchFailureSheet from './PulseLaunchFailureSheet';
@@ -86,12 +98,49 @@ interface Props {
   apiUrl: string;
 }
 
+function PulseSeasonStatusGlyph({ status }: { status: PulseSeasonStatus }) {
+  if (status === 'ongoing') {
+    return (
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.45" />
+        <circle cx="8" cy="8" r="3.2" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (status === 'finished') {
+    return (
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M3 2v12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M3.75 2.5h9v6h-9z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <rect x="4" y="2.75" width="2.8" height="2.75" fill="currentColor" />
+        <rect x="9.6" y="2.75" width="2.8" height="2.75" fill="currentColor" />
+        <rect x="6.8" y="5.5" width="2.8" height="2.75" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path d="M4 2.5h8M4 13.5h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M5 2.5c0 2.6 3 4 3 5.5s-3 2.9-3 5.5M11 2.5c0 2.6-3 4-3 5.5s3 2.9 3 5.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export default function PulsePage({ apiUrl }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [state, setState] = useState<PulseState | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [myPulse, setMyPulse] = useState<MyPulseResult | null>(null);
   const [recentMatches, setRecentMatches] = useState<PulseMatch[]>([]);
+  const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
+  const [seasonsLoaded, setSeasonsLoaded] = useState(false);
+  const [selectedSeasonSlug, setSelectedSeasonSlug] = useState('');
+  const [seasonAwards, setSeasonAwards] = useState<{ slug: string; data: PulseSeasonAchievements | null; loading: boolean; error: string | null }>({
+    slug: '',
+    data: null,
+    loading: false,
+    error: null,
+  });
   const [knownPlayers, setKnownPlayers] = useState<SearchPlayer[]>([]);
   const mergeKnownPlayers = useCallback((incoming: readonly SearchPlayer[]) => {
     if (incoming.length === 0) return;
@@ -219,6 +268,19 @@ export default function PulsePage({ apiUrl }: Props) {
     sharedMe(apiUrl)
       .then(setMe)
       .catch(() => undefined);
+    let active = true;
+    fetchPulseSeasons(apiUrl)
+      .then((list) => {
+        if (!active) return;
+        setSeasons(list);
+        setSeasonsLoaded(true);
+      })
+      .catch(() => {
+        if (active) setSeasonsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [apiUrl]);
 
   useEffect(() => {
@@ -421,10 +483,43 @@ export default function PulsePage({ apiUrl }: Props) {
       slot,
       shown: notifiedSlotRef.current,
     });
-    if (!popUp) return;
+    if (!popUp || slot === null) return;
     notifiedSlotRef.current = slot;
-    void sendReadyCheckBrowserNotification(slotTime);
+    void sendReadyCheckBrowserNotification(slotTime, readyCheckTag(slot));
   }, [hasPotentialMatch, devicesWanted, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
+
+  const clockNow = nowMs + clockOffsetMs;
+  const activeSeasonSlug = state?.active && state.season ? state.season.slug : '';
+  const effectiveSeasonSlug = selectedSeasonSlug || activeSeasonSlug || defaultPulseSeasonSlug(seasons, clockNow);
+  const selectedSeason =
+    seasons.find((s) => s.slug === effectiveSeasonSlug) ??
+    (state?.season && state.season.slug === effectiveSeasonSlug ? state.season : null);
+  const selectedStatus = selectedSeason ? pulseSeasonStatus(selectedSeason, clockNow) : null;
+  const selectedBadge = selectedStatus ? pulseSeasonStatusBadge(selectedStatus) : null;
+  const viewingOngoing = Boolean(
+    state?.active && state.season && effectiveSeasonSlug === state.season.slug && selectedStatus === 'ongoing',
+  );
+  const activeMatchSeason = selectedSeason ?? state?.season ?? null;
+  const seasonWindow = selectedSeason ? formatPulseSeasonWindow(selectedSeason, clockNow, zone) : null;
+
+  useEffect(() => {
+    if (selectedStatus !== 'finished' || !selectedSeason) return undefined;
+    const slug = selectedSeason.slug;
+    let active = true;
+    setSeasonAwards({ slug, data: null, loading: true, error: null });
+    fetchPulseSeasonAchievements(apiUrl, slug)
+      .then((data) => {
+        if (active) setSeasonAwards({ slug, data, loading: false, error: null });
+      })
+      .catch((err) => {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : tr('Unknown error');
+        setSeasonAwards({ slug, data: null, loading: false, error: msg });
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiUrl, selectedStatus, selectedSeason?.slug]);
 
   return (
     <>
@@ -432,13 +527,56 @@ export default function PulsePage({ apiUrl }: Props) {
         icon="⚡"
         title="TTA Pulse"
         subtitle={tr('Half-hour Superblitz matchmaking — pick your preferred modes, ready up, and launch straight into Through the Ages.')}
-        tag={state?.season ? state.season.name : undefined}
+        aside={
+          selectedSeason !== null ? (
+            <>
+              <div className="pulse-header-season-row">
+                {selectedStatus !== null && selectedBadge !== null && (
+                  <Tip note={selectedBadge.label}>
+                    <span
+                      className={`pulse-season-status-icon pulse-season-status-icon-${selectedStatus}`}
+                      role="img"
+                      aria-label={selectedBadge.label}
+                    >
+                      <PulseSeasonStatusGlyph status={selectedStatus} />
+                    </span>
+                  </Tip>
+                )}
+                {seasons.length > 1 ? (
+                  <label className="pulse-season-pick">
+                    <span className="visually-hidden">{tr('Season')}</span>
+                    <select
+                      className="input-antique"
+                      value={effectiveSeasonSlug}
+                      onChange={(e) => setSelectedSeasonSlug(e.target.value)}
+                    >
+                      {seasons.map((s) => (
+                        <option key={s.slug} value={s.slug}>
+                          {pulseSeasonOptionLabel(s, clockNow)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <span className="tag">{selectedSeason.name}</span>
+                )}
+              </div>
+              {seasonWindow !== null && (
+                <div className="page-header-tag-note">
+                  <Tip note={seasonWindow.tooltip}>
+                    <span>{seasonWindow.range} · <strong>{seasonWindow.deadline}</strong></span>
+                  </Tip>
+                </div>
+              )}
+            </>
+          ) : undefined
+        }
       />
 
       <Panels>
         {load.kind !== 'ready' && <Waiting load={load} what="the TTA Pulse lobby" />}
 
-        {load.kind === 'ready' && state !== null && !state.active && (
+        {load.kind === 'ready' && state !== null && !state.active && selectedSeason === null && (
           <Panel id="pulse-offseason" title={tr('No active Pulse season')} size="reading">
             <Note title={tr('Off-season')}>
               {tr('TTA Pulse is currently between seasons. Check back when the next 3-month season opens.')}
@@ -446,7 +584,43 @@ export default function PulsePage({ apiUrl }: Props) {
           </Panel>
         )}
 
-        {load.kind === 'ready' && state !== null && state.active && state.slot !== undefined && state.season !== undefined && (
+        {load.kind === 'ready' && !viewingOngoing && selectedSeason !== null && (
+          <Panel
+            id="pulse-season-archive"
+            icon={selectedStatus === 'upcoming' ? '📅' : '🏁'}
+            title={
+              selectedStatus === 'upcoming'
+                ? tr('{name} has not started yet', { name: selectedSeason.name })
+                : tr('{name} has finished', { name: selectedSeason.name })
+            }
+            aside={
+              activeSeasonSlug !== '' ? (
+                <button
+                  type="button"
+                  className="btn-antique"
+                  onClick={() => setSelectedSeasonSlug(activeSeasonSlug)}
+                >
+                  {tr('Go to ongoing season')}
+                </button>
+              ) : undefined
+            }
+          >
+            <Note title={selectedStatus === 'upcoming' ? tr('Upcoming') : tr('Finished')}>
+              {selectedStatus === 'upcoming'
+                ? tr('Queueing is not open for this season yet. Check back when it starts.')
+                : tr('You are viewing standings and games from a completed season. Queueing is closed, and any games still in progress finish normally and count toward this season.')}
+            </Note>
+            {selectedStatus === 'finished' && (
+              <PulseSeasonAwards
+                data={seasonAwards.slug === selectedSeason.slug ? seasonAwards.data : null}
+                loading={seasonAwards.slug !== selectedSeason.slug || seasonAwards.loading}
+                error={seasonAwards.slug === selectedSeason.slug ? seasonAwards.error : null}
+              />
+            )}
+          </Panel>
+        )}
+
+        {load.kind === 'ready' && state !== null && viewingOngoing && state.slot !== undefined && state.season !== undefined && (
           <>
             <Panel
               id="pulse-next-slot"
@@ -563,7 +737,10 @@ export default function PulsePage({ apiUrl }: Props) {
                     </div>
                     {inlineSitout !== null && (
                       <div className="pulse-sitout-aside" aria-live="polite">
-                        <Note title={inlineSitout.title}>{inlineSitout.body}</Note>
+                        <Note title={inlineSitout.title}>
+                          {inlineSitout.body}{' '}
+                          <a href="/pulse/faq/#queue-priority">{tr('How priority works')}</a>
+                        </Note>
                       </div>
                     )}
                   </div>
@@ -574,18 +751,16 @@ export default function PulsePage({ apiUrl }: Props) {
                 </p>
               </section>
             </Panel>
-
-
-            {currentMatch !== null && mySeatIn(mine, currentMatch.match_id) !== null && (
-              <PulseCurrentMatchCard
-                apiUrl={apiUrl}
-                match={currentMatch}
-                mySeat={mySeatIn(mine, currentMatch.match_id) ?? 0}
-                seasonRulesLabel={seasonTerms(state.season)}
-              />
-            )}
-
           </>
+        )}
+
+        {load.kind === 'ready' && currentMatch !== null && mySeatIn(mine, currentMatch.match_id) !== null && activeMatchSeason !== null && (
+          <PulseCurrentMatchCard
+            apiUrl={apiUrl}
+            match={currentMatch}
+            mySeat={mySeatIn(mine, currentMatch.match_id) ?? 0}
+            seasonRulesLabel={seasonTerms(activeMatchSeason)}
+          />
         )}
 
         {askOneAccount !== null && (
@@ -640,20 +815,22 @@ export default function PulsePage({ apiUrl }: Props) {
 
         <PulseLeaderboardPanel
           apiUrl={apiUrl}
-          initialSeasonSlug={state?.season?.slug}
-          refreshKey={finishedCount}
+          seasonSlug={effectiveSeasonSlug}
+          seasons={seasons}
+          refreshKey={viewingOngoing ? finishedCount : 0}
           myPlayerName={me?.member ? me.member.player || me.member.name : null}
           onPlayersChange={mergeKnownPlayers}
         />
 
         <PulseMatchesPanel
           apiUrl={apiUrl}
-          seasonSlug={state?.season?.slug}
+          seasonSlug={effectiveSeasonSlug || undefined}
           mine={mine}
           myPlayerName={me?.member ? me.member.player || me.member.name : null}
-          sharedMatches={recentMatches}
+          sharedMatches={viewingOngoing ? recentMatches : undefined}
           players={knownPlayers}
-          waitForSeason={state === null && load.kind === 'loading'}
+          finished={selectedStatus === 'finished'}
+          waitForSeason={effectiveSeasonSlug === '' && (load.kind === 'loading' || !seasonsLoaded)}
         />
       </Panels>
     </>

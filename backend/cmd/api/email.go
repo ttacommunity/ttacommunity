@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"ttacommunity/backend/internal/messages"
 	"ttacommunity/backend/internal/resend"
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/turnstile"
@@ -78,25 +79,25 @@ func openEmail(getenv func(string) string, site string) (emailSignIn, error) {
 	return e, nil
 }
 
-// printLink is the dev mailer: it prints the link, not the address, for the developer to open.
+// printLink is the dev mailer: it prints each link of the email, not the address, for the developer to open.
 func printLink(_ context.Context, m resend.Message) error {
 	for _, line := range strings.Split(m.Text, "\n") {
 		if strings.Contains(line, "://") {
-			fmt.Fprintln(os.Stderr, "EMAIL_DEV_MAIL sign-in link:", strings.TrimSpace(line))
+			fmt.Fprintln(os.Stderr, "EMAIL_DEV_MAIL link:", strings.TrimSpace(line))
 		}
 	}
 	return nil
 }
 
-// signInMail is the email carrying link to address, saying where to write with trouble: plain text alone.
-func signInMail(address, link, support string) resend.Message {
+// signInMail is the email carrying link to address in lang, saying where to write with trouble: plain text alone.
+func signInMail(address, link, support string, lang messages.Lang) resend.Message {
 	return resend.Message{
 		To:      address,
-		Subject: "Your sign-in link for TTA Community",
-		Text: "Open this link within an hour to sign in to TTA Community:\n\n" +
+		Subject: messages.Text(lang, "Your sign-in link for TTA Community", nil),
+		Text: messages.Text(lang, "Open this link within an hour to sign in to TTA Community:", nil) + "\n\n" +
 			link + "\n\n" +
-			"It works once. If you did not ask for it, you can ignore this email: nobody signs in without the link.\n\n" +
-			"Trouble signing in? Write to " + support + "\n",
+			messages.Text(lang, "It works once. If you did not ask for it, you can ignore this email: nobody signs in without the link.", nil) + "\n\n" +
+			messages.Text(lang, "Trouble signing in? Write to {address}", map[string]string{"address": support}) + "\n",
 		IdempotencyKey: fmt.Sprintf("%x", sha256.Sum256([]byte(link))),
 	}
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  meToOffer,
   accountHref,
   accountTab,
   signInReturn,
@@ -60,6 +61,18 @@ describe('myPlayer', () => {
     ['a member with rated games: the name on the ratings pages', { ...base, member: ann }, 'Ann'],
   ])('of %s', (_, me, want) => {
     expect(myPlayer(me)).toBe(want);
+  });
+});
+
+describe('meToOffer', () => {
+  it.each<[string, string | null, string[], string[], string | null]>([
+    ['a reader linked to no player', null, ['Ann'], [], null],
+    ['a player the search holds, as it spells them', 'ann', ['Bob', 'Ann'], [], 'Ann'],
+    ['a player the search does not hold', 'Ann', ['Bob'], [], null],
+    ['a search whose players are not loaded yet', 'Ann', [], [], 'Ann'],
+    ['a player already chosen, in any case', 'Ann', ['Ann'], ['Bob', 'ANN'], null],
+  ])('%s', (_name, me, players, chosen, want) => {
+    expect(meToOffer(me, players.map((name) => ({ name })), chosen)).toBe(want);
   });
 });
 
@@ -385,7 +398,7 @@ describe('the changes a player makes', () => {
     ['saving display preferences', (f: typeof fetch) => saveDisplayPreferences('https://api.example', { rating_decimals: 1, rating_delta: 'month' }, f), 'PATCH', '/v1/me/preferences', { rating_decimals: 1, rating_delta: 'month' }],
     ['signing out', (f: typeof fetch) => signOut('https://api.example', f), 'POST', '/v1/auth/sign-out', undefined],
     ['deleting their account', (f: typeof fetch) => deleteAccount('https://api.example', f), 'DELETE', '/v1/me', undefined],
-    ['adding an email', (f: typeof fetch) => addEmail('https://api.example', ' Player@example.test ', f), 'POST', '/v1/me/logins/email', { email: 'Player@example.test' }],
+    ['adding an email', (f: typeof fetch) => addEmail('https://api.example', ' Player@example.test ', 'zh-Hans', f), 'POST', '/v1/me/logins/email', { email: 'Player@example.test', language: 'zh-Hans' }],
     ['removing a way in', (f: typeof fetch) => removeWayIn('https://api.example', 'discord', f), 'DELETE', '/v1/me/logins/discord', undefined],
   ])('%s sends credentials and JSON', async (_name, call, method, path, body) => {
     const { calls, fetchFn } = recorded(204, null);

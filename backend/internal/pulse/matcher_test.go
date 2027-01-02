@@ -746,3 +746,272 @@ func TestMatchSealedSeparatesCalibratedAndUncalibrated(t *testing.T) {
 		}
 	})
 }
+
+func TestMatchQueueWaitPriority(t *testing.T) {
+	base := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	at := func(mins int) time.Time { return base.Add(time.Duration(mins) * time.Minute) }
+	unmatchedID := func(res Result) int64 {
+		if len(res.Unmatched) != 1 {
+			t.Fatalf("got %d unmatched, want 1 (%+v)", len(res.Unmatched), res.Unmatched)
+		}
+		return res.Unmatched[0].MemberID
+	}
+
+	t.Run("equal ratings seat the two earliest joiners across seeds", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-25)},
+			{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-20)},
+			{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1)},
+		}
+		for seed := uint64(1); seed <= 20; seed++ {
+			res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(seed, seed+5)))
+			if got := unmatchedID(res); got != 3 {
+				t.Fatalf("seed %d: unmatched = %d, want 3 (latest joiner)", seed, got)
+			}
+		}
+	})
+
+	t.Run("roughly equally fair match favours longer wait over slightly tighter gap", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-25)},
+			{MemberID: 2, Name: "P2", Rating: 1525, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-2)},
+			{MemberID: 3, Name: "P3", Rating: 1535, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1)},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
+		if got := unmatchedID(res); got != 3 {
+			t.Errorf("unmatched = %d, want 3 (P1+P2 should play ahead of slightly tighter P2+P3)", got)
+		}
+	})
+
+	t.Run("middle-rated latecomer is skipped so earlier joiners play", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-25)},
+			{MemberID: 2, Name: "P2", Rating: 1510, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1)},
+			{MemberID: 3, Name: "P3", Rating: 1520, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-25)},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(3, 4)))
+		if got := unmatchedID(res); got != 2 {
+			t.Errorf("unmatched = %d, want 2 (middle latecomer)", got)
+		}
+	})
+
+	t.Run("large rating gap still overrides wait time for fairness", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1300, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-25)},
+			{MemberID: 2, Name: "P2", Rating: 1700, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-2)},
+			{MemberID: 3, Name: "P3", Rating: 1710, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1)},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(5, 6)))
+		if got := unmatchedID(res); got != 1 {
+			t.Errorf("unmatched = %d, want 1 (fairer P2+P3 must still beat 400pt gap)", got)
+		}
+	})
+
+	t.Run("sit-out priority beats queue wait time", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-25)},
+			{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-24)},
+			{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1), Priority: 1},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(7, 8)))
+		if got := unmatchedID(res); got != 2 {
+			t.Errorf("unmatched = %d, want 2 (P3 has sit-out priority and P1 waited longest among remaining)", got)
+		}
+	})
+
+	t.Run("rematch avoidance beats wait time while keeping longest waiter", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-25)},
+			{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-24)},
+			{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, JoinedAt: at(-1)},
+		}
+		cfg := Config{
+			History: map[PairKey]LastMeeting{
+				NewPairKey(1, 2): {GamesAfter: 0, Age: 0},
+			},
+		}
+		p2Out := 0
+		const trials = 100
+		for seed := uint64(1); seed <= trials; seed++ {
+			res := Match(entries, cfg, rand.New(rand.NewPCG(seed, seed+11)))
+			if got := unmatchedID(res); got == 2 {
+				p2Out++
+			}
+		}
+		if p2Out < 80 {
+			t.Errorf("P2 unmatched = %d/%d, want >= 80 (avoid P1 vs P2 rematch and keep earliest waiter P1)", p2Out, trials)
+		}
+	})
+
+	t.Run("3p odd queue skips interior latecomer", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode3p}, JoinedAt: at(-25)},
+			{MemberID: 2, Name: "P2", Rating: 1510, Modes: []PreferenceMode{Mode3p}, JoinedAt: at(-1)},
+			{MemberID: 3, Name: "P3", Rating: 1520, Modes: []PreferenceMode{Mode3p}, JoinedAt: at(-25)},
+			{MemberID: 4, Name: "P4", Rating: 1530, Modes: []PreferenceMode{Mode3p}, JoinedAt: at(-25)},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(9, 10)))
+		if len(res.Matches) != 1 || res.Matches[0].Mode != Match3p {
+			t.Fatalf("matches = %+v, want one 3p match", res.Matches)
+		}
+		if got := unmatchedID(res); got != 2 {
+			t.Errorf("unmatched = %d, want 2 (interior latecomer)", got)
+		}
+	})
+
+	t.Run("2v2 random opponents for fixed pair favour earliest joiners", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "F1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}, JoinedAt: at(-5)},
+			{MemberID: 2, Name: "F2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}, JoinedAt: at(-5)},
+			{MemberID: 3, Name: "R1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}, JoinedAt: at(-25)},
+			{MemberID: 4, Name: "R2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}, JoinedAt: at(-20)},
+			{MemberID: 5, Name: "R3", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}, JoinedAt: at(-1)},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(13, 14)))
+		if len(res.Matches) != 1 || res.Matches[0].Mode != Match2v2 {
+			t.Fatalf("matches = %+v, want one 2v2 match", res.Matches)
+		}
+		if got := unmatchedID(res); got != 5 {
+			t.Errorf("unmatched = %d, want 5 (latest random joiner)", got)
+		}
+	})
+
+	t.Run("tied preferred modes stay random when everyone plays despite staggered join times", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, JoinedAt: at(-25)},
+			{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, JoinedAt: at(-15)},
+			{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, JoinedAt: at(-5)},
+			{MemberID: 4, Name: "P4", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, JoinedAt: at(-1)},
+		}
+		seen1v1, seen4p := false, false
+		for seed := uint64(1); seed <= 30; seed++ {
+			res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(seed, seed+1)))
+			for _, m := range res.Matches {
+				if m.Mode == Match1v1 {
+					seen1v1 = true
+				} else if m.Mode == Match4p {
+					seen4p = true
+				}
+			}
+		}
+		if !seen1v1 || !seen4p {
+			t.Errorf("across 30 seeds saw 1v1=%v 4p=%v, want both chosen randomly", seen1v1, seen4p)
+		}
+	})
+
+	t.Run("empty-slot priority scales gradually at one-third per cycle", func(t *testing.T) {
+		cases := []struct {
+			name          string
+			entries       []Entry
+			wantUnmatched int64
+		}{
+			{
+				name: "1 empty slot (~167) beats 110pt rating gap difference",
+				entries: []Entry{
+					{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 1},
+					{MemberID: 2, Name: "P2", Rating: 1620, Modes: []PreferenceMode{Mode1v1}},
+					{MemberID: 3, Name: "P3", Rating: 1630, Modes: []PreferenceMode{Mode1v1}},
+				},
+				wantUnmatched: 3,
+			},
+			{
+				name: "1 empty slot (~167) does not break 590pt rating gap difference",
+				entries: []Entry{
+					{MemberID: 1, Name: "P1", Rating: 1200, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 1},
+					{MemberID: 2, Name: "P2", Rating: 1800, Modes: []PreferenceMode{Mode1v1}},
+					{MemberID: 3, Name: "P3", Rating: 1810, Modes: []PreferenceMode{Mode1v1}},
+				},
+				wantUnmatched: 1,
+			},
+			{
+				name: "2 empty slots (~334) beat 290pt rating gap difference",
+				entries: []Entry{
+					{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 2},
+					{MemberID: 2, Name: "P2", Rating: 1800, Modes: []PreferenceMode{Mode1v1}},
+					{MemberID: 3, Name: "P3", Rating: 1810, Modes: []PreferenceMode{Mode1v1}},
+				},
+				wantUnmatched: 3,
+			},
+			{
+				name: "2 empty slots (~334) do not break 450pt rating gap difference",
+				entries: []Entry{
+					{MemberID: 1, Name: "P1", Rating: 1200, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 2},
+					{MemberID: 2, Name: "P2", Rating: 1660, Modes: []PreferenceMode{Mode1v1}},
+					{MemberID: 3, Name: "P3", Rating: 1670, Modes: []PreferenceMode{Mode1v1}},
+				},
+				wantUnmatched: 1,
+			},
+			{
+				name: "3 empty slots (500 cap) beat 450pt rating gap difference",
+				entries: []Entry{
+					{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 3},
+					{MemberID: 2, Name: "P2", Rating: 1960, Modes: []PreferenceMode{Mode1v1}},
+					{MemberID: 3, Name: "P3", Rating: 1970, Modes: []PreferenceMode{Mode1v1}},
+				},
+				wantUnmatched: 3,
+			},
+			{
+				name: "5 empty slots stay capped at 500 and do not beat 550pt gap difference",
+				entries: []Entry{
+					{MemberID: 1, Name: "P1", Rating: 1200, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 5},
+					{MemberID: 2, Name: "P2", Rating: 1760, Modes: []PreferenceMode{Mode1v1}},
+					{MemberID: 3, Name: "P3", Rating: 1770, Modes: []PreferenceMode{Mode1v1}},
+				},
+				wantUnmatched: 1,
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				res := Match(tc.entries, DefaultConfig(), rand.New(rand.NewPCG(17, 19)))
+				if got := unmatchedID(res); got != tc.wantUnmatched {
+					t.Errorf("unmatched = %d, want %d", got, tc.wantUnmatched)
+				}
+			})
+		}
+	})
+
+	t.Run("full sit-out priority beats empty-slot waits", func(t *testing.T) {
+		cases := []struct {
+			name          string
+			entries       []Entry
+			wantUnmatched int64
+		}{
+			{
+				name: "one empty-slot waiter and full sit-out both play ahead of newcomer",
+				entries: []Entry{
+					{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 1},
+					{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1}},
+					{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, Priority: 1},
+				},
+				wantUnmatched: 2,
+			},
+			{
+				name: "full sit-out always plays ahead of two single empty-slot waiters",
+				entries: []Entry{
+					{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 1},
+					{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, EmptySlots: 1},
+					{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, Priority: 1},
+				},
+				wantUnmatched: 2,
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				entries := tc.entries
+				if tc.name == "full sit-out always plays ahead of two single empty-slot waiters" {
+					for seed := uint64(1); seed <= 20; seed++ {
+						res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(seed, seed+3)))
+						if got := unmatchedID(res); got == 3 {
+							t.Fatalf("seed %d: full sit-out player 3 was left unmatched", seed)
+						}
+					}
+					return
+				}
+				res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(23, 29)))
+				if got := unmatchedID(res); got != tc.wantUnmatched {
+					t.Errorf("unmatched = %d, want %d", got, tc.wantUnmatched)
+				}
+			})
+		}
+	})
+}

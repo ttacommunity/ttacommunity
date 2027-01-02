@@ -550,3 +550,47 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+.pulse-header-season-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.pulse-season-status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+}
+
+.pulse-season-status-icon-ongoing {
+  border-color: var(--win-edge);
+  background: var(--win-tint);
+  color: var(--win);
+}
+
+.pulse-season-status-icon-finished {
+  border-color: var(--border-subtle);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+}
+
+.pulse-season-status-icon-upcoming {
+  border-color: var(--edge-accent-deep);
+  background: var(--accent-wash-subtle);
+  color: var(--draw);
+}
+
+@media (max-width: 600px) {
+  .pulse-header-season-row {
+    justify-content: flex-start;
+  }
+}

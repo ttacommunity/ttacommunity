@@ -5,7 +5,7 @@ const SAVED = { name: 'Admins', kind: 'webhook' as const, channel_id: '', url: '
 
 describe('notification endpoints', () => {
   it('offers every event the API knows', () => {
-    expect(EVENTS.map((e) => e.key)).toEqual(['sign_up', 'feedback', 'pulse_pact_report', 'blitz_report', 'blitz_game_failed', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'ratings_run', 'ratings_top10', 'ratings_list', 'feed_failing']);
+    expect(EVENTS.map((e) => e.key)).toEqual(['sign_up', 'feedback', 'pulse_pact_report', 'blitz_report', 'blitz_game_failed', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_withdrawal', 'ratings_run', 'ratings_top10', 'ratings_list', 'feed_failing']);
   });
 
   it.each([
@@ -73,7 +73,7 @@ describe('notification endpoints', () => {
 
   it.each([
     ['nothing', [], [], 'Nothing: no posts reach it'],
-    ['every event', ['sign_up', 'feedback', 'pulse_pact_report', 'blitz_report', 'blitz_game_failed', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups'] as const, [], 'every site event'],
+    ['every event', ['sign_up', 'feedback', 'pulse_pact_report', 'blitz_report', 'blitz_game_failed', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_withdrawal'] as const, [], 'every site event'],
     ['some events, in the tab\'s order', ['blitz_report', 'sign_up'] as const, [], 'New players, Blitz results'],
     ['an RSS feed', [], [5], 'Other news on RSS'],
     ['events and feeds', ['sign_up'] as const, [2, 5], 'New players; Example news on RSS; Other news on RSS'],
@@ -148,9 +148,9 @@ describe('notification endpoints', () => {
 
 describe('eventChoices', () => {
   it.each([
-    ['none taken: every group', [], ['Players 3', 'Blitz 6', 'Ratings 3', 'Feeds 1']],
-    ['every player event taken: that group goes', ['sign_up', 'feedback', 'pulse_pact_report'] as const, ['Blitz 6', 'Ratings 3', 'Feeds 1']],
-    ['one taken: it leaves its group', ['blitz_report'] as const, ['Players 3', 'Blitz 5', 'Ratings 3', 'Feeds 1']],
+    ['none taken: every group', [], ['Players 3', 'Blitz 7', 'Ratings 3', 'Feeds 1']],
+    ['every player event taken: that group goes', ['sign_up', 'feedback', 'pulse_pact_report'] as const, ['Blitz 7', 'Ratings 3', 'Feeds 1']],
+    ['one taken: it leaves its group', ['blitz_report'] as const, ['Players 3', 'Blitz 6', 'Ratings 3', 'Feeds 1']],
     ['every event taken: nothing left to add', EVENTS.map((e) => e.key), []],
   ])('offers the events not taken, by group: %s', (_, events, want) => {
     expect(eventChoices([...events]).map((g) => `${g.group} ${g.events.length}`)).toEqual(want);

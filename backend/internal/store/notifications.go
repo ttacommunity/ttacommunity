@@ -35,7 +35,8 @@ type Notification struct {
 	Name      string
 	SignIns   []string
 	LinkedHow string
-	// A blitz result from CGE: the edition, round and players, and the result (a, b, draw or double_loss).
+	// A blitz result from CGE: the edition, round and players, and the result (a, b, draw or double_loss). A
+	// withdrawal on the site from an edition linked to CGE (blitz_withdrawal): the edition, and the player as Name.
 	Slug, Series, Edition string
 	Round                 int
 	A, B, Result          string
@@ -114,12 +115,21 @@ type BlitzNews struct {
 	// ThirdPlace is the final round's third-place match, apart from its games; nil for none.
 	ThirdPlace *[2]blitz.Person
 	Byes       []blitz.Person
-	Deadline   *time.Time
-	Again      bool
-	Podium     []BlitzPlace
-	Format     BlitzFormat
-	Closes     *time.Time
-	Link       string
+	// Choice is, in a stepladder's round that a seed chose their opponent for, whom they met and how; nil for none.
+	Choice   *BlitzChoiceNews
+	Deadline *time.Time
+	Again    bool
+	Podium   []BlitzPlace
+	Format   BlitzFormat
+	Closes   *time.Time
+	Link     string
+}
+
+// BlitzChoiceNews is a stepladder seed's choice of opponent, by name: By met Opponent, whom they chose (Chose), or
+// met by default as they did not choose.
+type BlitzChoiceNews struct {
+	By, Opponent string
+	Chose        bool
 }
 
 // BlitzPlace is a place on a podium, 1 the top, and who shares it, each as Discord can name them.
@@ -310,11 +320,11 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			SELECT o.notification_id, o.kind, coalesce(o.account_id, o.match_id, o.feed_id, o.twitch_stream_id, o.rss_item_id, o.youtube_stream_id, o.published_run_id, o.round_id, o.edition_id, o.feedback_id, o.pact_report_id, 0), o.attempts, o.sent_to,
 			       CASE WHEN o.kind IN ('sign_up', 'feed_failed', 'feed_recovered', 'twitch_live', 'twitch_ended', 'rss_item', 'youtube_live', 'youtube_ended',
 			                            'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_thread', 'blitz_deadline', 'blitz_replaced', 'feedback',
-			                            'pulse_pact_report', 'blitz_game_failed') THEN true
+			                            'pulse_pact_report', 'blitz_game_failed', 'blitz_withdrawal') THEN true
 			            WHEN o.kind IN ('ratings_run', 'ratings_top10', 'ratings_list') THEN o.published_run_id IS NOT NULL
 			            ELSE EXISTS (SELECT 1 FROM blitz_cge_games cg
 			                 WHERE cg.match_id = bg.match_id AND cg.number = bg.number AND cg.state = 'finished') END,
-			       coalesce(am.tta_name, fm.tta_name, ''),
+			       coalesce(am.tta_name, fm.tta_name, wm.tta_name, ''),
 			       coalesce((SELECT array_agg(DISTINCT l.provider ORDER BY l.provider) FROM logins l
 			                 WHERE l.account_id = o.account_id), '{}'),
 			       coalesce(ac.linked_how, ''),
@@ -340,6 +350,7 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			       coalesce(fb.kind, ''), coalesce(fb.message, ''), coalesce(fb.page, ''), coalesce(o.failure, ''),
 			       coalesce(prr.name, ''), coalesce(pra.name, ''), coalesce(pm.mode, ''), coalesce(pm.game_name, ''), coalesce(pm.cge_game_code, ''), coalesce(pr.note, '')
 			FROM notification_outbox o
+			LEFT JOIN members wm ON wm.member_id = o.member_id
 			LEFT JOIN pulse_pact_reports pr ON pr.report_id = o.pact_report_id LEFT JOIN pulse_matches pm ON pm.match_id = pr.match_id
 			LEFT JOIN players prr ON prr.player_id = pr.reporter_player_id LEFT JOIN players pra ON pra.player_id = pr.accused_player_id
 			LEFT JOIN feedback fb ON fb.feedback_id = o.feedback_id

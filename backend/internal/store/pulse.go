@@ -308,13 +308,22 @@ const (
 	maxPulseRematchRounds = 3
 )
 
+// pulseEmptySlotWindow returns how long consecutive empty-slot priority stays active (2 slots + 15m grace).
+func pulseEmptySlotWindow(slotIntervalMinutes int) time.Duration {
+	if slotIntervalMinutes <= 0 {
+		slotIntervalMinutes = 30
+	}
+	return time.Duration(slotIntervalMinutes*2+15) * time.Minute
+}
+
 type duePulseSlot struct {
-	slotID     int64
-	seasonID   int64
-	seasonName string
-	cardSet    string
-	startsAt   time.Time
-	seating2v2 string
+	slotID              int64
+	seasonID            int64
+	seasonName          string
+	cardSet             string
+	startsAt            time.Time
+	seating2v2          string
+	slotIntervalMinutes int
 }
 
 // LaunchDuePulseSlots pairs the ready members of each slot that is due and records their matches as prepared: a
@@ -337,7 +346,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 			return fmt.Errorf("skipping late pulse slots: %w", err)
 		}
 		rows, err := tx.pool.Query(ctx, `
-			SELECT sl.slot_id, sl.season_id, se.name, se.card_set, sl.starts_at, se.seating_2v2
+			SELECT sl.slot_id, sl.season_id, se.name, se.card_set, sl.starts_at, se.seating_2v2, se.slot_interval_minutes
 			FROM pulse_slots sl JOIN pulse_seasons se USING (season_id)
 			WHERE sl.state IN ('open', 'ready_check') AND sl.starts_at - interval '30 seconds' <= $1
 			ORDER BY sl.starts_at
@@ -347,7 +356,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 		}
 		slots, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (duePulseSlot, error) {
 			var s duePulseSlot
-			return s, r.Scan(&s.slotID, &s.seasonID, &s.seasonName, &s.cardSet, &s.startsAt, &s.seating2v2)
+			return s, r.Scan(&s.slotID, &s.seasonID, &s.seasonName, &s.cardSet, &s.startsAt, &s.seating2v2, &s.slotIntervalMinutes)
 		})
 		if err != nil {
 			return fmt.Errorf("reading due pulse slots: %w", err)
@@ -366,25 +375,22 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 
 // launchSlot pairs a slot's ready members and writes what LaunchDuePulseSlots describes; a is in its transaction.
 func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.Time, rng *rand.Rand) (int, error) {
+	emptyWindow := pulseEmptySlotWindow(sl.slotIntervalMinutes)
 	rows, err := a.pool.Query(ctx, `
 		SELECT q.member_id, pulse_player_of(q.member_id), m.tta_name, q.modes, q.fallback_modes,
 		       ARRAY(SELECT o.member_id FROM unnest(q.partner_player_ids) WITH ORDINALITY u(player, n)
 		             JOIN pulse_queue_entries o ON o.slot_id = q.slot_id AND o.ready_at IS NOT NULL AND pulse_player_of(o.member_id) = u.player
 		             JOIN members om ON om.member_id = o.member_id AND NOT om.banned AND pulse_cge_block_for(o.member_id, $3) IS NULL
 		             ORDER BY u.n),
-		       coalesce(pr.rating, 1500.0),
-		       CASE WHEN sp.last_missed_at >= $2 THEN coalesce(sp.missed_count, 0) ELSE 0 END
+		       q.joined_at,
+		       CASE WHEN sp.last_missed_at >= $2 THEN coalesce(sp.missed_count, 0) ELSE 0 END,
+		       CASE WHEN sp.last_empty_at >= $4 THEN coalesce(sp.empty_count, 0) ELSE 0 END
 		FROM pulse_queue_entries q
 		JOIN members m USING (member_id)
 		LEFT JOIN pulse_sitout_priority sp ON sp.member_id = q.member_id
-		LEFT JOIN player_ratings pr
-		       ON pr.player_id = m.player_id
-		      AND pr.run_id = (SELECT run_id FROM current_run WHERE ranking_id = community_ranking())
-		      AND pr.player_count = 2
-		      AND pr.model_type = 'glicko2_daneo_continuous'
 		WHERE q.slot_id = $1 AND q.ready_at IS NOT NULL AND pulse_player_of(q.member_id) IS NOT NULL
 		  AND NOT m.banned AND pulse_cge_block_for(q.member_id, $3) IS NULL
-		ORDER BY q.joined_at, q.member_id`, sl.slotID, now.Add(-pulseSitoutWindow), sl.cardSet)
+		ORDER BY q.joined_at, q.member_id`, sl.slotID, now.Add(-pulseSitoutWindow), sl.cardSet, now.Add(-emptyWindow))
 	if err != nil {
 		return 0, fmt.Errorf("reading the ready entries: %w", err)
 	}
@@ -393,7 +399,8 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 		var e pulse.Entry
 		var pid int64
 		var modes, fallback []string
-		err := r.Scan(&e.MemberID, &pid, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.Rating, &e.Priority)
+		e.Rating = 1500.0
+		err := r.Scan(&e.MemberID, &pid, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.JoinedAt, &e.Priority, &e.EmptySlots)
 		for _, m := range modes {
 			e.Modes = append(e.Modes, pulse.PreferenceMode(m))
 		}
@@ -440,16 +447,20 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 	if err != nil {
 		return 0, err
 	}
+	unmatchedIDs := make([]int64, len(res.Unmatched))
+	for i, u := range res.Unmatched {
+		unmatchedIDs[i] = u.MemberID
+	}
 	if len(res.Matches) > 0 {
-		unmatchedIDs := make([]int64, len(res.Unmatched))
-		for i, u := range res.Unmatched {
-			unmatchedIDs[i] = u.MemberID
-		}
 		if err := a.updatePulseSitoutPriority(ctx, matched, unmatchedIDs, now); err != nil {
 			return 0, fmt.Errorf("updating sit-out priority: %w", err)
 		}
+	} else if len(unmatchedIDs) > 0 {
+		if err := a.recordPulseEmptySlot(ctx, unmatchedIDs, now, emptyWindow); err != nil {
+			return 0, fmt.Errorf("recording empty-slot priority: %w", err)
+		}
 	}
-	if err := a.carryOverUnmatched(ctx, sl, matched, now); err != nil {
+	if err := a.carryOverUnmatched(ctx, sl, matched); err != nil {
 		return 0, fmt.Errorf("carrying entries over: %w", err)
 	}
 	state := "launched"
@@ -520,7 +531,7 @@ func (a *AdminStore) writePulseMatches(ctx context.Context, sl duePulseSlot, mat
 	return matched, nil
 }
 
-// updatePulseSitoutPriority clears priority for matched members and increments it for those left out.
+// updatePulseSitoutPriority clears priority for matched members and increments full sit-out priority for those left out.
 func (a *AdminStore) updatePulseSitoutPriority(ctx context.Context, matched, unmatched []int64, now time.Time) error {
 	if len(matched) > 0 {
 		if _, err := a.pool.Exec(ctx, `DELETE FROM pulse_sitout_priority WHERE member_id = ANY($1::bigint[])`, matched); err != nil {
@@ -529,19 +540,37 @@ func (a *AdminStore) updatePulseSitoutPriority(ctx context.Context, matched, unm
 	}
 	if len(unmatched) > 0 {
 		if _, err := a.pool.Exec(ctx, `
-			INSERT INTO pulse_sitout_priority (member_id, missed_count, last_missed_at)
-			SELECT unnest($1::bigint[]), 1, $2
+			INSERT INTO pulse_sitout_priority (member_id, missed_count, last_missed_at, empty_count, last_empty_at)
+			SELECT unnest($1::bigint[]), 1, $2, 0, NULL
 			ON CONFLICT (member_id) DO UPDATE SET
 				missed_count = CASE
 					WHEN pulse_sitout_priority.last_missed_at >= $3 THEN LEAST(pulse_sitout_priority.missed_count + 1, 10)
 					ELSE 1
 				END,
-				last_missed_at = EXCLUDED.last_missed_at`,
+				last_missed_at = EXCLUDED.last_missed_at,
+				empty_count = 0,
+				last_empty_at = NULL`,
 			unmatched, now, now.Add(-pulseSitoutWindow)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// recordPulseEmptySlot increments consecutive empty-slot priority (capped at 3) within window,
+// preserving any existing full sit-out priority.
+func (a *AdminStore) recordPulseEmptySlot(ctx context.Context, unmatched []int64, now time.Time, window time.Duration) error {
+	_, err := a.pool.Exec(ctx, `
+		INSERT INTO pulse_sitout_priority (member_id, missed_count, last_missed_at, empty_count, last_empty_at)
+		SELECT unnest($1::bigint[]), 0, NULL, 1, $2
+		ON CONFLICT (member_id) DO UPDATE SET
+			empty_count = CASE
+				WHEN pulse_sitout_priority.last_empty_at >= $3 THEN LEAST(pulse_sitout_priority.empty_count + 1, 3)
+				ELSE 1
+			END,
+			last_empty_at = EXCLUDED.last_empty_at`,
+		unmatched, now, now.Add(-window))
+	return err
 }
 
 // loadPulseRematchHistory returns the most recent 1v1 or 2v2 opponent meeting for pairs in entries
@@ -632,13 +661,13 @@ func (a *AdminStore) loadPulseRematchHistory(ctx context.Context, entries []puls
 }
 
 // carryOverUnmatched puts into the next slot the ready members of sl who asked to stay queued and got no match
-// (matched), not ready there until they confirm again.
-func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, matched []int64, now time.Time) error {
+// (matched), not ready there until they confirm again, preserving their original joined_at wait time.
+func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, matched []int64) error {
 	_, err := a.pool.Exec(ctx, `
 		WITH staying AS (
-			SELECT q.member_id, q.modes, q.fallback_modes, q.partner_player_ids, q.auto_requeue
+			SELECT q.member_id, q.modes, q.fallback_modes, q.partner_player_ids, q.joined_at, q.auto_requeue
 			FROM pulse_queue_entries q
-			WHERE q.slot_id = $4 AND q.auto_requeue AND q.ready_at IS NOT NULL AND NOT (q.member_id = ANY($5::bigint[]))
+			WHERE q.slot_id = $3 AND q.auto_requeue AND q.ready_at IS NOT NULL AND NOT (q.member_id = ANY($4::bigint[]))
 		),
 		target AS (
 			INSERT INTO pulse_slots (season_id, starts_at, state)
@@ -650,12 +679,12 @@ func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, ma
 			RETURNING slot_id, state
 		)
 		INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_player_ids, joined_at, auto_requeue)
-		SELECT t.slot_id, q.member_id, q.modes, q.fallback_modes, q.partner_player_ids, $3, q.auto_requeue
+		SELECT t.slot_id, q.member_id, q.modes, q.fallback_modes, q.partner_player_ids, q.joined_at, q.auto_requeue
 		FROM staying q
 		CROSS JOIN target t
 		WHERE t.state IN ('open', 'ready_check')
 		ON CONFLICT (slot_id, member_id) DO NOTHING`,
-		sl.startsAt, sl.seasonID, now, sl.slotID, matched)
+		sl.startsAt, sl.seasonID, sl.slotID, matched)
 	return err
 }
 
@@ -713,17 +742,18 @@ func (a *AdminStore) rematchRefusedSlots(ctx context.Context, slotIDs []int64, n
 		var sl duePulseSlot
 		var launchedAt time.Time
 		err := a.pool.QueryRow(ctx, `
-			SELECT sl.slot_id, sl.season_id, se.name, se.card_set, sl.starts_at, se.seating_2v2, sl.launched_at
+			SELECT sl.slot_id, sl.season_id, se.name, se.card_set, sl.starts_at, se.seating_2v2, se.slot_interval_minutes, sl.launched_at
 			FROM pulse_slots sl JOIN pulse_seasons se USING (season_id)
 			WHERE sl.slot_id = $1 AND sl.launched_at >= $2`,
 			slotID, now.Add(-pulseRematchWindow),
-		).Scan(&sl.slotID, &sl.seasonID, &sl.seasonName, &sl.cardSet, &sl.startsAt, &sl.seating2v2, &launchedAt)
+		).Scan(&sl.slotID, &sl.seasonID, &sl.seasonName, &sl.cardSet, &sl.startsAt, &sl.seating2v2, &sl.slotIntervalMinutes, &launchedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return total, fmt.Errorf("loading pulse slot %d for rematch: %w", slotID, err)
 		}
+		emptyWindow := pulseEmptySlotWindow(sl.slotIntervalMinutes)
 		rows, err := a.pool.Query(ctx, `
 			SELECT p.member_id, pulse_player_of(p.member_id), m.tta_name, p.modes, p.fallback_modes,
 			       ARRAY(SELECT o.member_id FROM unnest(p.partner_player_ids) WITH ORDINALITY u(player, n)
@@ -736,16 +766,12 @@ func (a *AdminStore) rematchRefusedSlots(ctx context.Context, slotIDs []int64, n
 			                   AND pmp.player_id = pulse_player_of(o.member_id)
 			             )
 			             ORDER BY u.n),
-			       coalesce(pr.rating, 1500.0),
-			       CASE WHEN sp.last_missed_at >= $2 THEN coalesce(sp.missed_count, 0) ELSE 0 END
+			       p.joined_at,
+			       CASE WHEN sp.last_missed_at >= $2 THEN coalesce(sp.missed_count, 0) ELSE 0 END,
+			       CASE WHEN sp.last_empty_at >= $4 THEN coalesce(sp.empty_count, 0) ELSE 0 END
 			FROM pulse_slot_ready_pool p
 			JOIN members m USING (member_id)
 			LEFT JOIN pulse_sitout_priority sp ON sp.member_id = p.member_id
-			LEFT JOIN player_ratings pr
-			       ON pr.player_id = m.player_id
-			      AND pr.run_id = (SELECT run_id FROM current_run WHERE ranking_id = community_ranking())
-			      AND pr.player_count = 2
-			      AND pr.model_type = 'glicko2_daneo_continuous'
 			WHERE p.slot_id = $1 AND pulse_player_of(p.member_id) IS NOT NULL
 			  AND NOT m.banned AND pulse_cge_block_for(p.member_id, $3) IS NULL
 			  AND NOT EXISTS (
@@ -754,7 +780,7 @@ func (a *AdminStore) rematchRefusedSlots(ctx context.Context, slotIDs []int64, n
 			      WHERE pm.slot_id = p.slot_id AND pm.state IN ('prepared', 'running', 'finished')
 			        AND pmp.player_id = pulse_player_of(p.member_id)
 			  )
-			ORDER BY p.joined_at, p.member_id`, sl.slotID, now.Add(-pulseSitoutWindow), sl.cardSet)
+			ORDER BY p.joined_at, p.member_id`, sl.slotID, now.Add(-pulseSitoutWindow), sl.cardSet, now.Add(-emptyWindow))
 		if err != nil {
 			return total, fmt.Errorf("reading rematch pool for slot %d: %w", slotID, err)
 		}
@@ -763,7 +789,8 @@ func (a *AdminStore) rematchRefusedSlots(ctx context.Context, slotIDs []int64, n
 			var e pulse.Entry
 			var pid int64
 			var modes, fallback []string
-			err := r.Scan(&e.MemberID, &pid, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.Rating, &e.Priority)
+			e.Rating = 1500.0
+			err := r.Scan(&e.MemberID, &pid, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.JoinedAt, &e.Priority, &e.EmptySlots)
 			for _, m := range modes {
 				e.Modes = append(e.Modes, pulse.PreferenceMode(m))
 			}
@@ -816,23 +843,25 @@ func (a *AdminStore) rematchRefusedSlots(ctx context.Context, slotIDs []int64, n
 			}
 			// Do not double-increment priority for an odd-one-out already marked in this slot.
 			if _, err := a.pool.Exec(ctx, `
-				INSERT INTO pulse_sitout_priority (member_id, missed_count, last_missed_at)
-				SELECT unnest($1::bigint[]), 1, $2
+				INSERT INTO pulse_sitout_priority (member_id, missed_count, last_missed_at, empty_count, last_empty_at)
+				SELECT unnest($1::bigint[]), 1, $2, 0, NULL
 				ON CONFLICT (member_id) DO UPDATE SET
 					missed_count = CASE
 						WHEN pulse_sitout_priority.last_missed_at >= $4 THEN pulse_sitout_priority.missed_count
 						WHEN pulse_sitout_priority.last_missed_at >= $3 THEN LEAST(pulse_sitout_priority.missed_count + 1, 10)
 						ELSE 1
 					END,
-					last_missed_at = EXCLUDED.last_missed_at`,
+					last_missed_at = EXCLUDED.last_missed_at,
+					empty_count = 0,
+					last_empty_at = NULL`,
 				unmatchedIDs, now, now.Add(-pulseSitoutWindow), launchedAt); err != nil {
 				return total, fmt.Errorf("updating sit-out priority after rematch: %w", err)
 			}
 			if _, err := a.pool.Exec(ctx, `
 				WITH staying AS (
-					SELECT p.member_id, p.modes, p.fallback_modes, p.partner_player_ids, p.auto_requeue
+					SELECT p.member_id, p.modes, p.fallback_modes, p.partner_player_ids, p.joined_at, p.auto_requeue
 					FROM pulse_slot_ready_pool p
-					WHERE p.slot_id = $4 AND p.auto_requeue AND p.member_id = ANY($5::bigint[])
+					WHERE p.slot_id = $3 AND p.auto_requeue AND p.member_id = ANY($4::bigint[])
 				),
 				target AS (
 					INSERT INTO pulse_slots (season_id, starts_at, state)
@@ -844,12 +873,12 @@ func (a *AdminStore) rematchRefusedSlots(ctx context.Context, slotIDs []int64, n
 					RETURNING slot_id, state
 				)
 				INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_player_ids, joined_at, auto_requeue)
-				SELECT t.slot_id, p.member_id, p.modes, p.fallback_modes, p.partner_player_ids, $3, p.auto_requeue
+				SELECT t.slot_id, p.member_id, p.modes, p.fallback_modes, p.partner_player_ids, p.joined_at, p.auto_requeue
 				FROM staying p
 				CROSS JOIN target t
 				WHERE t.state IN ('open', 'ready_check')
 				ON CONFLICT (slot_id, member_id) DO NOTHING`,
-				sl.startsAt, sl.seasonID, now, sl.slotID, unmatchedIDs); err != nil {
+				sl.startsAt, sl.seasonID, sl.slotID, unmatchedIDs); err != nil {
 				return total, fmt.Errorf("carrying over displaced entries after rematch: %w", err)
 			}
 		}
@@ -1410,7 +1439,7 @@ func (a *AdminStore) ResetAdminPulseTeamName(ctx context.Context, playerA, playe
 	return out, nil
 }
 
-// applyPulsePairingRatings replaces each ready entry's fallback community rating with their
+// applyPulsePairingRatings replaces each ready entry's default 1500 rating with their
 // calibrated Pulse season rating (Overall for FFA modes; 2v2 Individual -> Overall for 2v2-only entries),
 // marks entries[i].Calibrated accordingly, and reports whether the season is currently sealed.
 func (a *AdminStore) applyPulsePairingRatings(ctx context.Context, seasonID int64, entries []pulse.Entry, playerIDs []int64, now time.Time) (bool, error) {

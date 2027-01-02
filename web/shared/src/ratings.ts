@@ -98,9 +98,9 @@ export type CatalogueSeason = components['schemas']['CatalogueSeason'];
 export type CatalogueStage = components['schemas']['CatalogueStage'];
 export type CatalogueGames = components['schemas']['CatalogueGames'];
 export type CGEProgress = components['schemas']['CGEProgress'];
-export type StageGroups = components['schemas']['StageGroups'];
 export type SeasonTables = components['schemas']['SeasonTables'];
 export type GroupTable = components['schemas']['GroupTable'];
+export type GameGroup = components['schemas']['GameGroup'];
 export type TableRow = components['schemas']['TableRow'];
 export type TeamTable = components['schemas']['TeamTable'];
 export type SeasonChips = components['schemas']['SeasonChips'];
@@ -474,11 +474,6 @@ export async function catalogue(base: string, run: number, fetchFn: typeof fetch
 /** Returns one tournament's seasons in order, each with its stages and recorded podium. */
 export async function catalogueTournament(base: string, run: number, slug: string, fetchFn: typeof fetch = fetch): Promise<CatalogueTournament> {
   return get<CatalogueTournament>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}`);
-}
-
-/** Returns the groups of one stage of a tournament's season, each with how far it has got and its players. */
-export async function stageGroups(base: string, run: number, slug: string, season: string, stage: string, fetchFn: typeof fetch = fetch): Promise<StageGroups> {
-  return get<StageGroups>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/groups?${new URLSearchParams({ season, stage })}`);
 }
 
 /** Returns a season's tables: a league's, or those of one stage, its last for no stage. */

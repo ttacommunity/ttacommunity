@@ -1,11 +1,11 @@
-/** A season's sign-ups in admin: open or close them, with a closing time and a player limit or none, enter or remove the sign-ups waiting for an account to be linked, and take players off the waiting list or swap one in for an entrant. Any tournament that takes sign-ups places it. */
+/** A season's sign-ups in admin: open or close them, with a closing time and a player limit or none, enter or remove the sign-ups waiting for an account to be linked, see who joined on CGE without confirming, and take players off the waiting list or swap one in for an entrant. Any tournament that takes sign-ups places it. */
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import { viewerZone } from '@ttac/shared/time';
 import * as req from '../lib/admin-requests';
 import type { DeadlineForm } from '../lib/blitz-deadlines';
 import { outcomeOf, refused, shownAt, type Outcome } from '../lib/outcome';
-import { canAccept, limitOf, openBlocker, pendingNote, signUpsSummary, waitingNote, type AdminSignUps, type WaitingPlayer } from '../lib/sign-ups';
+import { canAccept, limitOf, openBlocker, pendingNote, signUpsSummary, unconfirmedNote, waitingNote, type AdminSignUps, type WaitingPlayer } from '../lib/sign-ups';
 import type { Region } from '../lib/zones';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
@@ -168,6 +168,24 @@ export default function SignUpsPanel({ slug, season, shown, rounds, entrants, re
                         Remove
                       </button>
                     </td>
+                  </tr>
+                ))}
+              </tbody>
+            </AdminTable>
+          )}
+          {data.unconfirmed.length > 0 && (
+            <AdminTable caption="Joined on CGE, not confirmed on the site, in CGE's order">
+              <thead>
+                <tr>
+                  <th scope="col">TTA username on CGE</th>
+                  <th scope="col">Where it stands</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.unconfirmed.map((u) => (
+                  <tr key={u.login}>
+                    <th scope="row">{u.login}</th>
+                    <td className="muted">{unconfirmedNote(u)}</td>
                   </tr>
                 ))}
               </tbody>

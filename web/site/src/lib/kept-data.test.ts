@@ -21,7 +21,7 @@ const member: NonNullable<MyData['member']> = {
 };
 
 const data: MyData = {
-  account: { created_at: '2026-10-18T12:00:00Z', country: null, zone: null, linked_how: 'approved', linked_at: '2026-10-18T13:00:00Z', auto_link: true, rating_decimals: 0, rating_delta: 'none', language: null },
+  account: { created_at: '2026-10-18T12:00:00Z', country: null, zone: null, linked_how: 'approved', linked_at: '2026-10-18T13:00:00Z', auto_link: true, rating_decimals: 0, rating_delta: 'none', language: null, blitz_email: true, blitz_discord: false, blitz_push: true },
   logins: [
     { provider: 'discord', id: '100000000000000001', username: 'player_one', display_name: 'Player One', email: '', created_at: '2026-10-18T12:00:00Z', signed_in_at: '2026-10-20T12:00:00Z', owns_expansion: null },
     { provider: 'email', id: 'ann@example.test', username: 'ann@example.test', display_name: '', email: '', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z', owns_expansion: null },
@@ -80,6 +80,14 @@ describe('keptGroups', () => {
   ])('says whether CGE told us the player owns the expansion: $owns', ({ owns, want }) => {
     const groups = keptGroups({ ...data, logins: data.logins.slice(0, 1).map((l) => ({ ...l, provider: 'cge' as const, owns_expansion: owns })) }, ZONE, country);
     expect(fact(groups, 'logins', 'cge', 'owns_expansion')).toBe(want);
+  });
+
+  it.each([
+    ['blitz_email', 'On'],
+    ['blitz_discord', 'Off'],
+    ['blitz_push', 'On'],
+  ])('shows how the player hears of their blitz games: %s', (key, want) => {
+    expect(fact(keptGroups(data, ZONE, country), 'account', 'account', key)).toBe(want);
   });
 
   it('gives every group a rule saying when what it lists is removed', () => {

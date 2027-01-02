@@ -1,6 +1,7 @@
 /** A player's page for the current run, as upstream's: ratings by model, history chart, games and rivals. */
 import { tr } from '@ttac/shared/i18n';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import Count from '@ttac/shared/Count';
 import {
   currentRun,
   player as fetchPlayer,
@@ -92,6 +93,12 @@ import ViewBar, { FormatPick } from './ViewBar';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import type { Track } from '../lib/leaderboard-view';
 import PlayerPulsePanel from './PlayerPulsePanel';
+import PulseAchievementsBox from './PulseAchievementsBox';
+import {
+  fetchPulsePlayerAchievements,
+  markPulseAchievementsSeen,
+  type PulsePlayerAchievements,
+} from '../lib/pulse-achievements';
 import {
   defaultPulseSeasonSlug,
   fetchPulseLeaderboard,
@@ -107,6 +114,7 @@ import {
   buildPulseRivals,
   buildPulseSeats,
   fetchAllPulsePlayerMatches,
+  latestPulseSeasonForMode,
 } from '../lib/pulse-profile';
 import './PulsePage.css';
 import Inset from '@ttac/shared/Inset';
@@ -141,7 +149,7 @@ interface PulseProfileData {
 export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const { view, go, replace, linkTo } = useAddressView(ADDRESS);
   const isPulse = view.ranking === 'pulse';
-  const [pulseSeason, setPulseSeason] = useState('');
+  const [pulseSeason, setPulseSeason] = useState('all');
   const run = useLoad(
     isPulse ? 'community' : String(view.ranking),
     () => currentRun(apiUrl, isPulse ? 'community' : view.ranking).then((r) => r.run_id),
@@ -154,21 +162,36 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const [curve, setCurve] = useState<ChartCurve>('expected');
   const [engines, setEngines] = useState<Set<string>>(() => new Set(['glicko2_daneo']));
   const [decimals, setDecimals] = useState<show.RatingDecimals>(0);
+  const [myPlayerName, setMyPlayerName] = useState<string | null>(null);
+  const [unseenPulse, setUnseenPulse] = useState(0);
+  const [pulseSeenAt, setPulseSeenAt] = useState<string | null>(null);
+  const [highlightNewPulse, setHighlightNewPulse] = useState(false);
+  const markedPulseRef = useRef(false);
 
   useEffect(() => {
     const remembered = recall(browserStorage()).decimals;
     if (remembered !== undefined) setDecimals(remembered);
-    if (!seemsSignedIn(browserStorage())) return;
+    const onPulseAchSeen = () => setUnseenPulse(0);
+    window.addEventListener('ttac:pulse-achievements-seen', onPulseAchSeen);
+    if (!seemsSignedIn(browserStorage())) {
+      return () => window.removeEventListener('ttac:pulse-achievements-seen', onPulseAchSeen);
+    }
     let alive = true;
     sharedMe(apiUrl)
       .then((me) => {
-        if (alive && me !== null) setDecimals(me.rating_decimals === 1 ? 1 : 0);
+        if (alive && me !== null) {
+          setDecimals(me.rating_decimals === 1 ? 1 : 0);
+          setMyPlayerName(me.member?.player || null);
+          setUnseenPulse(me.unseen_pulse_achievements ?? 0);
+          setPulseSeenAt(me.pulse_achievements_seen_at ?? null);
+        }
       })
       .catch(() => {
         // Keep the remembered/default precision if account lookup fails.
       });
     return () => {
       alive = false;
+      window.removeEventListener('ttac:pulse-achievements-seen', onPulseAchSeen);
     };
   }, [apiUrl]);
 
@@ -188,24 +211,46 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
     isPulse && name !== '' ? `pulse|${name}|${pulseSeason}` : '',
     isPulse && name !== ''
       ? async () => {
-          const seasons = await fetchPulseSeasons(apiUrl).catch(() => []);
-          const targetSeason = pulseSeason === 'all' ? undefined : pulseSeason || defaultPulseSeasonSlug(seasons) || undefined;
-          const [boardPairs, matches] = await Promise.all([
-            Promise.all(
-              PULSE_MODES.map((m) =>
-                fetchPulseLeaderboard(apiUrl, m, targetSeason)
-                  .then((b) => [m, b] as const)
-                  .catch(() => [m, null] as const),
-              ),
-            ),
-            fetchAllPulsePlayerMatches(apiUrl, name, targetSeason),
+          const allSeasons = pulseSeason === 'all';
+          const [seasons, matches] = await Promise.all([
+            fetchPulseSeasons(apiUrl).catch(() => []),
+            fetchAllPulsePlayerMatches(apiUrl, name, allSeasons ? undefined : pulseSeason || undefined),
           ]);
+          const fallbackSeason = defaultPulseSeasonSlug(seasons) || undefined;
+          const boardPairs = await Promise.all(
+            PULSE_MODES.map((m) => {
+              const target = allSeasons
+                ? latestPulseSeasonForMode(matches, m, fallbackSeason)
+                : pulseSeason || fallbackSeason;
+              return fetchPulseLeaderboard(apiUrl, m, target)
+                .then((b) => [m, b] as const)
+                .catch(() => [m, null] as const);
+            }),
+          );
           const boards: Partial<Record<PulseLeaderboardMode, PulseLeaderboard | null>> = {};
           for (const [m, b] of boardPairs) boards[m] = b;
           return { seasons, boards, matches };
         }
       : null,
   );
+  const pulseAchievements = useLoad<PulsePlayerAchievements>(
+    isPulse && name !== '' ? `pulse-ach|${name}` : '',
+    isPulse && name !== '' ? () => fetchPulsePlayerAchievements(apiUrl, name) : null,
+  );
+  const isOwnProfile = myPlayerName !== null && name !== '' && myPlayerName.toLowerCase() === name.toLowerCase();
+
+  useEffect(() => {
+    if (!isPulse || !isOwnProfile || unseenPulse <= 0 || pulseAchievements.kind !== 'ready' || markedPulseRef.current) return;
+    markedPulseRef.current = true;
+    setHighlightNewPulse(true);
+    void markPulseAchievementsSeen(apiUrl)
+      .then((ok) => {
+        if (ok) window.dispatchEvent(new Event('ttac:pulse-achievements-seen'));
+      })
+      .catch(() => {
+        markedPulseRef.current = false;
+      });
+  }, [isPulse, isOwnProfile, unseenPulse, pulseAchievements.kind, apiUrl]);
   const profile = useLoad<Player>(`${runId}|${name}`, runId === null ? null : () => fetchPlayer(apiUrl, runId, name));
   const history = useLoad<PlayerHistory>(
     `${runId}|${name}|${format}`,
@@ -271,7 +316,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
 
   const baseProfile = profile.kind === 'ready' ? profile.data : null;
   const p: Player = isPulse && pulseData.kind === 'ready'
-    ? buildPulsePlayer(view.name, pulseData.data.boards, pulseData.data.matches, baseProfile)
+    ? buildPulsePlayer(view.name, pulseData.data.boards, pulseData.data.matches, baseProfile, { allSeasons: pulseSeason === 'all' })
     : (baseProfile as Player);
   const shownHistory: Load<PlayerHistory> = isPulse && pulseData.kind === 'ready'
     ? { kind: 'ready', data: buildPulseHistory(p.name, view.format, pulseData.data.boards, pulseData.data.matches) }
@@ -296,6 +341,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
     setMode('continuous');
     setCurve('expected');
     setEngines(new Set(['glicko2_daneo']));
+    setPulseSeason('all');
     go({ ...view, ranking: 'community', reset: 'continuous', engine: 'glicko2_daneo', matchPage: 1 });
   };
 
@@ -306,43 +352,46 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
       <Panels>
         <ViewBar
           actions={
-            <>
-              {isPulse && pulseSeasons.length > 0 && (
-                <label className="pulse-season-pick">
-                  <span className="visually-hidden">Pulse season</span>
-                  <select
-                    className="input-antique"
-                    value={pulseSeason || pulseSeasons[0]?.slug || ''}
-                    onChange={(e) => setPulseSeason(e.target.value)}
-                  >
-                    {pulseSeasons.map((s) => (
-                      <option key={s.slug} value={s.slug}>
-                        {s.name}
-                      </option>
-                    ))}
-                    <option value="all">All seasons</option>
-                  </select>
-                </label>
-              )}
-              <OptionsToggle title={tr('Profile options, track, reset mode, and chart controls')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
-            </>
+            <OptionsToggle title={tr('Profile options, track, reset mode, and chart controls')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
           }
         >
           <Segmented
             label="Track"
-            options={TRACK_TABS}
+            options={TRACK_TABS.map((t) =>
+              t.value === 'pulse' && isOwnProfile && unseenPulse > 0
+                ? {
+                    ...t,
+                    label: (
+                      <>
+                        {t.label} <Count n={unseenPulse} what={tr('new achievements')} />
+                      </>
+                    ),
+                  }
+                : t,
+            )}
             value={view.ranking ?? 'community'}
             link={(ranking) => linkTo({ ...view, ranking, matchPage: 1 })}
           />
           <FormatPick value={view.format} link={(format) => linkTo({ ...view, format, matchPage: 1 })} what="rating and history" />
         </ViewBar>
 
-        <CareerBox
-          player={p}
-          career={!isPulse && career.kind === 'ready' ? career.data : null}
-          summary={!isPulse && achievements.kind === 'ready' ? achievements.data.summary : null}
-          view={view}
-        />
+        {isPulse ? (
+          <PulseAchievementsBox
+            playerName={p.name}
+            achievements={pulseAchievements.kind === 'ready' ? pulseAchievements.data.achievements : []}
+            selectedSeason={pulseSeason}
+            highlightAfter={pulseSeenAt}
+            highlightNew={highlightNewPulse}
+            loading={pulseAchievements.kind === 'loading'}
+          />
+        ) : (
+          <CareerBox
+            player={p}
+            career={career.kind === 'ready' ? career.data : null}
+            summary={achievements.kind === 'ready' ? achievements.data.summary : null}
+            view={view}
+          />
+        )}
 
         {listLine(p.list, false) !== '' && (
           <div className="profile-list-line">
@@ -360,8 +409,15 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           liveAfter={p.list?.through ?? null}
         />
 
-        {isPulse ? (
-          <PlayerPulsePanel apiUrl={apiUrl} playerName={p.name} />
+        {isPulse && pulseData.kind === 'ready' ? (
+          <PlayerPulsePanel
+            apiUrl={apiUrl}
+            playerName={p.name}
+            season={pulseSeason}
+            seasons={pulseSeasons}
+            boards={pulseData.data.boards}
+            allMatches={pulseData.data.matches}
+          />
         ) : (
           <Games
             apiUrl={apiUrl}
@@ -409,6 +465,9 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           setMode={setMode}
           setCurve={setCurve}
           setEngines={chooseEngines}
+          pulseSeasons={pulseSeasons}
+          pulseSeason={pulseSeason}
+          setPulseSeason={setPulseSeason}
           onReset={resetOptions}
           onClose={() => setOptionsOpen(false)}
         />

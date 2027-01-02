@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"ttacommunity/backend/internal/discord"
+	"ttacommunity/backend/internal/messages"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -36,11 +37,17 @@ type fakeSignIns struct {
 	signedOut     int
 	deleted       int
 	// emailOff turns email sign-in off; links are the emailed links waiting, mails what was sent.
-	emailOff bool
-	links    map[string]store.EmailSignIn
-	mails    []string
+	emailOff  bool
+	links     map[string]store.EmailSignIn
+	mails     []string
+	mailLangs []messages.Lang
 	// reportErr, when set, is what blitz reports, confirmations and flags answer (blitz_reports_test.go).
 	reportErr error
+	// blitzNotify is every account's blitz switches; unsubscribed counts the emails' links that stopped them.
+	blitzNotify  store.BlitzNotifications
+	unsubscribed int
+	// matchTime is the latest time proposed for any blitz match a player reads.
+	matchTime *store.BlitzMatchTime
 	// readyStarts is whether a player's ready starts their game, as both are then ready.
 	readyStarts bool
 	// microsoftOff and googleOff turn their sign-in off; nonce is the one the last authorize URL carried.
@@ -55,6 +62,8 @@ type fakeSignIns struct {
 	// withdrawing answer, when set (sign_ups_test.go).
 	pending   *store.PendingSignUp
 	signUpErr error
+	// signUpGot is what signing up answers when set, in place of entered or pending.
+	signUpGot string
 	// place is the session's place on us_open 2026's waiting list, 0 for none.
 	place int
 

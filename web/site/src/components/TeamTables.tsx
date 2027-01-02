@@ -26,10 +26,12 @@ interface Props {
   onStage: (stage: string) => void;
   /** The player the address singles out, '' for none. */
   asked: string;
+  /** The reader's player, from useMyPlayer. */
+  me: string | null;
 }
 
 /** TeamTables shows a season's team tables, with the bar that chooses a stage and searches them. */
-export default function TeamTables({ tables, stageWord, onStage, asked }: Props) {
+export default function TeamTables({ tables, stageWord, onStage, asked, me }: Props) {
   const [search, setSearch] = useState(asked);
   const found = teamTablesOf(tables.teams, search);
   const title = (t: TeamTable) => tableTitle(t.name, tables.stage, tables.season);
@@ -42,10 +44,10 @@ export default function TeamTables({ tables, stageWord, onStage, asked }: Props)
         </p>
         <SpoilerButton />
       </div>
-      <ViewBar actions={<PlayerSearch players={teamPlayers(tables.teams).map((name) => ({ name }))} value={search} onChange={setSearch} />}>
+      <ViewBar actions={<PlayerSearch players={teamPlayers(tables.teams).map((name) => ({ name }))} value={search} onChange={setSearch} me={{ player: me, does: 'find' }} />}>
         {tables.stages.length > 1 && <SeasonPick id="tables-stage" seasons={tables.stages.map((label) => ({ label }))} value={tables.stage} word={stageWord} inBar onChange={onStage} />}
       </ViewBar>
-      {found.length === 0 && <Message>{tr('{player} is not in these tables.', { player: search.trim() })}</Message>}
+      {found.length === 0 && <Message>{tr('{player} is not in these groups.', { player: search.trim() })}</Message>}
       {teamDivisions(found).map(({ division, tables: of }) =>
         division === '' ? (
           <Tables key={tables.stage} tables={of} title={title} search={search} />

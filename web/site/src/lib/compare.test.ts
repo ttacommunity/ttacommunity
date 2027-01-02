@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareHref, compareParams, movedWinChance, parseCompareView, type CompareView } from './compare';
+import { compareHref, compareParams, parseCompareView, type CompareView } from './compare';
 
 const START: CompareView = { tab: 'results', players: [], tournaments: [], everyEdition: false, measure: null, format: 0, conservative: false, recentForm: true, seated: false, h2h: false };
 
@@ -32,15 +32,5 @@ describe('compareHref', () => {
     ['a tab', compareHref({ players: ['Ann'], tab: 'win-chance' }), '/ratings/compare/?player=Ann&tab=win-chance'],
   ])('links to %s', (_, got, want) => {
     expect(got).toBe(want);
-  });
-});
-
-describe('movedWinChance', () => {
-  it.each([
-    ['keeps the players and settings', '/ratings/winchance/', '?player=a+b&player=Bob&form=0&seated=1', '/ratings/compare/?player=a+b&player=Bob&tab=win-chance&form=0&seated=1'],
-    ['keeps the language', '/fr/ratings/winchance/', '?player=Ann', '/fr/ratings/compare/?player=Ann&tab=win-chance'],
-    ['opens the tab with nobody chosen', '/ratings/winchance', '', '/ratings/compare/?tab=win-chance'],
-  ])('%s', (_, pathname, search, want) => {
-    expect(movedWinChance({ pathname, search })).toBe(want);
   });
 });

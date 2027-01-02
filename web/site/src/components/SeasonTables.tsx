@@ -1,13 +1,15 @@
-/** A season's tables, group by group: a league's by division, the top one open; a tournament's that adds points up a stage at a time, with a search for a player. Players are covered until the reader reveals them, and the group an address names opens with its player singled out. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+/** A season's groups: a league's by division, the top one open; any other's a stage at a time, with a search for a player. A group whose points add up shows its table, its players covered until the reader reveals them; any other shows its games. The group an address names opens with its player singled out. */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { tr } from '@ttac/shared/i18n';
 import { counted } from '@ttac/shared/numbers';
 import { seasonTables, type GroupTable, type SeasonTables as Tables, type TableRow } from '@ttac/shared/ratings';
 import { statusClass } from '@ttac/shared/status';
 import { formatDay } from '@ttac/shared/time';
-import { compareHref, MAX_COMPARED } from '../lib/compare';
-import { tableTitle, byDivision, comparable, groupsOf, homeGroup, linesOf, LONG, matches as found } from '../lib/season-tables';
+import { cardsOf, cardTitle, comparableIn, findCards, homeCard, statusCounts, type GameCard } from '../lib/game-groups';
+import { tableTitle, type TablesView, byDivision, comparable, groupsOf, homeGroup, linesOf, LONG, matches as found } from '../lib/season-tables';
 import { shownRows } from '../lib/show-all';
+import GameCardTable from './GameCardTable';
+import GroupHead from './GroupHead';
 import FindMe, { useMyPlayer, useOwnRow, type RowRef } from './FindMe';
 import Placings, { PlacingsKey } from './Placings';
 import PlaceMark from './PlaceMark';
@@ -34,16 +36,16 @@ interface Props {
   lastGame: string | null;
   /** The tournament's word for a stage. */
   stageWord: string;
-  /** The group to open at, and the player to single out; '' for none. */
-  group?: string;
-  player?: string;
+  /** What the address asks for in this season. */
+  asked?: TablesView;
   /** Called once a season's tables first show, when there is no group to open at. */
   onLoaded?: () => void;
 }
 
-/** SeasonTables loads a season's tables and shows them by division. */
-export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stageWord, group = '', player = '', onLoaded }: Props) {
-  const [stage, setStage] = useState<string>();
+/** SeasonTables loads a season's groups and shows them by division, or a stage at a time. */
+export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stageWord, asked, onLoaded }: Props) {
+  const { group = '', player = '' } = asked ?? {};
+  const [stage, setStage] = useState(asked?.stage);
   const load = useKeptFound(`${slug}/${season}/${stage ?? ''}`, () => seasonTables(apiUrl, run, slug, season, stage));
   const me = useMyPlayer(apiUrl);
   const told = useRef(false);
@@ -53,12 +55,12 @@ export default function SeasonTables({ apiUrl, run, slug, season, lastGame, stag
     told.current = true;
     onLoaded?.();
   }, [ready, onLoaded]);
-  if (load.kind === 'missing') return <Message>{tr('No tables are recorded for this season.')}</Message>;
-  if (load.kind !== 'ready') return <Waiting load={load} what="the tables" />;
-  if (load.data.teams.length > 0) return <TeamTables key={load.data.season} tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} />;
+  if (load.kind === 'missing') return <Message>{tr('No groups are recorded for this season.')}</Message>;
+  if (load.kind !== 'ready') return <Waiting load={load} what="these groups" />;
+  if (load.data.teams.length > 0) return <TeamTables key={load.data.season} tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} me={me} />;
   return (
     <div className="season-tables" key={load.data.season}>
-      {load.data.stages.length > 0 ? <StageTables tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} lastGame={lastGame} me={me} /> : <Divisions groups={load.data.groups} group={group} player={player} me={me} />}
+      {load.data.groups.some((g) => g.division !== '') ? <Divisions tables={load.data} stageWord={stageWord} onStage={setStage} group={group} player={player} me={me} /> : <StageGroups tables={load.data} stageWord={stageWord} onStage={setStage} asked={player} lastGame={lastGame} me={me} />}
     </div>
   );
 }
@@ -76,43 +78,64 @@ function Intro({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Mine is the reader's own row in a group: their name, the ref for it, and how many times they asked for it. */
+/** Mine is a player's own row in a group: their name, the ref for it, and how many times it was asked for. */
 type Mine = { name: string; row: RowRef; asks: number };
 
-/** useMine finds the reader in the groups shown: the group with their row, which alone gets it, once they press the button. */
-function useMine(groups: GroupTable[], me: string | null) {
+/** useMine finds a player's own row in the groups shown: the reader's once they press the button, or that of the player the address names ('' for none) as soon as it opens. */
+function useMine(tables: Tables, cards: GameCard[], me: string | null, named: string) {
   const { row, find } = useOwnRow();
-  const [sought, setSought] = useState<{ groups: GroupTable[]; asks: number }>({ groups: [], asks: 0 });
-  const home = me === null ? null : homeGroup(groups, me);
-  const asked = sought.groups === groups;
+  const [sought, setSought] = useState<{ tables: Tables; name: string; asks: number } | null>(named === '' ? null : { tables, name: named, asks: 0 });
+  const homeOf = (name: string) => homeGroup(tables.groups, name) ?? homeCard(cards, name) ?? null;
+  const asked = sought?.tables === tables ? sought : null;
+  const home = asked === null ? null : homeOf(asked.name);
+  useEffect(() => {
+    if (named !== '') find();
+  }, [named, find]);
+  const missing = asked !== null && home === null;
   return {
-    home,
-    find: () => {
-      setSought({ groups, asks: sought.asks + 1 });
-      if (home !== null) find();
+    homeOf,
+    find: (name: string) => {
+      setSought({ tables, name, asks: (sought?.asks ?? 0) + 1 });
+      if (homeOf(name) !== null) find();
     },
-    note: asked && home === null ? tr('You are not in these tables.') : undefined,
-    in: (g: GroupTable): Mine | undefined => (asked && me !== null && g === home ? { name: me, row, asks: sought.asks } : undefined),
+    note: missing && asked.asks > 0 ? tr('You are not in these groups.') : undefined,
+    missing: missing && asked.asks === 0 ? asked.name : null,
+    in: (g: GroupTable | GameCard): Mine | undefined => (asked !== null && g === home ? { name: asked.name, row, asks: asked.asks } : undefined),
   };
 }
 
-/** StageTables is one stage's groups, the stage chosen in a bar with the search that narrows them, which stays from stage to stage. */
-function StageTables({ tables, stageWord, onStage, asked, lastGame, me }: { tables: Tables; stageWord: string; onStage: (stage: string) => void; asked: string; lastGame: string | null; me: string | null }) {
-  const [search, setSearch] = useState(asked);
-  const [expanded, setExpanded] = useState(false);
-  const groups = groupsOf(tables.groups, search);
-  const mine = useMine(tables.groups, me);
-  const findMe = () => {
-    if (mine.home !== null) {
-      setSearch('');
-      if (!shownRows(tables.groups, expanded).includes(mine.home)) setExpanded(true);
-    }
-    mine.find();
+/** NotHere says the player an address names is in none of the groups shown. */
+function NotHere({ name }: { name: string | null }) {
+  return name === null ? null : <Message form="inline">{tr('{player} is not in these groups.', { player: name })}</Message>;
+}
+
+/** Shown is a group of a stage as the page lists it: by its table, or by a card of its games. */
+type Shown = { table: GroupTable } | { card: GameCard };
+
+/** StageGroups is one stage's groups, the stage chosen in a bar with the search that narrows them, which stays from stage to stage. */
+function StageGroups({ tables, stageWord, onStage, asked, lastGame, me }: { tables: Tables; stageWord: string; onStage: (stage: string) => void; asked: string; lastGame: string | null; me: string | null }) {
+  const [search, setSearch] = useState('');
+  const cards = useMemo(() => cardsOf(tables.game_groups), [tables]);
+  const narrowed = (text: string): Shown[] => [...groupsOf(tables.groups, text).map((table) => ({ table })), ...findCards(cards, text).map((card) => ({ card }))];
+  const shown = narrowed(search);
+  const mine = useMine(tables, cards, me, asked);
+  const beyondFirst = (name: string) => {
+    const home = mine.homeOf(name);
+    return home !== null && !shownRows(narrowed(''), false).some((x) => home === ('table' in x ? x.table : x.card));
   };
-  const names = tables.groups.flatMap(comparable).map((name) => ({ name }));
+  const [expanded, setExpanded] = useState(() => asked !== '' && beyondFirst(asked));
+  const findMe = () => {
+    if (me === null) return;
+    if (mine.homeOf(me) !== null) setSearch('');
+    if (beyondFirst(me)) setExpanded(true);
+    mine.find(me);
+  };
+  const names = [...new Set([...tables.groups.flatMap(comparable), ...cards.flatMap(comparableIn)])].map((name) => ({ name }));
+  const statuses = [...tables.groups.map((g) => (g.finished ? ('finished' as const) : ('running' as const))), ...tables.game_groups.map((g) => g.status)];
+  const title = (x: Shown) => ('table' in x ? tableTitle(x.table.name, tables.stage, tables.season) : cardTitle(x.card, tables.stage, tables.season));
   return (
     <>
-      <Intro />
+      {tables.groups.length > 0 && <Intro />}
       <ViewBar
         actions={
           <>
@@ -121,28 +144,53 @@ function StageTables({ tables, stageWord, onStage, asked, lastGame, me }: { tabl
           </>
         }
       >
-        {tables.stages.length > 1 && <SeasonPick id="tables-stage" seasons={tables.stages.map((label) => ({ label }))} value={tables.stage} word={stageWord} inBar onChange={onStage} />}
+        <StagePick tables={tables} word={stageWord} onStage={onStage} />
       </ViewBar>
+      {statuses.length > 1 && (
+        <p className="records-intro">
+          {counted(statuses.length, 'group')} · {statusCounts(statuses)}
+        </p>
+      )}
+      {cards.some((c) => c.game !== null) && <p className="records-intro">{tr("Where a group's games are between different players, each game has its own table.")}</p>}
       {lastGame !== null && tables.groups.some((g) => !g.finished) && <p className="records-intro">{tr('Still being played: this counts the games finished up to {day}.', { day: formatDay(lastGame) })}</p>}
-      {groups.length === 0 && <Message>{tr('{player} is not in these tables.', { player: search.trim() })}</Message>}
+      <NotHere name={mine.missing} />
+      {shown.length === 0 && <Message>{tr('{player} is not in these groups.', { player: search.trim() })}</Message>}
       <div className="season-tables-groups">
-        {shownRows(groups, expanded).map((g) => (
-          <GroupStandings key={`${tables.stage} ${tables.groups.indexOf(g)}`} g={g} title={tableTitle(g.name, tables.stage, tables.season)} chosen={false} mine={mine.in(g)} search={search.trim()} places={tables.places} matches={tables.ranked_by === 'matches'} />
-        ))}
+        {shownRows(shown, expanded).map((x) =>
+          'table' in x ? (
+            <GroupStandings key={`${tables.stage} ${tables.groups.indexOf(x.table)}`} g={x.table} title={title(x)} chosen={false} mine={mine.in(x.table)} search={search.trim()} places={tables.places} matches={tables.ranked_by === 'matches'} />
+          ) : (
+            <GameCardTable key={`${tables.stage} game ${cards.indexOf(x.card)}`} card={x.card} title={title(x)} player={mine.in(x.card)?.name ?? search.trim()} mine={mine.in(x.card)?.row} />
+          ),
+        )}
       </div>
-      <ShowAll total={groups.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+      <ShowAll total={shown.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
     </>
   );
 }
 
-/** Divisions is a league's groups, a fold a division. */
-function Divisions({ groups: all, group, player, me }: { groups: GroupTable[]; group: string; player: string; me: string | null }) {
-  const mine = useMine(all, me);
+/** StagePick chooses one of a season's stages, and is nothing for a season played in one. */
+function StagePick({ tables, word, onStage }: { tables: Tables; word: string; onStage: (stage: string) => void }) {
+  if (tables.stages.length <= 1) return null;
+  return <SeasonPick id="tables-stage" seasons={tables.stages.map((label) => ({ label }))} value={tables.stage} word={word} inBar onChange={onStage} />;
+}
+
+/** Divisions is a league's groups, a fold a division, then those without a table. */
+function Divisions({ tables, stageWord, onStage, group, player, me }: { tables: Tables; stageWord: string; onStage: (stage: string) => void; group: string; player: string; me: string | null }) {
+  const all = tables.groups;
+  const cards = useMemo(() => cardsOf(tables.game_groups), [tables]);
+  const mine = useMine(tables, cards, me, group === '' ? player : '');
   return (
     <>
       <Intro>
-        <FindMe player={me} onFind={mine.find} note={mine.note} />
+        <FindMe player={me} onFind={() => me !== null && mine.find(me)} note={mine.note} />
       </Intro>
+      <NotHere name={mine.missing} />
+      {tables.stages.length > 1 && (
+        <ViewBar>
+          <StagePick tables={tables} word={stageWord} onStage={onStage} />
+        </ViewBar>
+      )}
       {byDivision(all).map(({ division, groups }) => (
         <details key={division} open={groups.some((g) => g.top_division || g.name === group)}>
           <summary>
@@ -155,6 +203,18 @@ function Divisions({ groups: all, group, player, me }: { groups: GroupTable[]; g
           </div>
         </details>
       ))}
+      {cards.length > 0 && (
+        <details>
+          <summary>
+            {tr('No table yet')} · {counted(tables.game_groups.length, 'group')}
+          </summary>
+          <div className="season-tables-groups">
+            {cards.map((c, at) => (
+              <GameCardTable key={at} card={c} title={cardTitle(c, tables.stage, tables.season)} player={mine.in(c)?.name ?? player} mine={mine.in(c)?.row} />
+            ))}
+          </div>
+        </details>
+      )}
     </>
   );
 }
@@ -164,7 +224,6 @@ const STANDING = { through: 'Through', contending: 'Playing for a place', out: '
 /** GroupStandings is one group's table, with the way to compare its players; chosen scrolls to it, player is singled out, mine is the reader's own row once they ask for it, and search leaves only the players it finds, uncovered. title names one with no name; places is where a pool's places end, and matches whether points are matches won. */
 function GroupStandings({ g, title = g.name, chosen, player = '', mine, search = '', places = null, matches = false }: { g: GroupTable; title?: string; chosen: boolean; player?: string; mine?: Mine; search?: string; places?: number | null; matches?: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const players = comparable(g);
   const total = g.players.filter((p) => found(p, search)).length;
   const rows = useRevealed<number>();
   const section = useRef<HTMLElement>(null);
@@ -178,16 +237,9 @@ function GroupStandings({ g, title = g.name, chosen, player = '', mine, search =
   }, [chosen]);
   return (
     <section className="season-tables-group" ref={section}>
-      <div className="season-tables-head">
-        <h4>
-          {title} {!g.finished && <span className={statusClass('good')}>{tr('Running')}</span>}
-        </h4>
-        {players.length > 1 && players.length <= MAX_COMPARED && (
-          <a className="btn-antique btn-compact" href={compareHref({ players })}>
-            {tr('Compare this group')}
-          </a>
-        )}
-      </div>
+      <GroupHead players={comparable(g)}>
+        {title} {!g.finished && <span className={statusClass('good')}>{tr('Running')}</span>}
+      </GroupHead>
       <ScrollTable label={title}>
         <table className="leaderboard-table">
           <caption className="visually-hidden">{tr('Final table of {group}', { group: title })}</caption>

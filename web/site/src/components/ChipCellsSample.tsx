@@ -9,7 +9,7 @@ const PLAYERS = [sample('Ann', { chips: 2500, in_play: 1000, pot: 4000, cashback
 
 export default function ChipCellsSample() {
   return (
-    <table className="leaderboard-table">
+    <table className="leaderboard-table many-columns">
       <thead>
         <tr>
           <th scope="col" className={alignClass('end')}>Chips</th>

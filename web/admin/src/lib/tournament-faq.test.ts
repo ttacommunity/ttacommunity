@@ -1,18 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { faqSavable, slugOf } from './tournament-faq';
-
-describe('slugOf', () => {
-  it.each([
-    ['Swiss rounds', 'swiss-rounds'],
-    ['  Byes & forfeits! ', 'byes-forfeits'],
-    ['Résultats et classement', 'resultats-et-classement'],
-    ['Tie-breaks: Buchholz', 'tie-breaks-buchholz'],
-    ['A'.repeat(50), 'a'.repeat(40)],
-    ['!!!', ''],
-  ])('makes an address of %j', (title, want) => {
-    expect(slugOf(title)).toBe(want);
-  });
-});
+import { faqSavable } from './tournament-faq';
 
 describe('faqSavable', () => {
   const saved = { slug: 'byes', title: 'Byes', body: 'A bye scores a win.' };

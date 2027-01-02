@@ -10,18 +10,19 @@ export function hasTables(slug: string): boolean {
   return LEAGUES.includes(slug);
 }
 
-/** TablesView is what an address asks of the tables: a season, and a group and player to open them at. */
-export type TablesView = { season: string; group: string; player: string };
+/** TablesView is what an address asks of the tables: a season, its stage ('' for its main one, undefined for the one being played), and a group and player to open them at. */
+export type TablesView = { season: string; stage: string | undefined; group: string; player: string };
 
 /** parseTablesView reads the tables an address names, null for none. */
 export function parseTablesView(params: URLSearchParams): TablesView | null {
   const season = params.get('tables');
-  return season === null ? null : { season, group: params.get('group') ?? '', player: params.get('player') ?? '' };
+  return season === null ? null : { season, stage: params.get('stage') ?? undefined, group: params.get('group') ?? '', player: params.get('player') ?? '' };
 }
 
-/** tablesHref links to a season's tables, at a group with a player's row singled out when they are given. */
-export function tablesHref(slug: string, { season, group = '', player = '' }: { season: string; group?: string; player?: string }): string {
+/** tablesHref links to a season's tables, at a stage, and at a group or a player's row, when they are given. */
+export function tablesHref(slug: string, { season, stage, group = '', player = '' }: { season: string; stage?: string; group?: string; player?: string }): string {
   const params = new URLSearchParams({ t: slug, tables: season });
+  if (stage !== undefined) params.set('stage', stage);
   if (group !== '') params.set('group', group);
   if (player !== '') params.set('player', player);
   return `/tournaments/?${params}`;

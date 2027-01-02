@@ -50,6 +50,49 @@ func (s *winChanceRatingsStub) PulseStats(_ context.Context, _ time.Time) (store
 	return store.PulseStats{}, nil
 }
 
+func (s *winChanceRatingsStub) PulsePlayerAchievements(_ context.Context, _ string, _ time.Time) ([]pulse.Achievement, error) {
+	return []pulse.Achievement{}, nil
+}
+
+func (s *winChanceRatingsStub) PulseSeasonAchievements(_ context.Context, _ string, _ time.Time) (store.PulseSeasonAwards, error) {
+	return store.PulseSeasonAwards{}, store.ErrPulseSeasonNotFound
+}
+
+func (f *fakeRatings) PulseSeasonAchievements(_ context.Context, slug string, _ time.Time) (store.PulseSeasonAwards, error) {
+	if f.pulseErr != nil {
+		return store.PulseSeasonAwards{}, f.pulseErr
+	}
+	res, ok := f.pulseSeasonAwards[slug]
+	if !ok {
+		return store.PulseSeasonAwards{}, store.ErrPulseSeasonNotFound
+	}
+	return res, nil
+}
+
+func (s *winChanceRatingsStub) UnseenPulseAchievements(_ context.Context, _ string, _ *time.Time, _ time.Time) (int, error) {
+	return 0, nil
+}
+
+func (f *fakeRatings) PulsePlayerAchievements(_ context.Context, _ string, _ time.Time) ([]pulse.Achievement, error) {
+	return f.pulseAchievements, f.pulseErr
+}
+
+func (f *fakeRatings) UnseenPulseAchievements(_ context.Context, name string, seenAt *time.Time, _ time.Time) (int, error) {
+	if f.pulseErr != nil || name == "" {
+		return 0, f.pulseErr
+	}
+	if seenAt == nil {
+		return len(f.pulseAchievements), nil
+	}
+	n := 0
+	for _, a := range f.pulseAchievements {
+		if a.EarnedAt.After(*seenAt) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeRatings) PulseStats(_ context.Context, _ time.Time) (store.PulseStats, error) {
 	return store.PulseStats{}, f.pulseErr
 }
@@ -912,4 +955,128 @@ func TestGetMyPulseDiscord(t *testing.T) {
 
 func (f *fakeSignIns) PulseDiscordStatus(_ context.Context, _ []byte, _ time.Time) (store.DiscordStatus, error) {
 	return f.discordStatus, f.discordStatusErr
+}
+
+func TestPulsePlayerAchievementsAndSeen(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	earned := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	seen := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	ratings := &fakeRatings{
+		pulseAchievements: []pulse.Achievement{{
+			Code:       pulse.AchSeasonGold,
+			Category:   pulse.CatSeasonResult,
+			SeasonSlug: "christmas-2026",
+			SeasonName: "Christmas Season",
+			Mode:       "1v1",
+			Rank:       1,
+			FieldSize:  8,
+			EarnedAt:   earned,
+		}},
+	}
+	signIns := newFakeSignIns()
+	signIns.sessions[string(hashToken("live-session"))] = store.Account{
+		ID:                      3,
+		Provider:                "discord",
+		Username:                "ach_player",
+		Member:                  &store.LinkedMember{Name: "AchPlayer", Player: "AchPlayer"},
+		PulseAchievementsSeenAt: &seen,
+	}
+	mux := NewMux(ratings, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/players/AchPlayer/achievements", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET achievements = %d %s, want 200", rec.Code, rec.Body)
+	}
+	var body PulsePlayerAchievements
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode achievements: %v", err)
+	}
+	if len(body.Achievements) != 1 || body.Achievements[0].Code != SeasonGold {
+		t.Fatalf("achievements = %+v, want 1 season_gold", body.Achievements)
+	}
+
+	meRec := httptest.NewRecorder()
+	meReq := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+	meReq.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+	mux.ServeHTTP(meRec, meReq)
+	if meRec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/me = %d %s, want 200", meRec.Code, meRec.Body)
+	}
+	wantJSON(t, meRec.Body.Bytes(), "unseen_pulse_achievements", "1")
+
+	unauth := httptest.NewRecorder()
+	badReq := httptest.NewRequest(http.MethodPost, "/v1/me/pulse/achievements-seen", nil)
+	badReq.Header.Set("Origin", siteOrigin)
+	mux.ServeHTTP(unauth, badReq)
+	if unauth.Code != http.StatusUnauthorized {
+		t.Fatalf("POST achievements-seen signed out = %d, want 401", unauth.Code)
+	}
+
+	badOrigin := httptest.NewRecorder()
+	oReq := httptest.NewRequest(http.MethodPost, "/v1/me/pulse/achievements-seen", nil)
+	oReq.Header.Set("Origin", "https://evil.example")
+	oReq.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+	mux.ServeHTTP(badOrigin, oReq)
+	if badOrigin.Code != http.StatusForbidden {
+		t.Fatalf("POST achievements-seen wrong origin = %d, want 403", badOrigin.Code)
+	}
+
+	okRec := httptest.NewRecorder()
+	okReq := httptest.NewRequest(http.MethodPost, "/v1/me/pulse/achievements-seen", nil)
+	okReq.Header.Set("Origin", siteOrigin)
+	okReq.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+	mux.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusNoContent {
+		t.Fatalf("POST achievements-seen = %d %s, want 204", okRec.Code, okRec.Body)
+	}
+	if !slices.Contains(signIns.notes, "pulse_ach_seen:3") {
+		t.Fatalf("notes = %v, want pulse_ach_seen:3", signIns.notes)
+	}
+}
+
+func TestPulseSeasonAchievements(t *testing.T) {
+	now := time.Date(2027, 1, 1, 13, 0, 0, 0, time.UTC)
+	ratings := &fakeRatings{
+		pulseSeasonAwards: map[string]store.PulseSeasonAwards{
+			"christmas-season": {
+				SeasonSlug:     "christmas-season",
+				SeasonName:     "Christmas Season",
+				PendingMatches: false,
+				Awards: []store.PulseSeasonAward{{
+					Player: "AchPlayer",
+					Achievement: pulse.Achievement{
+						Code:       pulse.AchSeasonGold,
+						Category:   pulse.CatSeasonResult,
+						SeasonSlug: "christmas-season",
+						SeasonName: "Christmas Season",
+						Mode:       "1v1",
+						Rank:       1,
+						FieldSize:  8,
+						EarnedAt:   now,
+					},
+				}},
+			},
+		},
+	}
+	mux := NewMux(ratings, nil, newFakeSignIns(), nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+
+	missing := httptest.NewRecorder()
+	mux.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/v1/pulse/seasons/unknown/achievements", nil))
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("GET unknown season achievements = %d, want 404", missing.Code)
+	}
+
+	ok := httptest.NewRecorder()
+	mux.ServeHTTP(ok, httptest.NewRequest(http.MethodGet, "/v1/pulse/seasons/christmas-season/achievements", nil))
+	if ok.Code != http.StatusOK {
+		t.Fatalf("GET season achievements = %d %s, want 200", ok.Code, ok.Body)
+	}
+	var body PulseSeasonAchievements
+	if err := json.Unmarshal(ok.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode season achievements: %v", err)
+	}
+	if len(body.Awards) != 1 || body.Awards[0].Player != "AchPlayer" || body.Awards[0].Code != SeasonGold {
+		t.Fatalf("season awards = %+v, want 1 season_gold for AchPlayer", body.Awards)
+	}
 }

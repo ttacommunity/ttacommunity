@@ -795,8 +795,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A season's tables, group by group
-         * @description The standings of a season's groups, each in place order, the podium's
+         * A season's groups, with their tables or games
+         * @description The groups of a season, one stage at a time: the stage asked for, else
+         *     the last being played, else the last. A group without a table gives
+         *     its players and how each of its games ended (game_groups). The others
+         *     give their standings, each in place order, the podium's
          *     players first where it was decided. A league gives every group: the
          *     highest division first and tiebreaker groups last, a running group's
          *     players who have not finished a game included, without a place. A
@@ -809,7 +812,7 @@ export interface paths {
          *     A season played by named teams gives its teams' tables instead: a
          *     league's all together, the highest division first, else a stage's.
          *     A player whose CGE account is deleted or banned is named "Deleted
-         *     player". A season or stage without tables, and a hidden tournament,
+         *     player". A season or stage without players, and a hidden tournament,
          *     are not found. Cached for five minutes.
          */
         get: operations["getCatalogueSeasonTables"];
@@ -2163,6 +2166,82 @@ export interface paths {
         patch: operations["patchMyPreferences"];
         trace?: never;
     };
+    "/v1/me/blitz/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How you hear of your blitz games
+         * @description Your switches for your blitz games: an email to your email sign-in
+         *     (on until you turn it off), a Discord message from our bot, and your
+         *     devices. They cover an opponent ready, a game starting, your
+         *     opponent's proposal or acceptance of a time, and your turn to choose
+         *     an opponent.
+         */
+        get: operations["getMyBlitzNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change how you hear of your blitz games
+         * @description A switch left out stays as it is; at least one is required. The Origin
+         *     must be the site.
+         */
+        patch: operations["patchMyBlitzNotifications"];
+        trace?: never;
+    };
+    "/v1/auth/email/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop blitz emails from an email's link
+         * @description Posted by the site's /account/unsubscribe/ page with the token a blitz
+         *     email's link carries, when the player asks: a mail scanner opening the
+         *     link changes nothing. It turns off that account's blitz emails alone;
+         *     no sign-in is needed. The Origin must be the site.
+         */
+        post: operations["unsubscribeBlitzEmails"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop blitz emails from a mail app's unsubscribe button
+         * @description The address in a blitz email's List-Unsubscribe header, which a mail
+         *     app posts to when the player presses its unsubscribe button (RFC 8058,
+         *     with the body `List-Unsubscribe=One-Click`, which is not read). It
+         *     turns off the token's account's blitz emails alone. The token is the
+         *     only credential, so no Origin or sign-in is asked for.
+         */
+        post: operations["unsubscribeBlitzEmailsInOneClick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/logins/email": {
         parameters: {
             query?: never;
@@ -2268,6 +2347,69 @@ export interface paths {
         get: operations["getPulseLeaderboard"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pulse/seasons/{slug}/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All seasonal badges awarded for a finished TTA Pulse season
+         * @description Returns every season_result and season_award badge earned for the named
+         *     season, along with its recipient player name. Empty while a season is
+         *     still active or has matches still in progress.
+         */
+        get: operations["getPulseSeasonAchievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pulse/players/{name}/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A player's earned TTA Pulse achievements and live milestones
+         * @description Returns all seasonal Pulse awards (unlocked once each season ends) and
+         *     live personal milestones earned by the player, newest first.
+         */
+        get: operations["getPulsePlayerAchievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/achievements-seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark TTA Pulse achievements as seen for the signed-in player
+         * @description Records the current time as the signed-in player's last visit to their Pulse achievements. The Origin must be the site.
+         */
+        post: operations["postMyPulseAchievementsSeen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2920,6 +3062,14 @@ export interface paths {
          *     username, and their sign-up waits for the account to be linked.
          *     Signing up again is the same. A banned member is 403, a tournament
          *     the site does not show 404, one whose sign-ups are closed 409.
+         *
+         *     An edition linked to a CGE tournament (sign-ups' cge) takes its
+         *     players from that tournament's first stage, and this confirms the
+         *     player's place: the stage's players are read from CGE first (at
+         *     most every 30 seconds an edition; 503 when CGE does not answer).
+         *     Joined there enters the player, whatever the edition's own limit;
+         *     waiting puts them on the waiting list in CGE's order; otherwise
+         *     nothing changes and cge_answer says why.
          */
         put: operations["putMySignUp"];
         post?: never;
@@ -3075,6 +3225,33 @@ export interface paths {
          *     again until the next round is paired.
          */
         post: operations["postMyBlitzOpponent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose a time for your match, or accept your opponent's
+         * @description Audited. The Origin must be the site. For a player of a match in the
+         *     edition's latest round, until the match has its result: propose a
+         *     time after now, with an optional message of at most 280 characters,
+         *     or accept the time the opponent proposed, naming it, so a proposal
+         *     changed meanwhile is refused. Only the latest proposal is kept, and
+         *     proposing again reopens an agreed time. The agreed time shows on the
+         *     edition's page; the message only to the two players and the
+         *     organisers. Not binding.
+         */
+        post: operations["postMyBlitzTime"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6704,7 +6881,7 @@ export interface components {
          * @description What a notification tells of, which an endpoint chooses among
          * @enum {string}
          */
-        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads" | "feedback" | "pulse_pact_report" | "blitz_game_failed";
+        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads" | "feedback" | "pulse_pact_report" | "blitz_game_failed" | "blitz_withdrawal";
         /**
          * @description A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
          * @enum {string}
@@ -7902,6 +8079,11 @@ export interface components {
         };
         /** @description Who plays whom and how it ended; b is null for the bye */
         BlitzPublicMatch: {
+            /**
+             * Format: date-time
+             * @description The time its players agreed to play it, in UTC; null for none. Not binding
+             */
+            agreed_time: string | null;
             /** @description The match's game on CGE while it starts or is played; null otherwise */
             live: components["schemas"]["BlitzLiveGame"] | null;
             /** @description A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round */
@@ -8124,6 +8306,8 @@ export interface components {
         };
         /** @description A match by entrant ids; b is null for the bye. The gaps are as the entrants are now */
         AdminBlitzMatch: {
+            /** @description The latest time proposed for the match, with its message; null for none */
+            time: components["schemas"]["AdminBlitzMatchTime"] | null;
             /** @description Whether it is the final round's match between the semi-finals' losers */
             third_place: boolean;
             /** @description The games the match is played as, 1 or 3 (agreed) */
@@ -8486,6 +8670,10 @@ export interface components {
         };
         /** @description A signed-in player's match, sides as the match names them, and what they may do with it now */
         MyBlitzMatch: {
+            /** @description The latest time proposed for the match, with its message; null for none */
+            time: components["schemas"]["MyBlitzMatchTime"] | null;
+            /** @description What the player may do about the match's time now; empty once the match has its result, and for a bye */
+            time_actions: components["schemas"]["BlitzTimeAction"][];
             /** @description Where the match's games on CGE stand; null for a bye */
             cge: components["schemas"]["MyBlitzCGE"] | null;
             /** @description The games the match is played as, 1 or 3 (agreed) */
@@ -8511,6 +8699,51 @@ export interface components {
             result: components["schemas"]["BlitzResult"] | null;
             /** @description Whether the result is the organisers' ruling */
             ruled: boolean;
+        };
+        /** @description A match's latest proposed time, as one of its players sees it */
+        MyBlitzMatchTime: {
+            /** @description Which side proposed it */
+            proposed_by: components["schemas"]["MatchSide"];
+            /** Format: date-time */
+            starts_at: string;
+            /** @description The proposer's message, as they typed it; plain text, never HTML */
+            message: string;
+            /** @description Whether the opponent accepted it */
+            agreed: boolean;
+        };
+        /** @description A match's latest proposed time, for its organisers */
+        AdminBlitzMatchTime: {
+            /**
+             * Format: int64
+             * @description The entrant proposing it
+             */
+            proposed_by: number;
+            /** Format: date-time */
+            starts_at: string;
+            /** @description The proposer's message, as they typed it; plain text, never HTML */
+            message: string;
+            /** Format: date-time */
+            proposed_at: string;
+            /**
+             * Format: date-time
+             * @description When the opponent accepted it; null while it waits
+             */
+            agreed_at: string | null;
+        };
+        /**
+         * @description propose a time (again, which reopens an agreed one); accept the opponent's proposal
+         * @enum {string}
+         */
+        BlitzTimeAction: "propose" | "accept";
+        BlitzTimeAnswer: {
+            answer: components["schemas"]["BlitzTimeAction"];
+            /**
+             * Format: date-time
+             * @description The time proposed, or the time of the proposal accepted, in UTC
+             */
+            starts_at: string;
+            /** @description A proposal's message to the opponent, plain text; none with accept */
+            message?: string;
         };
         /** @description Where a signed-in player's match stands with its games on CGE */
         MyBlitzCGE: {
@@ -10029,7 +10262,7 @@ export interface components {
             run_id: number;
             slug: string;
             season: string;
-            /** @description The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league */
+            /** @description The labels of the stages with players, in the order played, a pool's two parts before it and "" last; empty for a league played in one stage */
             stages: string[];
             /** @description The label of the stage these are of; "" for a league or a whole season */
             stage: string;
@@ -10043,6 +10276,48 @@ export interface components {
             groups: components["schemas"]["GroupTable"][];
             /** @description The team tables of a season played by named teams, which has no groups here; empty for any other */
             teams: components["schemas"]["TeamTable"][];
+            /** @description The stage's groups without a table, in the same order; empty for a whole season */
+            game_groups: components["schemas"]["GameGroup"][];
+        };
+        /** @description A group that no points add up in, by its games */
+        GameGroup: {
+            /** @description "" for a group without a name */
+            name: string;
+            /**
+             * @description Waiting before its first game starts, and finished when all are over
+             * @enum {string}
+             */
+            status: "waiting" | "running" | "finished";
+            /** @description Whether it is a match of several games between the same players, which the games won decide */
+            match: boolean;
+            /** @description In name order; in a match, most games won first */
+            players: components["schemas"]["GameGroupPlayer"][];
+            /** @description In order, those going and prepared included until the group is finished */
+            games: components["schemas"]["GroupGame"][];
+        };
+        GameGroupPlayer: {
+            name: string;
+            /** @description The games of a match they won, a level one counting for nobody; null outside a match */
+            won: number | null;
+        };
+        GroupGame: {
+            /** @description Its number in the group, null for none */
+            number: number | null;
+            state: components["schemas"]["GameState"];
+            /** @description In place order, or by name before it is played; in a match, in the order of the group's players */
+            seats: components["schemas"]["GroupSeat"][];
+        };
+        GroupSeat: {
+            name: string;
+            /** @description Null before the game is played */
+            place: number | null;
+            /**
+             * Format: double
+             * @description Culture; null before the game is played, and for a player who did not finish it
+             */
+            score: number | null;
+            /** @description Null before the game is played, and where CGE's seats are not known */
+            outcome: components["schemas"]["GameOutcome"] | null;
         };
         /** @description The teams of a group, or of the groups they are spread over, in place order */
         TeamTable: {
@@ -10622,6 +10897,13 @@ export interface components {
             display_name: string;
             /** @description Number of visible Movies uploaded since the player last visited Movies */
             unseen_movies?: number;
+            /** @description Number of earned TTA Pulse achievements newer than the player's last visit to their Pulse achievements */
+            unseen_pulse_achievements?: number;
+            /**
+             * Format: date-time
+             * @description When the player last visited their Pulse achievements, or null if never
+             */
+            pulse_achievements_seen_at?: string | null;
             /** @description Number of news items the player has missed - published since they last opened the news page, and neither dismissed nor the banner they closed */
             unseen_news?: number;
             /**
@@ -10690,9 +10972,13 @@ export interface components {
             turnstile: string;
             /** @description The site path, with any query, to come back to; anything else comes back to /account/ */
             return?: string;
+            /** @description The page's language, which the email is in when the address's account has not chosen one */
+            language?: components["schemas"]["Language"];
         };
         EmailLoginAsk: {
             email: string;
+            /** @description The page's language, which the email is in when the account has not chosen one */
+            language?: components["schemas"]["Language"];
         };
         EmailSignInToken: {
             /** @description The token from the link */
@@ -10909,6 +11195,12 @@ export interface components {
             rating_delta: components["schemas"]["RatingDeltaPreference"];
             /** @description The language they chose for the site and for what we send them; null until they choose */
             language: components["schemas"]["Language"] | null;
+            /** @description Whether their blitz games are told to their email sign-in */
+            blitz_email: boolean;
+            /** @description Whether their blitz games are told by a Discord message */
+            blitz_discord: boolean;
+            /** @description Whether their blitz games are told on their devices */
+            blitz_push: boolean;
         };
         /** @description A way into the account, with everything kept about it */
         MyDataLogin: {
@@ -10960,6 +11252,12 @@ export interface components {
         SignUps: {
             open: boolean;
             /**
+             * @description Whether the edition is linked to a CGE tournament, whose first
+             *     stage's players are its players: a player joins on CGE, then
+             *     confirms their place here, and CGE's places decide, not limit
+             */
+            cge: boolean;
+            /**
              * Format: date-time
              * @description When they stop taking entries; null for no closing time
              */
@@ -11004,6 +11302,16 @@ export interface components {
             place: number | null;
             /** @description The TTA username a pending sign-up gave; null otherwise */
             name: string | null;
+            /**
+             * @description Why confirming a place in an edition linked to a CGE tournament
+             *     gave none: requested (the organisers have not accepted them on
+             *     CGE yet), invited (they have not accepted CGE's invitation),
+             *     none (CGE does not have them in the tournament), or unread (we
+             *     have not read the tournament's players from CGE yet). Set only
+             *     in that answer
+             * @enum {string}
+             */
+            cge_answer?: "requested" | "invited" | "none" | "unread";
         };
         /**
          * @description What orders the seeds: the official ratings, players with none after
@@ -11080,10 +11388,18 @@ export interface components {
         };
         AdminSignUps: {
             sign_ups: components["schemas"]["SignUps"];
+            /** @description For an edition linked to a CGE tournament, the players CGE has as joined in its first stage who have not confirmed their place here, in CGE's order; empty otherwise. They are not paired until they confirm */
+            unconfirmed: components["schemas"]["AdminUnconfirmedPlayer"][];
             /** @description The waiting list, in the order they joined it */
             waiting_list: components["schemas"]["AdminWaitingPlayer"][];
             /** @description The sign-ups waiting for their account to be linked, oldest first */
             pending: components["schemas"]["AdminPendingSignUp"][];
+        };
+        AdminUnconfirmedPlayer: {
+            /** @description Their TTA username on CGE */
+            login: string;
+            /** @description Whether they sign in on the site with that CGE account */
+            signs_in: boolean;
         };
         AdminWaitingPlayer: {
             /** Format: int64 */
@@ -11198,6 +11514,23 @@ export interface components {
          * @enum {string}
          */
         RatingDeltaPreference: "none" | "last_update" | "month" | "quarter" | "year";
+        /** @description How a player hears of their blitz games */
+        BlitzNotifications: {
+            /** @description By email, to their email sign-in */
+            email: boolean;
+            /** @description By a Discord message from our bot */
+            discord: boolean;
+            /** @description On their devices */
+            push: boolean;
+        };
+        BlitzNotificationsChange: {
+            email?: boolean;
+            discord?: boolean;
+            push?: boolean;
+        };
+        UnsubscribeToken: {
+            token: string;
+        };
         MyPreferencesChange: {
             rating_decimals?: components["schemas"]["RatingDecimals"];
             rating_delta?: components["schemas"]["RatingDeltaPreference"];
@@ -12499,6 +12832,53 @@ export interface components {
             available_years: number[];
             available_tiers: components["schemas"]["CardStatsTierOption"][];
         };
+        /** @enum {string} */
+        PulseAchievementCode: "season_gold" | "season_silver" | "season_bronze" | "season_top10" | "culture_king" | "invincible" | "most_games" | "biggest_winstreak" | "most_consecutive_days" | "best_newcomer" | "most_improved" | "giant_slayer" | "highest_win_rate" | "best_random_partner" | "most_unique_opponents" | "marathoner" | "all_rounder" | "ironman" | "bulwark" | "founding_season" | "full_shield" | "season_veteran" | "games_milestone";
+        /** @enum {string} */
+        PulseAchievementCategory: "season_result" | "season_award" | "milestone";
+        PulseAchievement: {
+            code: components["schemas"]["PulseAchievementCode"];
+            category: components["schemas"]["PulseAchievementCategory"];
+            season_slug?: string;
+            season_name?: string;
+            mode?: string;
+            rank?: number;
+            tier?: number;
+            value?: number;
+            threshold?: number;
+            field_size?: number;
+            partner?: string;
+            team_name?: string;
+            /** Format: date-time */
+            earned_at: string;
+        };
+        PulsePlayerAchievements: {
+            player: string;
+            achievements: components["schemas"]["PulseAchievement"][];
+        };
+        PulseSeasonAward: {
+            player: string;
+            code: components["schemas"]["PulseAchievementCode"];
+            category: components["schemas"]["PulseAchievementCategory"];
+            season_slug?: string;
+            season_name?: string;
+            mode?: string;
+            rank?: number;
+            tier?: number;
+            value?: number;
+            threshold?: number;
+            field_size?: number;
+            partner?: string;
+            team_name?: string;
+            /** Format: date-time */
+            earned_at: string;
+        };
+        PulseSeasonAchievements: {
+            season_slug: string;
+            season_name: string;
+            pending_matches: boolean;
+            awards: components["schemas"]["PulseSeasonAward"][];
+        };
     };
     responses: {
         /** @description A service this needs is not set up here or cannot be reached */
@@ -13744,7 +14124,7 @@ export interface operations {
         parameters: {
             query: {
                 season: string;
-                /** @description The label of the stage to give, one of the season's stages; left out for its last */
+                /** @description The label of the stage to give, one of the season's stages; left out for the one being played, else its last */
                 stage?: string;
             };
             header?: never;
@@ -13757,7 +14137,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The season's tables */
+            /** @description The season's groups */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControl"];
@@ -15329,6 +15709,103 @@ export interface operations {
             403: components["responses"]["NotFromSite"];
         };
     };
+    getMyBlitzNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your switches */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlitzNotifications"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+        };
+    };
+    patchMyBlitzNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzNotificationsChange"];
+            };
+        };
+        responses: {
+            /** @description Saved, as they now are */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlitzNotifications"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotFromSite"];
+        };
+    };
+    unsubscribeBlitzEmails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnsubscribeToken"];
+            };
+        };
+        responses: {
+            /** @description The account's blitz emails are off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["NotFromSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    unsubscribeBlitzEmailsInOneClick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's unsubscribe token, from the email */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's blitz emails are off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     postMyEmailLogin: {
         parameters: {
             query?: never;
@@ -15446,6 +15923,73 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getPulseSeasonAchievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The season's awarded badges */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseSeasonAchievements"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPulsePlayerAchievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player's Pulse achievements */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulsePlayerAchievements"];
+                };
+            };
+        };
+    };
+    postMyPulseAchievementsSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked seen */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getPulseStats: {
@@ -16514,6 +17058,7 @@ export interface operations {
             403: components["responses"]["NotLinked"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
         };
     };
     deleteMySignUp: {
@@ -16708,6 +17253,39 @@ export interface operations {
         };
         responses: {
             /** @description Chosen */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotYourMatch"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postMyBlitzTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                match: components["parameters"]["BlitzMatchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzTimeAnswer"];
+            };
+        };
+        responses: {
+            /** @description Proposed or agreed */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -21637,7 +22215,7 @@ export const cgeStageStateValues: ReadonlyArray<FlattenedDeepRequired<components
 export const cgeSignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CgeSignUpStatus"]> = ["invited", "requested", "joined", "waiting", "declined", "blocked", "not_participating"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
-export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback", "pulse_pact_report", "blitz_game_failed"];
+export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback", "pulse_pact_report", "blitz_game_failed", "blitz_withdrawal"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];
 export const discordReplyVisibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DiscordReplyVisibility"]> = ["private", "shared", "always_private", "always_shared"];
@@ -21662,6 +22240,7 @@ export const seatOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const gameOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameOutcome"]> = ["finished", "resigned", "timed_out", "placing_only"];
 export const blitzPairingMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingMethod"]> = ["dutch", "dutch-timezone", "timezone", "rating", "random"];
 export const blitzPairingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingOrder"]> = ["rating", "lot", "random"];
+export const blitzTimeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzTimeAction"]> = ["propose", "accept"];
 export const myBlitzCGEGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["state"]> = ["ready", "counting", "prepared", "running", "finished", "failed"];
 export const myBlitzCGEGameFirstValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["first"]> = ["me", "opponent"];
 export const modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Model"]> = ["glicko2_daneo", "glicko2_daneo_softer", "glicko2_std"];
@@ -21686,6 +22265,7 @@ export const playerResultKindValues: ReadonlyArray<FlattenedDeepRequired<compone
 export const playerResultMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["medal"]> = ["gold", "silver", "bronze"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
 export const seasonTablesRanked_byValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeasonTables"]["ranked_by"]> = ["points", "matches"];
+export const gameGroupStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameGroup"]["status"]> = ["waiting", "running", "finished"];
 export const teamRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TeamRow"]["medal"]> = ["gold", "silver", "bronze"];
 export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["medal"]> = ["gold", "silver", "bronze"];
 export const tableRowStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["standing"]> = ["through", "contending", "out", "final", "rounds"];
@@ -21696,6 +22276,7 @@ export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];
 export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "waiting", "pending"];
+export const mySignUpCge_answerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["cge_answer"]> = ["requested", "invited", "none", "unread"];
 export const seedingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeedingOrder"]> = ["ratings", "random", "pasted"];
 export const seedingDealValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeedingDeal"]> = ["snake", "pots", "together", "random"];
 export const myDataFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["kind"]> = ["feedback", "problem"];
@@ -21749,6 +22330,8 @@ export const cardRefKindValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const cardFormatStatFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardFormatStat"]["format"]> = ["2p", "3p", "4p"];
 export const adminImportSeatPreviewMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportSeatPreview"]["method"]> = ["seat", "name", "rank"];
 export const adminImportGamePreviewActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportGamePreview"]["action"]> = ["import", "update", "skip_existing"];
+export const pulseAchievementCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseAchievementCode"]> = ["season_gold", "season_silver", "season_bronze", "season_top10", "culture_king", "invincible", "most_games", "biggest_winstreak", "most_consecutive_days", "best_newcomer", "most_improved", "giant_slayer", "highest_win_rate", "best_random_partner", "most_unique_opponents", "marathoner", "all_rounder", "ironman", "bulwark", "founding_season", "full_shield", "season_veteran", "games_milestone"];
+export const pulseAchievementCategoryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseAchievementCategory"]> = ["season_result", "season_award", "milestone"];
 export const componentsParametersReplayCodesCardsLoggedValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesCardsLogged"]> = ["unlogged", "all", "logged"];
 export const componentsParametersReplayCodesFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesFormat"]> = ["2p", "3p", "4p", "4p_ffa", "2v2"];
 export const componentsParametersReplayCodesTimeValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesTime"]> = ["all", "superblitz", "rest"];

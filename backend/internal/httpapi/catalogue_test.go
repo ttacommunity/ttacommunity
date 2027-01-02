@@ -419,6 +419,21 @@ func TestCatalogueSeasonTablesOfAPool(t *testing.T) {
 	}
 }
 
+func TestCatalogueSeasonTablesOfGroupsWithoutATable(t *testing.T) {
+	one, two, score := 1, 2, 244.0
+	f := &fakeCatalogue{tables: store.SeasonTables{Stages: []string{"Stage 2"}, Stage: "Stage 2", Games: []store.GameGroup{
+		{Name: "Low 1", Status: store.GroupFinished, Players: []store.GroupPlayer{{Name: "finch"}, {Name: "wren"}}, Games: []store.GroupGame{{Number: &one, State: "played",
+			Seats: []store.GroupSeat{{Name: "wren", Place: &one, Score: &score, Outcome: "finished"}, {Name: "finch", Place: &two, Outcome: "resigned"}}}}},
+		{Name: "Low 2", Status: store.GroupRunning, Match: true, Players: []store.GroupPlayer{{Name: "wren", Won: 1}, {Name: "finch"}}, Games: []store.GroupGame{{State: "running", Seats: []store.GroupSeat{{Name: "wren"}}}}}}}}
+	rec, _ := serve(t, f, "/v1/runs/7/catalogue/cup/tables?season=3")
+	wantJSON(t, rec.Body.Bytes(), "groups", `[]`)
+	wantJSON(t, rec.Body.Bytes(), "game_groups", `[
+		{"name":"Low 1","status":"finished","match":false,"players":[{"name":"finch","won":null},{"name":"wren","won":null}],"games":[{"number":1,"state":"played","seats":[
+			{"name":"wren","place":1,"score":244,"outcome":"finished"},{"name":"finch","place":2,"score":null,"outcome":"resigned"}]}]},
+		{"name":"Low 2","status":"running","match":true,"players":[{"name":"wren","won":1},{"name":"finch","won":0}],"games":[{"number":null,"state":"running","seats":[
+			{"name":"wren","place":null,"score":null,"outcome":null}]}]}]`)
+}
+
 func TestCatalogueSeasonTablesRefusesWhatItCannotFind(t *testing.T) {
 	tests := []struct {
 		name, path string

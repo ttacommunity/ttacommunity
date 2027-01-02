@@ -6,6 +6,8 @@ import {
   buildPulseRivals,
   buildPulseSeats,
   buildPulseVersus,
+  latestPulseSeasonForMode,
+  pulseModeRecord,
 } from './pulse-profile';
 
 function mkMatch(overrides: Partial<PulseMatch> & { match_id: number }): PulseMatch {
@@ -134,5 +136,86 @@ describe('pulse-profile builders', () => {
     expect(seats.groups.map((g) => g.player_count)).toEqual([2, 3]);
     expect(seats.groups[0].seats.find((s) => s.seat === 1)?.wins).toBe(1);
     expect(seats.groups[0].seats.find((s) => s.seat === 2)?.wins).toBe(0);
+  });
+
+  it('finds latest finished season per mode across multiple seasons', () => {
+    const multi: PulseMatch[] = [
+      ...sampleMatches,
+      mkMatch({
+        match_id: 10,
+        season_slug: 's2-2027',
+        mode: '1v1',
+        finished_at: '2027-01-05T10:00:00Z',
+        players: [
+          { seat: 1, player: 'Alice', is_fixed_pair: false, score: 190, place: 1, rating_delta: 18 },
+          { seat: 2, player: 'Bob', is_fixed_pair: false, score: 130, place: 2, rating_delta: -18 },
+        ],
+      }),
+    ];
+    expect(latestPulseSeasonForMode(multi, '1v1', 'fallback')).toBe('s2-2027');
+    expect(latestPulseSeasonForMode(multi, 'overall', 'fallback')).toBe('s2-2027');
+    expect(latestPulseSeasonForMode(multi, '3p', 'fallback')).toBe('s1-2026');
+    expect(latestPulseSeasonForMode(multi, '4p', 'fallback')).toBe('fallback');
+  });
+
+  it('aggregates all-time records and placements including 2v2 team wins', () => {
+    const matches: PulseMatch[] = [
+      ...sampleMatches,
+      mkMatch({
+        match_id: 4,
+        season_slug: 's2-2027',
+        mode: '2v2',
+        finished_at: '2027-01-02T12:00:00Z',
+        players: [
+          { seat: 1, player: 'Alice', is_fixed_pair: true, score: 180, place: 1, rating_delta: 15 },
+          { seat: 2, player: 'Bob', is_fixed_pair: false, score: 140, place: 3, rating_delta: -15 },
+          { seat: 3, player: 'Carol', is_fixed_pair: true, score: 170, place: 1, rating_delta: 15 },
+          { seat: 4, player: 'Dave', is_fixed_pair: false, score: 120, place: 4, rating_delta: -15 },
+        ],
+      }),
+      mkMatch({
+        match_id: 5,
+        season_slug: 's2-2027',
+        mode: '2v2',
+        finished_at: '2027-01-03T12:00:00Z',
+        players: [
+          { seat: 1, player: 'Alice', is_fixed_pair: false, score: 160, place: 1, rating_delta: 0 },
+          { seat: 2, player: 'Bob', is_fixed_pair: false, score: 160, place: 1, rating_delta: 0 },
+          { seat: 3, player: 'Carol', is_fixed_pair: false, score: 160, place: 1, rating_delta: 0 },
+          { seat: 4, player: 'Dave', is_fixed_pair: false, score: 160, place: 1, rating_delta: 0 },
+        ],
+      }),
+    ];
+    expect(pulseModeRecord(matches, 'alice', 'overall')).toEqual({ games: 3, wins: 2, draws: 0, losses: 1, placements: [] });
+    expect(pulseModeRecord(matches, 'alice', '3p')).toEqual({ games: 1, wins: 1, draws: 0, losses: 0, placements: [1, 0, 0] });
+    expect(pulseModeRecord(matches, 'alice', '2v2')).toEqual({ games: 2, wins: 1, draws: 1, losses: 0, placements: [] });
+  });
+
+  it('aggregates game counts and win rates across seasons when allSeasons is true', () => {
+    const emptyBoard: PulseLeaderboard = {
+      ...sampleBoard,
+      season_slug: 's2-2027',
+      entries: [{ ...sampleBoard.entries[0], games: 0, wins: 0, draws: 0, losses: 0, rating: 1580, conservative_rating: 1340 }],
+    };
+    const multi: PulseMatch[] = [
+      ...sampleMatches,
+      mkMatch({
+        match_id: 4,
+        season_slug: 's2-2027',
+        mode: '1v1',
+        finished_at: '2027-01-04T12:00:00Z',
+        players: [
+          { seat: 1, player: 'Alice', is_fixed_pair: false, score: 185, place: 1, rating_delta: 12 },
+          { seat: 2, player: 'Bob', is_fixed_pair: false, score: 135, place: 2, rating_delta: -12 },
+        ],
+      }),
+    ];
+    const p = buildPulsePlayer('alice', { overall: emptyBoard }, multi, null, { allSeasons: true });
+    const overall = p.ratings.find((r) => r.format === 0);
+    expect(overall?.rating).toBe(1580);
+    expect(overall?.opponents).toBe(4);
+    expect(overall?.win_rate).toBe(75);
+    expect(p.games.find((g) => g.format === 0)?.games).toBe(4);
+    expect(p.games.find((g) => g.format === 2)?.games).toBe(3);
   });
 });

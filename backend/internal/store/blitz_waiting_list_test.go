@@ -226,6 +226,11 @@ func TestASwapPutsAWaitingPlayerInAnEntrantsRoundOneMatch(t *testing.T) {
 		if err != nil || len(list) != 1 {
 			t.Fatalf("WaitingList = %+v, %v; want Ivy", list, err)
 		}
+		before, err := a.BlitzEdition(ctx, b.slug, "2026")
+		if err != nil {
+			t.Fatalf("BlitzEdition: %v", err)
+		}
+		proposeTime(t, before.Rounds[0].Matches[0].ID, ids[1])
 		if err := a.SwapInWaiting(ctx, b.slug, "2026", ids[0], list[0].MemberID, signUpAt); err != nil {
 			t.Fatalf("SwapInWaiting(Ann out, Ivy in): %v", err)
 		}
@@ -240,6 +245,9 @@ func TestASwapPutsAWaitingPlayerInAnEntrantsRoundOneMatch(t *testing.T) {
 		m := ed.Rounds[0].Matches[0]
 		if got := name[m.A] + " v " + name[*m.B]; got != "Ivy v "+b.plain(b.n("Bob")) {
 			t.Errorf("round 1's first match = %q, want Ivy v Bob", got)
+		}
+		if m.Time != nil {
+			t.Errorf("the time Bob proposed to Ann = %+v after Ivy took Ann's place, want none", m.Time)
 		}
 		if entered(t, b, reader, b.n("Ann")) {
 			t.Errorf("Ann is still entered after being swapped out")

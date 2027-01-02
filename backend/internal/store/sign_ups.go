@@ -16,7 +16,8 @@ import (
 // SignUps is a tournament's sign-ups: Open is admin's switch, ClosesAt the closing time and Limit the most players
 // entered (nil for none). Read only: State, where they stand now (sign_ups_state: "entering", "waiting" while the
 // waiting list takes players, or "closed"); Taking, whether that is entering; Waiting, how many wait for an account
-// to be linked; and WaitingList, how many are on the waiting list.
+// to be linked; WaitingList, how many are on the waiting list; and CGE, whether the edition is linked to a CGE
+// tournament, whose first stage's players are its players.
 type SignUps struct {
 	Open        bool
 	ClosesAt    *time.Time
@@ -25,6 +26,7 @@ type SignUps struct {
 	Taking      bool
 	Waiting     int
 	WaitingList int
+	CGE         bool
 }
 
 // WaitingPlayer is a member on an edition's waiting list, in the order they joined it: whether they sign in with CGE
@@ -106,7 +108,7 @@ func signUpError(refusal string) error {
 		return ErrNoCGESignIn
 	case "paired":
 		return ErrWithdrawPaired
-	case "entered", "waiting", "pending", "withdrawn":
+	case "entered", "waiting", "pending", "withdrawn", "cge-requested", "cge-invited", "cge-none", "cge-unread":
 		return nil
 	}
 	return fmt.Errorf("signing up: an answer this code does not know: %q", refusal)
@@ -178,7 +180,9 @@ func (a *AdminStore) SignUpsOf(ctx context.Context, slug, edition string) (SignU
 
 // SignUp signs the player whose session hashes to tokenHash up for the shown edition at now, and returns "entered"
 // for a linked player, now an entrant, "waiting" for one put on the waiting list, or "pending" for an unlinked one:
-// their sign-up waits under name until their account is linked. Signing up again is the same. It returns
+// their sign-up waits under name until their account is linked. In an edition linked to a CGE tournament, where CGE
+// has them decides, as last read: a linked player without a place there gets "cge-requested", "cge-invited",
+// "cge-none" or, before the stage was read, "cge-unread". Signing up again is the same. It returns
 // ErrNoSession, ErrMemberBanned, ErrNoBlitzEdition, ErrSignUpsClosed, ErrNoCGESignIn, ErrSignUpNameNeeded,
 // ErrBadLinkName or ErrNameLinked.
 func (s *PlayerStore) SignUp(ctx context.Context, tokenHash []byte, slug, edition, name string, now time.Time) (string, error) {
@@ -320,6 +324,11 @@ func (a *AdminStore) SwapInWaiting(ctx context.Context, slug, edition string, ou
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO blitz_entries (tournament_id, member_id, joined_at, starting_rank)
 			SELECT $1, $2, $3, starting_rank FROM blitz_entries WHERE entry_id = $4 RETURNING entry_id`, edID, member, now, out).Scan(&in); err != nil {
+			return fmt.Errorf("swapping into %s %s: %w", slug, edition, err)
+		}
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM blitz_match_times mt USING blitz_matches m
+			WHERE m.match_id = mt.match_id AND $1 IN (m.entry_a, m.entry_b)`, out); err != nil {
 			return fmt.Errorf("swapping into %s %s: %w", slug, edition, err)
 		}
 		if _, err := tx.Exec(ctx, `
@@ -465,9 +474,10 @@ func swapRefusal(waiting, cge, banned bool) error {
 
 // signUpsColumns reads a tournament t's sign-ups into SignUps.into, now.
 const signUpsColumns = `t.sign_ups_open, t.sign_ups_close_at, t.sign_ups_limit, coalesce(sign_ups_state(t.tournament_id, now()), 'closed'),
-	coalesce(sign_ups_taking(t.tournament_id, now()), false), sign_ups_waiting(t.tournament_id), blitz_waiting_count(t.tournament_id)`
+	coalesce(sign_ups_taking(t.tournament_id, now()), false), sign_ups_waiting(t.tournament_id), blitz_waiting_count(t.tournament_id),
+	blitz_cge_tournament(t.tournament_id) IS NOT NULL`
 
 // into is where a scan of signUpsColumns goes.
 func (s *SignUps) into() []any {
-	return []any{&s.Open, &s.ClosesAt, &s.Limit, &s.State, &s.Taking, &s.Waiting, &s.WaitingList}
+	return []any{&s.Open, &s.ClosesAt, &s.Limit, &s.State, &s.Taking, &s.Waiting, &s.WaitingList, &s.CGE}
 }

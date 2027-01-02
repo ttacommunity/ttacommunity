@@ -15,7 +15,7 @@ export default function CurrentLinks({ apiUrl, slug }: { apiUrl: string; slug: s
     .map((t) => (
       <span key={t.cge_tournament}>
         {' · '}
-        <Tr text="<1>Who is playing in {tournament}</1>" parts={[(words) => <a href={currentHref(t.cge_tournament)}>{words}</a>]} values={{ tournament: t.name }} />
+        <Tr text="<1>Who is playing in {tournament}</1>" parts={[(words) => <a href={currentHref(t)}>{words}</a>]} values={{ tournament: t.name }} />
       </span>
     ));
 }

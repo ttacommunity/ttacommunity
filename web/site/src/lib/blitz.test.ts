@@ -85,7 +85,7 @@ const format = { swiss_rounds: 8, knockout_size: 8, third_place: false, stepladd
 type Played = Match['games'][number]['game'];
 /** match is a one-game match; a game given becomes its game 1, its result the match's. */
 const match = (a: string, b: string | null, { game, ...extra }: Partial<Match> & { game?: Played } = {}): Match => ({
-  a, a_rating: null, a_seed: null, b, b_rating: null, b_seed: null, slot: null, third_place: false, result: null, ruled: false, best_of: 1, live: null,
+  a, a_rating: null, a_seed: null, b, b_rating: null, b_seed: null, slot: null, third_place: false, result: null, ruled: false, best_of: 1, live: null, agreed_time: null,
   games: game === undefined ? [] : [{ number: 1, result: extra.result === 'b' ? 'b' : 'a', game }],
   ...extra,
 });
@@ -212,6 +212,12 @@ describe('blitzGames', () => {
   ] as const)('tags %s', (_name, i, want) => {
     const row = blitzGames(rounds, format, all, 'UTC').rows[i];
     expect([row.date, row.tag, row.unplayed, row.code]).toEqual(want);
+  });
+  it.each([
+    ['a match to be played, at the time its players agreed, on the viewer\'s clocks', match('Fay', 'Gus', { agreed_time: '2027-01-02T17:00:00Z' }), 'To be played: 3 Jan 2027, 04:00'],
+    ['a match decided before the time agreed, by its result', match('Fay', 'Gus', { agreed_time: '2027-01-02T17:00:00Z', result: 'b', ruled: true }), 'Gus won by forfeit'],
+  ])('tags %s', (_name, m, want) => {
+    expect(blitzGames([round(3, [m])], format, all, 'Australia/Sydney').rows[0].tag).toBe(want);
   });
   it.each([
     ['every round, in the order given', all, ['2-1', '2-2', '2-3', '2-4', '1-1'], 4, 2],
