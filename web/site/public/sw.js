@@ -1,4 +1,8 @@
 /* Service worker: shows the site's push notifications and opens what a clicked one is about. */
+// It caches nothing, so a new version takes over at once, open tabs included, rather than waiting for every tab to close.
+self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
 self.addEventListener('push', (event) => {
   const data = { title: 'Through the Ages Community', body: '', tag: 'ttac', url: '/', urgent: false };
   if (event.data) {
